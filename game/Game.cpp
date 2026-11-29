@@ -3,6 +3,7 @@
 #include <cmath>
 #include "game/Commands.h"
 #include "game/Hud.h"
+#include "game/Minimap.h"
 #include "game/Selection.h"
 #include "game/Simulation.h"
 
@@ -22,8 +23,14 @@ void UpdateGameFrame(GameState& g, const Input& in, float frameDt, int windowW, 
 
     // 2. Camera và chọn quân (theo khung hình).
     g.camera.bottomInset = kHudPanelHeight; // bản đồ cuộn thêm một đoạn để ô cuối nằm trên bảng HUD, không bị che
-    g.camera.UpdateCamera(in, std::min(frameDt, 0.1f), windowW, windowH, g.map.WorldW(), g.map.WorldH());
+    // Chuột đang nằm trên minimap (hoặc đang kéo minimap) thì không cuộn camera bằng mép cửa sổ: minimap nằm sát đáy và mép trái cửa sổ,
+    // nếu không thì bấm vào nó cũng bị cuộn đi chỗ khác. Phím mũi tên vẫn cuộn bình thường.
+    const MinimapView minimap = HudMinimapView(g, windowW, windowH);
+    Input cameraInput = in;
+    if (g.minimapDragging || MinimapContains(minimap, in.mouseX, in.mouseY)) cameraInput.mouseInWindow = false;
+    g.camera.UpdateCamera(cameraInput, std::min(frameDt, 0.1f), windowW, windowH, g.map.WorldW(), g.map.WorldH());
     if (in.keys[SDL_SCANCODE_SPACE]) FocusCameraOnSelection(g, windowW, windowH);
+    UpdateMinimapDrag(g, minimap, windowW, windowH, in.mouseX, in.mouseY); // đang kéo minimap: camera bám theo chuột
     UpdateSelection(g, in.mouseX, in.mouseY);
     UpdatePlacement(g, in.mouseX, in.mouseY);
     g.noticeTimer = std::max(0.0f, g.noticeTimer - frameDt);

@@ -6,6 +6,9 @@
 //   - game/Hud.*: bố cục (không tràn cửa sổ, không đè nhau), nút theo thứ đang chọn, bật/tắt nút theo vàng và slot quân, vùng chặn chuột,
 //     bấm từng loại nút, lưới ô lính, ô hàng đợi, bấm nhóm
 //   - stress ngẫu nhiên: chọn / lưu / gọi / bấm HUD bừa, kiểm các bất biến
+//   - double-click chọn cùng loại (game/Selection.*: SelectSameTypeOnScreen): vùng nhìn thấy (kể cả phần đáy bị HUD che), Shift, lính thắng công trình, địch / xác
+//   - minimap (game/Minimap.*): bố cục trong bảng đáy, đổi tọa độ, chia địa hình phủ kín khung, bấm / kéo / chuột phải, không cuộn mép khi chuột trên minimap, vẽ không crash
+//   - stress ngẫu nhiên thứ hai: double-click, minimap, chuột phải, camera
 // Chạy: UiTests (thêm --gtest_filter=... để chọn). Số ván stress: biến môi trường UI_STRESS_SCENARIOS (mặc định 60).
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -25,6 +28,7 @@
 #include "game/GameState.h"
 #include "game/Game.h"
 #include "game/Hud.h"
+#include "game/Minimap.h"
 #include "game/Orders.h"
 #include "game/PathService.h"
 #include "game/Production.h"
@@ -930,7 +934,7 @@ TEST(HudLayout, PlacementButtonsShowTheLetterHotkeysNotNumbers) {
     SelectOnly(g, { w });
     ASSERT_TRUE(BeginPlacement(g, 0));
     const HudLayout L = BuildHudLayout(g, kW, kH);
-    const char* const expected[] = { "[H]", "[A]", "[B]" };
+    const char* const expected[] = { "[N]", "[A]", "[B]" };
     for (int i = 0; i < 3; ++i) {
         const HudButton* b = FindButton(L, HudAction::ChooseBuilding, i);
         ASSERT_TRUE(b != nullptr);
@@ -1427,4 +1431,883 @@ TEST(UiStress, RandomSelectionGroupsAndHudClicks) {
     EXPECT_GT(hudConsumed, 0);
     EXPECT_GT(shiftAdds, 0);
     EXPECT_GT(recalls, 0);
+}
+
+// ===========================================================================
+// Double-click: chọn mọi thứ cùng loại đang hiện trên màn hình (game/Selection.*: SelectSameTypeOnScreen)
+// ===========================================================================
+namespace {
+    // Ván giống lúc chơi thật: camera chừa đáy cho HUD (UpdateGameFrame đặt bottomInset mỗi khung hình).
+    GameState ViewGame(int gold = 0) {
+        GameState g = MakeGame(gold);
+        g.camera.bottomInset = kHudPanelHeight;
+        return g;
+    }
+
+    // Bấm đúp như main.cpp thấy: lần bấm 1 là bấm thường (nhấn + nhả), lần bấm 2 (SDL clicks = 2) gọi SelectSameTypeOnScreen.
+    int DoubleClick(GameState& g, float x, float y, bool shift = false, int w = kW, int h = kH) {
+        Click(g, x, y, shift);
+        return SelectSameTypeOnScreen(g, x, y, w, h, shift);
+    }
+
+}
+
+TEST(DoubleClick, SelectsEveryUnitOfTheSameTypeOnScreen) {
+    GameState g = ViewGame();
+    const EntityId s1 = SpawnAt(g, 100, 100), s2 = SpawnAt(g, 300, 100), s3 = SpawnAt(g, 500, 300);
+    const EntityId w1 = SpawnAt(g, 200, 200, Team::Player, "Worker"), w2 = SpawnAt(g, 400, 200, Team::Player, "Worker");
+    EXPECT_EQ(DoubleClick(g, 100, 100), 3);
+    EXPECT_TRUE(Sel(g, s1) && Sel(g, s2) && Sel(g, s3));
+    EXPECT_FALSE(Sel(g, w1) || Sel(g, w2));
+    EXPECT_EQ(SelectedUnitCount(g), 3);
+
+    EXPECT_EQ(DoubleClick(g, 200, 200), 2);     // bấm đúp lên thợ: chỉ thợ
+    EXPECT_TRUE(Sel(g, w1) && Sel(g, w2));
+    EXPECT_FALSE(Sel(g, s1) || Sel(g, s2) || Sel(g, s3));
+}
+
+TEST(DoubleClick, ARepeatedDoubleClickGivesTheSameSelection) {   // bấm lần 3, 4... (clicks >= 2) không làm hỏng gì
+    GameState g = ViewGame();
+    const EntityId a = SpawnAt(g, 100, 100), b = SpawnAt(g, 300, 100);
+    EXPECT_EQ(DoubleClick(g, 100, 100), 2);
+    EXPECT_EQ(SelectSameTypeOnScreen(g, 100, 100, kW, kH, false), 2);
+    EXPECT_TRUE(Sel(g, a) && Sel(g, b));
+}
+
+TEST(DoubleClick, EnemiesAndTheDeadAreNeverSelected) {
+    GameState g = ViewGame();
+    const EntityId a = SpawnAt(g, 100, 100), dead = SpawnAt(g, 300, 100);
+    const EntityId foe = SpawnAt(g, 500, 100, Team::Enemy, "Soldier");   // địch cùng loại lính
+    U(g, dead).TakeDamage(10000);
+    EXPECT_EQ(DoubleClick(g, 100, 100), 1);
+    EXPECT_TRUE(Sel(g, a));
+    EXPECT_FALSE(Sel(g, dead));
+    EXPECT_FALSE(Sel(g, foe));
+}
+
+TEST(DoubleClick, ClickingAnEnemyOrEmptyGroundDoesNothingAndKeepsTheSelection) {
+    GameState g = ViewGame();
+    const EntityId a = SpawnAt(g, 100, 100), foe = SpawnAt(g, 600, 300, Team::Enemy, "Grunt");
+    SelectOnly(g, { a });
+    EXPECT_EQ(SelectSameTypeOnScreen(g, 600, 300, kW, kH, false), 0);   // kẻ địch
+    EXPECT_EQ(SelectSameTypeOnScreen(g, 900, 400, kW, kH, false), 0);   // chỗ trống
+    EXPECT_TRUE(Sel(g, a));
+    EXPECT_FALSE(Sel(g, foe));
+}
+
+TEST(DoubleClick, UnitsOffScreenAreSkippedButPartiallyVisibleOnesCount) {
+    GameState g = ViewGame();
+    const EntityId a = SpawnAt(g, 100, 100);
+    const EntityId edge = SpawnAt(g, 1290, 100);   // hitbox 1270..1310: còn 10px trong cửa sổ rộng 1280
+    const EntityId out = SpawnAt(g, 1305, 200);    // hitbox 1285..1325: hoàn toàn ngoài
+    const EntityId far = SpawnAt(g, 1450, 100);
+    EXPECT_EQ(DoubleClick(g, 100, 100), 2);
+    EXPECT_TRUE(Sel(g, a) && Sel(g, edge));
+    EXPECT_FALSE(Sel(g, out) || Sel(g, far));
+}
+
+TEST(DoubleClick, TheStripHiddenByTheHudDoesNotCount) {
+    GameState g = ViewGame();                       // vùng nhìn thấy cao 720 - 132 = 588
+    const EntityId a = SpawnAt(g, 100, 100);
+    const EntityId visible = SpawnAt(g, 300, 500);
+    const EntityId partly = SpawnAt(g, 500, 600);   // hitbox 580..620: nhô 8px lên trên bảng
+    const EntityId hidden = SpawnAt(g, 700, 640);   // hitbox 620..660: hoàn toàn dưới bảng
+    EXPECT_EQ(DoubleClick(g, 100, 100), 3);
+    EXPECT_TRUE(Sel(g, a) && Sel(g, visible) && Sel(g, partly));
+    EXPECT_FALSE(Sel(g, hidden));
+}
+
+TEST(DoubleClick, WorksWithAScrolledCamera) {
+    GameState g = ViewGame();
+    g.camera.x = 200.0f;
+    g.camera.y = 100.0f;                            // nhìn thấy thế giới x 200..1480, y 100..688
+    const EntityId a = SpawnAt(g, 1450, 300);       // trên màn hình tại (1250, 200)
+    const EntityId in = SpawnAt(g, 600, 400);
+    const EntityId left = SpawnAt(g, 100, 300);     // hitbox 80..120: ngoài vùng nhìn (bắt đầu từ x = 200)
+    const EntityId above = SpawnAt(g, 600, 50);     // hitbox y 30..70: phía trên vùng nhìn
+    EXPECT_EQ(DoubleClick(g, 1250, 200), 2);
+    EXPECT_TRUE(Sel(g, a) && Sel(g, in));
+    EXPECT_FALSE(Sel(g, left) || Sel(g, above));
+}
+
+TEST(DoubleClick, TheUnitUnderTheCursorIsSelectedEvenIfTheCursorIsOutsideTheVisibleStrip) {
+    GameState g = ViewGame();
+    const EntityId under = SpawnAt(g, 300, 650);    // dưới bảng HUD (nơi gọi hàm bất kể)
+    const EntityId other = SpawnAt(g, 300, 300);
+    EXPECT_EQ(SelectSameTypeOnScreen(g, 300, 650, kW, kH, false), 2);
+    EXPECT_TRUE(Sel(g, under) && Sel(g, other));
+}
+
+TEST(DoubleClick, WithoutShiftItReplacesThePreviousSelection) {
+    GameState g = ViewGame();
+    const EntityId w = SpawnAt(g, 200, 200, Team::Player, "Worker");
+    const EntityId s1 = SpawnAt(g, 100, 100), s2 = SpawnAt(g, 300, 100);
+    SelectOnly(g, { w });
+    EXPECT_EQ(SelectSameTypeOnScreen(g, 100, 100, kW, kH, false), 2);
+    EXPECT_FALSE(Sel(g, w));
+    EXPECT_TRUE(Sel(g, s1) && Sel(g, s2));
+}
+
+TEST(DoubleClick, WithShiftItAddsToThePreviousSelection) {
+    GameState g = ViewGame();
+    const EntityId w = SpawnAt(g, 200, 200, Team::Player, "Worker");
+    const EntityId s1 = SpawnAt(g, 100, 100), s2 = SpawnAt(g, 300, 100), far = SpawnAt(g, 1400, 100);
+    SelectOnly(g, { w });
+    EXPECT_EQ(DoubleClick(g, 100, 100, true), 2);   // lần bấm 1 (Shift) thêm s1, lần bấm 2 thêm mọi lính trên màn hình
+    EXPECT_TRUE(Sel(g, w) && Sel(g, s1) && Sel(g, s2));
+    EXPECT_FALSE(Sel(g, far));
+}
+
+TEST(DoubleClick, ShiftDoubleClickOnAnAlreadySelectedUnitStillSelectsTheWholeType) {
+    GameState g = ViewGame();
+    const EntityId s1 = SpawnAt(g, 100, 100), s2 = SpawnAt(g, 300, 100);
+    SelectOnly(g, { s1 });
+    EXPECT_EQ(DoubleClick(g, 100, 100, true), 2);   // lần bấm 1 (Shift) bỏ chọn s1, lần bấm 2 chọn lại cả loại
+    EXPECT_TRUE(Sel(g, s1) && Sel(g, s2));
+}
+
+TEST(DoubleClick, OverlappingUnitsTheOneWithTheNearestCentreWins) {
+    GameState g = ViewGame();
+    const EntityId s = SpawnAt(g, 400, 300);
+    const EntityId w = SpawnAt(g, 420, 300, Team::Player, "Worker");
+    const EntityId w2 = SpawnAt(g, 800, 300, Team::Player, "Worker");
+    // Hitbox lính 380..420, thợ 400..440: điểm bấm x = 415 trúng cả hai; tâm thợ (420) gần hơn tâm lính (400).
+    EXPECT_EQ(SelectSameTypeOnScreen(g, 415, 300, kW, kH, false), 2);
+    EXPECT_TRUE(Sel(g, w) && Sel(g, w2));
+    EXPECT_FALSE(Sel(g, s));
+}
+
+TEST(DoubleClick, ItCancelsADragInProgressAndTheReleaseDoesNotOverwriteIt) {
+    GameState g = ViewGame();
+    const EntityId s1 = SpawnAt(g, 100, 100), s2 = SpawnAt(g, 300, 100);
+    BeginSelection(g, 100, 100, false);                 // khung kéo đang dở
+    ASSERT_TRUE(g.selection.active);
+    EXPECT_EQ(SelectSameTypeOnScreen(g, 100, 100, kW, kH, false), 2);
+    EXPECT_FALSE(g.selection.active);
+    UpdateSelection(g, 110, 110);                       // các khung hình sau và lúc nhả chuột không được tính lại vùng chọn
+    EndSelection(g);
+    EXPECT_TRUE(Sel(g, s1) && Sel(g, s2));
+}
+
+TEST(DoubleClick, BuildingsOfTheSameTypeOnScreenAreSelected) {
+    GameState g = ViewGame();
+    const EntityId h1 = Prebuilt(g, "House", 3, 3).id, h2 = Prebuilt(g, "House", 3, 8).id, h3 = Prebuilt(g, "House", 8, 3).id;
+    const EntityId barracks = Prebuilt(g, "Barracks", 8, 8).id;
+    const EntityId offscreen = Prebuilt(g, "House", 3, 21).id;           // x = 1344: ngoài cửa sổ
+    const EntityId foeHouse = Prebuilt(g, "House", 6, 14, Team::Enemy).id;   // cùng loại, nằm trên màn hình nhưng là của địch
+    EXPECT_EQ(DoubleClick(g, 4.0f * 64.0f, 4.0f * 64.0f), 3);            // tâm House (3,3)
+    EXPECT_TRUE(g.FindBuilding(h1)->selected && g.FindBuilding(h2)->selected && g.FindBuilding(h3)->selected);
+    EXPECT_FALSE(g.FindBuilding(barracks)->selected);
+    EXPECT_FALSE(g.FindBuilding(offscreen)->selected);
+    EXPECT_FALSE(g.FindBuilding(foeHouse)->selected);
+    EXPECT_EQ(SelectedUnitCount(g), 0);
+}
+
+TEST(DoubleClick, UnitsBeatBuildingsWhenAddingWithShift) {
+    GameState g = ViewGame();
+    const EntityId s = SpawnAt(g, 100, 100);
+    const EntityId h1 = Prebuilt(g, "House", 3, 3).id, h2 = Prebuilt(g, "House", 3, 8).id;
+    SelectOnly(g, { s });
+    EXPECT_EQ(DoubleClick(g, 4.0f * 64.0f, 4.0f * 64.0f, true), 0);      // đã có lính: công trình thua
+    EXPECT_TRUE(Sel(g, s));
+    EXPECT_FALSE(g.FindBuilding(h1)->selected || g.FindBuilding(h2)->selected);
+}
+
+TEST(DoubleClick, WithoutShiftABuildingDoubleClickReplacesSelectedUnits) {
+    GameState g = ViewGame();
+    const EntityId s = SpawnAt(g, 100, 100);
+    const EntityId h1 = Prebuilt(g, "House", 3, 3).id, h2 = Prebuilt(g, "House", 3, 8).id;
+    SelectOnly(g, { s });
+    EXPECT_EQ(DoubleClick(g, 4.0f * 64.0f, 4.0f * 64.0f), 2);
+    EXPECT_FALSE(Sel(g, s));
+    EXPECT_TRUE(g.FindBuilding(h1)->selected && g.FindBuilding(h2)->selected);
+}
+
+TEST(DoubleClick, ADoubleClickOnAUnitDropsSelectedBuildings) {
+    GameState g = ViewGame();
+    const EntityId s1 = SpawnAt(g, 100, 100), s2 = SpawnAt(g, 300, 100);
+    const EntityId house = Prebuilt(g, "House", 8, 8).id;
+    g.FindBuilding(house)->selected = true;
+    EXPECT_EQ(SelectSameTypeOnScreen(g, 100, 100, kW, kH, true), 2);    // kể cả khi cộng thêm bằng Shift
+    EXPECT_TRUE(Sel(g, s1) && Sel(g, s2));
+    EXPECT_EQ(SelectedBuildingCount(g), 0);                              // lính và công trình không bao giờ cùng được chọn
+}
+
+// ===========================================================================
+// Minimap (game/Minimap.*, bố cục trong game/Hud.*)
+// ===========================================================================
+namespace {
+    MinimapView MinimapOf(const GameState& g, int w = kW, int h = kH) { return BuildHudLayout(g, w, h).minimap; }
+    // Điểm màn hình trên minimap ứng với điểm thế giới (wx, wy).
+    SDL_FPoint OnMinimap(const MinimapView& v, float wx, float wy) { return WorldToMinimap(v, wx, wy); }
+    bool SameRect(const SDL_FRect& a, const SDL_FRect& b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; }
+    float Area(const SDL_FRect& r) { return r.w * r.h; }
+
+    GameState MapOnlyGame(int rows, int cols) {
+        GameState g;
+        g.map = MakeOpenMap(rows, cols);
+        g.unitTypes.LoadBuiltInDefaults();
+        g.buildingTypes.LoadBuiltInDefaults();
+        return g;
+    }
+    Input NoInput() {
+        static bool keys[512] = {};
+        Input in;
+        in.keys = keys;
+        return in;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Bố cục
+// ---------------------------------------------------------------------------
+TEST(MinimapLayout, SitsAtTheLeftOfTheBottomPanelAndTheInfoPanelMovesRight) {
+    GameState g = ViewGame();
+    const HudLayout L = BuildHudLayout(g, kW, kH);
+    const MinimapView& m = L.minimap;
+    ASSERT_TRUE(m.visible);
+    EXPECT_TRUE(InsideRect(L.panel, m.rect));
+    EXPECT_FALSE(Overlaps(m.rect, L.info));
+    EXPECT_FALSE(Overlaps(m.rect, L.card));
+    EXPECT_TRUE(m.rect.x + m.rect.w <= L.info.x);       // bảng thông tin bắt đầu sau minimap
+    EXPECT_TRUE(InsideRect(L.panel, L.info));
+    EXPECT_LE(m.rect.w, 176.0f);
+    EXPECT_LE(m.rect.h, kHudPanelHeight - 16.0f);       // vừa phần ruột của bảng đáy
+    // Cùng tỉ lệ với bản đồ (1536 x 1024), lệch tối đa do làm tròn xuống số nguyên.
+    EXPECT_NEAR(m.rect.w / m.rect.h, 1536.0f / 1024.0f, 0.03);
+    EXPECT_NEAR(m.scaleX * 1536.0f, m.rect.w, 0.01);
+    EXPECT_NEAR(m.scaleY * 1024.0f, m.rect.h, 0.01);
+    // Rect nguyên (để các ô địa hình khít nhau).
+    EXPECT_EQ(m.rect.x, std::floor(m.rect.x));
+    EXPECT_EQ(m.rect.y, std::floor(m.rect.y));
+    EXPECT_EQ(m.rect.w, std::floor(m.rect.w));
+    EXPECT_EQ(m.rect.h, std::floor(m.rect.h));
+}
+
+TEST(MinimapLayout, HudMinimapViewAlwaysMatchesTheLayout) {
+    GameState g = ViewGame();
+    struct Size { int w, h; };
+    for (const Size sz : { Size{ 1280, 720 }, Size{ 1024, 600 }, Size{ 800, 600 }, Size{ 640, 480 }, Size{ 320, 200 }, Size{ 100, 100 } }) {
+        const MinimapView a = HudMinimapView(g, sz.w, sz.h);
+        const MinimapView b = MinimapOf(g, sz.w, sz.h);
+        EXPECT_EQ(a.visible, b.visible);
+        EXPECT_TRUE(SameRect(a.rect, b.rect));
+        EXPECT_EQ(a.scaleX, b.scaleX);
+        EXPECT_EQ(a.scaleY, b.scaleY);
+    }
+}
+
+TEST(MinimapLayout, TheInfoPanelKeepsAtLeastItsMinimumWidthAtEveryWindowSize) {
+    GameState g = ViewGame();
+    struct Size { int w, h; };
+    for (const Size sz : { Size{ 1280, 720 }, Size{ 1024, 600 }, Size{ 800, 600 }, Size{ 640, 480 } }) {
+        const HudLayout L = BuildHudLayout(g, sz.w, sz.h);
+        EXPECT_TRUE(L.minimap.visible) << sz.w;                // các cỡ này đủ chỗ: minimap thu nhỏ lại chứ không biến mất
+        EXPECT_GE(L.info.w, 180.0f - 0.01f) << sz.w;
+        EXPECT_FALSE(Overlaps(L.minimap.rect, L.info)) << sz.w;
+        EXPECT_FALSE(Overlaps(L.minimap.rect, L.card)) << sz.w;
+        EXPECT_TRUE(InsideRect(L.panel, L.minimap.rect)) << sz.w;
+    }
+    EXPECT_LT(MinimapOf(g, 640, 480).rect.w, MinimapOf(g, 1280, 720).rect.w);   // cửa sổ hẹp: nhỏ hơn
+}
+
+TEST(MinimapLayout, HidesInATinyWindowAndTheInfoPanelTakesTheSpaceBack) {
+    GameState g = ViewGame();
+    const HudLayout tiny = BuildHudLayout(g, 320, 200);
+    EXPECT_FALSE(tiny.minimap.visible);
+    GameState noMap;                                           // bản đồ rỗng: cũng không có minimap, bảng thông tin ở sát lề trái
+    const HudLayout empty = BuildHudLayout(noMap, kW, kH);
+    EXPECT_FALSE(empty.minimap.visible);
+    EXPECT_LT(empty.info.x, 20.0f);
+    EXPECT_NEAR(tiny.info.x, empty.info.x, 0.01);
+    EXPECT_GT(empty.info.w, BuildHudLayout(g, kW, kH).info.w); // có minimap thì bảng thông tin hẹp đi
+}
+
+TEST(MinimapLayout, ATallMapIsLimitedByHeightAndAVeryFlatMapIsHidden) {
+    GameState tall = MapOnlyGame(40, 10);                      // 640 x 2560 px
+    const MinimapView t = MinimapOf(tall);
+    ASSERT_TRUE(t.visible);
+    EXPECT_LE(t.rect.h, kHudPanelHeight - 16.0f);
+    EXPECT_LT(t.rect.w, t.rect.h);
+    EXPECT_NEAR(t.rect.w / t.rect.h, 640.0f / 2560.0f, 0.03);
+
+    GameState flat = MapOnlyGame(2, 200);                      // 12800 x 128 px: cao chưa tới 8px thì chẳng còn gì để nhìn
+    EXPECT_FALSE(MinimapOf(flat).visible);
+}
+
+TEST(MinimapLayout, NeverOverlapsAnyButtonAtAnyWindowSize) {
+    struct Size { int w, h; };
+    for (const Size sz : { Size{ 1280, 720 }, Size{ 1024, 600 }, Size{ 800, 600 }, Size{ 640, 480 } }) {
+        GameState g = EconomyGame(1000);
+        std::vector<EntityId> units;
+        for (int i = 0; i < 30; ++i) units.push_back(SpawnAt(g, 50.0f + 30.0f * static_cast<float>(i), 800, Team::Player, i % 4 == 0 ? "Worker" : "Soldier"));
+        for (EntityId id : units) U(g, id).selected = true;
+        SaveControlGroup(g, 1);
+        const HudLayout L = BuildHudLayout(g, sz.w, sz.h);
+        ASSERT_TRUE(L.minimap.visible);
+        for (const auto& b : L.buttons) {
+            if (b.kind == HudButtonKind::Group) continue;       // thanh nhóm nằm phía trên bảng đáy
+            EXPECT_FALSE(Overlaps(b.rect, L.minimap.rect)) << "size " << sz.w;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Đổi tọa độ
+// ---------------------------------------------------------------------------
+TEST(MinimapCoords, ScreenAndWorldConvertBothWays) {
+    GameState g = ViewGame();
+    const MinimapView v = MinimapOf(g);
+    const Waypoint topLeft = MinimapToWorld(v, v.rect.x, v.rect.y);
+    const Waypoint bottomRight = MinimapToWorld(v, v.rect.x + v.rect.w, v.rect.y + v.rect.h);
+    EXPECT_NEAR(topLeft.x, 0.0f, 0.01);
+    EXPECT_NEAR(topLeft.y, 0.0f, 0.01);
+    EXPECT_NEAR(bottomRight.x, g.map.WorldW(), 0.5);
+    EXPECT_NEAR(bottomRight.y, g.map.WorldH(), 0.5);
+    for (const Waypoint p : { Waypoint{ 0, 0 }, Waypoint{ 768, 512 }, Waypoint{ 1000, 77 }, Waypoint{ 1536, 1024 } }) {
+        const SDL_FPoint s = OnMinimap(v, p.x, p.y);
+        const Waypoint back = MinimapToWorld(v, s.x, s.y);
+        EXPECT_NEAR(back.x, p.x, 0.5);
+        EXPECT_NEAR(back.y, p.y, 0.5);
+    }
+}
+
+TEST(MinimapCoords, PointsOutsideTheFrameAreClampedToItsEdge) {
+    GameState g = ViewGame();
+    const MinimapView v = MinimapOf(g);
+    const Waypoint a = MinimapToWorld(v, -500, -500);
+    const Waypoint b = MinimapToWorld(v, 9000, 9000);
+    EXPECT_NEAR(a.x, 0.0f, 0.01);
+    EXPECT_NEAR(a.y, 0.0f, 0.01);
+    EXPECT_NEAR(b.x, g.map.WorldW(), 0.5);
+    EXPECT_NEAR(b.y, g.map.WorldH(), 0.5);
+    EXPECT_TRUE(MinimapContains(v, v.rect.x, v.rect.y));
+    EXPECT_FALSE(MinimapContains(v, v.rect.x + v.rect.w, v.rect.y));   // cạnh phải / dưới không thuộc khung (như Footprint)
+    EXPECT_FALSE(MinimapContains(v, v.rect.x - 1, v.rect.y + 5));
+    EXPECT_FALSE(MinimapContains(MinimapView{}, 0, 0));                // minimap ẩn không chứa điểm nào
+}
+
+TEST(MinimapCoords, WorldRectsAreClippedToTheFrame) {
+    GameState g = ViewGame();
+    const MinimapView v = MinimapOf(g);
+    const SDL_FRect whole = WorldRectToMinimap(v, -500, -500, 5000, 5000);
+    EXPECT_TRUE(SameRect(whole, v.rect));
+    const SDL_FRect half = WorldRectToMinimap(v, 768, 0, 5000, 5000);   // từ giữa bản đồ trở ra ngoài
+    EXPECT_NEAR(half.x, v.rect.x + v.rect.w / 2.0f, 0.01);
+    EXPECT_NEAR(half.w, v.rect.w / 2.0f, 0.01);
+    EXPECT_NEAR(half.h, v.rect.h, 0.01);
+    const SDL_FRect none = WorldRectToMinimap(v, 3000, 3000, 100, 100);
+    EXPECT_EQ(Area(none), 0.0f);
+}
+
+TEST(MinimapCoords, TheCameraFrameFollowsTheCameraAndTheHudStrip) {
+    GameState g = ViewGame();
+    const MinimapView v = MinimapOf(g);
+    g.camera.x = 0; g.camera.y = 0;
+    SDL_FRect c = MinimapCameraRect(g, v, kW, kH);                       // nhìn thấy 1280 x 588 trên bản đồ 1536 x 1024
+    EXPECT_NEAR(c.x, v.rect.x, 0.01);
+    EXPECT_NEAR(c.y, v.rect.y, 0.01);
+    EXPECT_NEAR(c.w, 1280.0f * v.scaleX, 0.01);
+    EXPECT_NEAR(c.h, (720.0f - kHudPanelHeight) * v.scaleY, 0.01);
+
+    g.camera.ClampCamera(99999, 99999, kW, kH, g.map.WorldW(), g.map.WorldH());   // cuộn hết cỡ xuống góc dưới-phải
+    c = MinimapCameraRect(g, v, kW, kH);
+    EXPECT_NEAR(c.x + c.w, v.rect.x + v.rect.w, 0.01);                   // khung chạm đúng mép dưới-phải của minimap
+    EXPECT_NEAR(c.y + c.h, v.rect.y + v.rect.h, 0.01);
+
+    g.camera.x = 0; g.camera.y = 0;
+    c = MinimapCameraRect(g, v, 3000, 2000);                             // cửa sổ lớn hơn cả bản đồ: khung phủ kín minimap
+    EXPECT_TRUE(SameRect(c, v.rect));
+}
+
+TEST(MinimapCoords, CenterCameraOnCentersInTheVisiblePartAndClampsToTheMap) {
+    GameState g = ViewGame();
+    CenterCameraOn(g, 800, 500, kW, kH);
+    EXPECT_NEAR(g.camera.x, 800.0f - 640.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 500.0f - (720.0f - kHudPanelHeight) / 2.0f, 0.01);
+    CenterCameraOn(g, 0, 0, kW, kH);
+    EXPECT_NEAR(g.camera.x, 0.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 0.0f, 0.01);
+    CenterCameraOn(g, 99999, 99999, kW, kH);
+    EXPECT_NEAR(g.camera.x, 1536.0f - 1280.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 1024.0f - (720.0f - kHudPanelHeight), 0.01);
+}
+
+// ---------------------------------------------------------------------------
+// Địa hình trên minimap
+// ---------------------------------------------------------------------------
+namespace {
+    // Kiểm tra các hình chữ nhật phủ kín khung đúng một lần: mỗi pixel đúng một hình. Trả về chỉ số hình phủ từng pixel (-1 nếu thiếu / -2 nếu chồng).
+    std::vector<int> CoverageOf(const std::vector<MinimapCell>& cells, const SDL_FRect& frame) {
+        const int w = static_cast<int>(frame.w), h = static_cast<int>(frame.h);
+        std::vector<int> owner(static_cast<size_t>(w) * static_cast<size_t>(h), -1);
+        for (size_t i = 0; i < cells.size(); ++i) {
+            const SDL_FRect& c = cells[i].rect;
+            EXPECT_EQ(c.x, std::floor(c.x));
+            EXPECT_EQ(c.y, std::floor(c.y));
+            EXPECT_EQ(c.w, std::floor(c.w));
+            EXPECT_EQ(c.h, std::floor(c.h));
+            EXPECT_GT(c.w, 0.0f);
+            EXPECT_GT(c.h, 0.0f);
+            for (int y = static_cast<int>(c.y - frame.y); y < static_cast<int>(c.y - frame.y + c.h); ++y) {
+                for (int x = static_cast<int>(c.x - frame.x); x < static_cast<int>(c.x - frame.x + c.w); ++x) {
+                    if (x < 0 || y < 0 || x >= w || y >= h) { EXPECT_TRUE(false) << "cell outside the frame"; continue; }
+                    int& o = owner[static_cast<size_t>(y) * static_cast<size_t>(w) + static_cast<size_t>(x)];
+                    o = (o == -1) ? static_cast<int>(i) : -2;
+                }
+            }
+        }
+        return owner;
+    }
+    bool FullyCoveredOnce(const std::vector<int>& owner) {
+        for (int o : owner) if (o < 0) return false;
+        return true;
+    }
+
+    TileMap RandomTerrain(Rng& rng, int rows, int cols) {
+        TileMap m = MakeOpenMap(rows, cols);
+        for (auto& t : m.data) {
+            const int k = rng.Int(0, 9);
+            t = k < 5 ? Tile::Grass : (k < 7 ? Tile::Dirt : (k < 9 ? Tile::Water : Tile::Rock));
+        }
+        return m;
+    }
+}
+
+TEST(MinimapTerrain, CellsCoverTheFrameExactlyOnceWithoutGapsOrOverlaps) {
+    Rng rng(4242);
+    const int sizes[][2] = { { 15, 24 }, { 20, 32 }, { 1, 1 }, { 3, 7 }, { 64, 64 }, { 33, 100 }, { 100, 33 } };
+    for (const auto& s : sizes) {
+        const TileMap m = RandomTerrain(rng, s[0], s[1]);
+        const MinimapView v = MakeMinimapView(m, 10, 600, 176, 116);
+        ASSERT_TRUE(v.visible) << s[0] << "x" << s[1];
+        const std::vector<MinimapCell> cells = BuildMinimapTerrain(m, v);
+        const std::vector<int> owner = CoverageOf(cells, v.rect);
+        EXPECT_TRUE(FullyCoveredOnce(owner)) << s[0] << "x" << s[1];
+        float area = 0.0f;
+        for (const auto& c : cells) area += Area(c.rect);
+        EXPECT_NEAR(area, Area(v.rect), 0.01) << s[0] << "x" << s[1];
+    }
+}
+
+TEST(MinimapTerrain, EachTileShowsItsOwnTerrainWhenTilesAreAtLeastTwoPixels) {
+    Rng rng(777);
+    const TileMap m = RandomTerrain(rng, 15, 24);                 // mỗi ô ~7px trên minimap
+    const MinimapView v = MakeMinimapView(m, 10, 600, 176, 116);
+    ASSERT_TRUE(v.visible);
+    const std::vector<MinimapCell> cells = BuildMinimapTerrain(m, v);
+    const std::vector<int> owner = CoverageOf(cells, v.rect);
+    const int w = static_cast<int>(v.rect.w);
+    for (int row = 0; row < m.rows; ++row) {
+        for (int col = 0; col < m.cols; ++col) {
+            const SDL_FPoint p = OnMinimap(v, (static_cast<float>(col) + 0.5f) * m.tileSize, (static_cast<float>(row) + 0.5f) * m.tileSize);
+            const int px = static_cast<int>(p.x - v.rect.x), py = static_cast<int>(p.y - v.rect.y);
+            const int who = owner[static_cast<size_t>(py) * static_cast<size_t>(w) + static_cast<size_t>(px)];
+            ASSERT_GE(who, 0);
+            EXPECT_TRUE(cells[static_cast<size_t>(who)].tile == m.data[static_cast<size_t>(row) * static_cast<size_t>(m.cols) + static_cast<size_t>(col)]) << row << "," << col;
+        }
+    }
+}
+
+TEST(MinimapTerrain, TilesOfTheSameTypeOnARowAreMergedIntoOneRectangle) {
+    GameState g = MapOnlyGame(15, 24);                            // toàn cỏ
+    const MinimapView v = MinimapOf(g);
+    const std::vector<MinimapCell> cells = BuildMinimapTerrain(g.map, v);
+    EXPECT_EQ(cells.size(), static_cast<size_t>(15));             // đúng một hình mỗi hàng
+    g.map.data[static_cast<size_t>(5) * 24 + 10] = Tile::Water;   // một ô nước giữa hàng 5: hàng đó tách thành 3 hình
+    EXPECT_EQ(BuildMinimapTerrain(g.map, v).size(), static_cast<size_t>(15 + 2));
+}
+
+TEST(MinimapTerrain, AHugeMapIsSampledSparselyButStillCoversTheFrame) {
+    Rng rng(99);
+    const TileMap m = RandomTerrain(rng, 400, 400);               // mỗi ô nhỏ hơn 0.5px
+    const MinimapView v = MakeMinimapView(m, 10, 600, 176, 116);
+    ASSERT_TRUE(v.visible);
+    const std::vector<MinimapCell> cells = BuildMinimapTerrain(m, v);
+    EXPECT_TRUE(FullyCoveredOnce(CoverageOf(cells, v.rect)));
+    EXPECT_LE(cells.size(), static_cast<size_t>(Area(v.rect)));   // không bao giờ nhiều hình hơn số pixel
+}
+
+TEST(MinimapTerrain, NothingIsBuiltForAHiddenMinimapOrAnEmptyMap) {
+    GameState g = ViewGame();
+    EXPECT_TRUE(BuildMinimapTerrain(g.map, MinimapView{}).empty());
+    TileMap bad = MakeOpenMap(15, 24);
+    const MinimapView v = MakeMinimapView(bad, 10, 600, 176, 116);
+    bad.data.resize(10);                                          // dữ liệu thiếu so với rows x cols: bỏ qua thay vì đọc ngoài mảng
+    EXPECT_TRUE(BuildMinimapTerrain(bad, v).empty());
+    EXPECT_TRUE(BuildMinimapTerrain(TileMap{}, v).empty());
+}
+
+// ---------------------------------------------------------------------------
+// Chuột trái: bấm / kéo
+// ---------------------------------------------------------------------------
+TEST(MinimapMouse, LeftClickCentersTheCameraAndStartsADrag) {
+    GameState g = ViewGame();
+    const SDL_FPoint p = OnMinimap(MinimapOf(g), 800, 500);
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, p.x, p.y, false));              // HUD nhận cú bấm
+    EXPECT_NEAR(g.camera.x, 800.0f - 640.0f, 0.5);
+    EXPECT_NEAR(g.camera.y, 500.0f - (720.0f - kHudPanelHeight) / 2.0f, 0.5);
+    EXPECT_TRUE(g.minimapDragging);
+    EXPECT_FALSE(g.selection.active);                                     // không bắt đầu kéo khung chọn quân
+}
+
+TEST(MinimapMouse, ClickingTheMinimapNeverChangesTheSelection) {
+    GameState g = ViewGame();
+    const EntityId a = SpawnAt(g, 100, 100), b = SpawnAt(g, 300, 100);
+    SelectOnly(g, { a, b });
+    const SDL_FPoint p = OnMinimap(MinimapOf(g), 1200, 800);
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, p.x, p.y, false));
+    EXPECT_TRUE(Sel(g, a) && Sel(g, b));
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, p.x, p.y, true));               // kể cả giữ Shift
+    EXPECT_TRUE(Sel(g, a) && Sel(g, b));
+}
+
+TEST(MinimapMouse, DraggingFollowsTheMouseUntilTheButtonIsReleased) {
+    GameState g = ViewGame();
+    const MinimapView v = MinimapOf(g);
+    const SDL_FPoint p1 = OnMinimap(v, 400, 300), p2 = OnMinimap(v, 850, 700);   // camera tối đa x = 1536 - 1280 = 256
+    ASSERT_TRUE(MinimapLeftPress(g, v, kW, kH, p1.x, p1.y));
+    EXPECT_NEAR(g.camera.x, 0.0f, 0.5);                                   // 400 - 640 < 0: kẹp về 0
+    UpdateMinimapDrag(g, v, kW, kH, p2.x, p2.y);
+    EXPECT_NEAR(g.camera.x, 850.0f - 640.0f, 0.5);
+    EXPECT_NEAR(g.camera.y, 700.0f - 294.0f, 0.5);
+    EndMinimapDrag(g);
+    EXPECT_FALSE(g.minimapDragging);
+    const float cx = g.camera.x, cy = g.camera.y;
+    UpdateMinimapDrag(g, v, kW, kH, p1.x, p1.y);                          // thả rồi: chuột di chuyển không kéo camera nữa
+    EXPECT_EQ(g.camera.x, cx);
+    EXPECT_EQ(g.camera.y, cy);
+}
+
+TEST(MinimapMouse, DraggingOutsideTheFrameClampsToTheEdgeOfTheMap) {
+    GameState g = ViewGame();
+    const MinimapView v = MinimapOf(g);
+    const SDL_FPoint p = OnMinimap(v, 700, 500);
+    ASSERT_TRUE(MinimapLeftPress(g, v, kW, kH, p.x, p.y));
+    UpdateMinimapDrag(g, v, kW, kH, 9000, 9000);                          // chuột bay ra xa phía dưới-phải
+    EXPECT_NEAR(g.camera.x, 1536.0f - 1280.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 1024.0f - (720.0f - kHudPanelHeight), 0.01);
+    UpdateMinimapDrag(g, v, kW, kH, -9000, -9000);
+    EXPECT_NEAR(g.camera.x, 0.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 0.0f, 0.01);
+    EXPECT_TRUE(g.minimapDragging);                                       // vẫn đang kéo tới khi nhả chuột
+}
+
+TEST(MinimapMouse, ClicksOutsideTheFrameAreNotMinimapClicks) {
+    GameState g = ViewGame();
+    const HudLayout L = BuildHudLayout(g, kW, kH);
+    const MinimapView& v = L.minimap;
+    EXPECT_FALSE(MinimapLeftPress(g, v, kW, kH, 640, 200));               // thế giới
+    EXPECT_FALSE(g.minimapDragging);
+    // Viền quanh minimap và bảng thông tin: HUD vẫn nuốt cú bấm nhưng camera không đi đâu.
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, v.rect.x - 1.0f, v.rect.y + 5.0f, false));
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, L.info.x + 5.0f, L.info.y + 5.0f, false));
+    EXPECT_FALSE(g.minimapDragging);
+    EXPECT_EQ(g.camera.x, 0.0f);
+    EXPECT_EQ(g.camera.y, 0.0f);
+    EXPECT_FALSE(MinimapLeftPress(g, MinimapView{}, kW, kH, 20, 650));    // minimap ẩn
+}
+
+TEST(MinimapMouse, ATinyWindowHasNoMinimapToClick) {
+    GameState g = ViewGame();
+    EXPECT_TRUE(HandleHudClick(g, 320, 200, 20.0f, 200.0f - 40.0f, false));   // bảng đáy ở cửa sổ 320x200: chỉ là nền bảng
+    EXPECT_FALSE(g.minimapDragging);
+}
+
+TEST(MinimapMouse, InAttackMoveModeALeftClickSendsTheUnitsThereAndTheCameraStays) {
+    GameState g = ViewGame();
+    const EntityId s = SpawnAt(g, 100, 100);
+    SelectOnly(g, { s });
+    HandleAttackMoveKey(g);
+    ASSERT_TRUE(g.attackMoveArmed);
+    const SDL_FPoint p = OnMinimap(MinimapOf(g), 1000, 700);
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, p.x, p.y, false));
+    EXPECT_FALSE(g.attackMoveArmed);
+    EXPECT_FALSE(g.minimapDragging);
+    EXPECT_EQ(g.camera.x, 0.0f);
+    EXPECT_EQ(g.camera.y, 0.0f);
+    EXPECT_TRUE(U(g, s).IsAttackMoving());
+    EXPECT_NEAR(U(g, s).attackMoveGoal.x, 1000.0f, 70.0f);
+    EXPECT_NEAR(U(g, s).attackMoveGoal.y, 700.0f, 70.0f);
+}
+
+TEST(MinimapMouse, AttackMoveModeWithNoUnitsLeftStillEndsTheMode) {
+    GameState g = ViewGame();
+    const EntityId s = SpawnAt(g, 100, 100);
+    SelectOnly(g, { s });
+    HandleAttackMoveKey(g);
+    DeselectAll(g);                                                       // lính bị bỏ chọn giữa chừng
+    const SDL_FPoint p = OnMinimap(MinimapOf(g), 1000, 700);
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, p.x, p.y, false));
+    EXPECT_FALSE(g.attackMoveArmed);
+    EXPECT_FALSE(U(g, s).IsAttackMoving());
+}
+
+TEST(MinimapMouse, WhilePlacingABuildingTheMinimapStillScrollsTheCamera) {
+    GameState g = ViewGame(500);
+    const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
+    SelectOnly(g, { w });
+    ASSERT_TRUE(BeginPlacement(g, 0));
+    const SDL_FPoint p = OnMinimap(MinimapOf(g), 1300, 800);
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, p.x, p.y, false));
+    EXPECT_TRUE(g.placement.active);                                      // vẫn đang đặt nhà, chưa đặt gì
+    EXPECT_EQ(g.buildings.size(), static_cast<size_t>(0));
+    EXPECT_NEAR(g.camera.x, 1536.0f - 1280.0f, 0.5);                      // cuộn tới chỗ muốn xây
+}
+
+// ---------------------------------------------------------------------------
+// Chuột phải: ra lệnh
+// ---------------------------------------------------------------------------
+TEST(MinimapMouse, RightClickMovesTheSelectedUnitsToThatPlace) {
+    GameState g = ViewGame();
+    const EntityId s = SpawnAt(g, 100, 100);
+    SelectOnly(g, { s });
+    const SDL_FPoint p = OnMinimap(MinimapOf(g), 1000, 600);
+    EXPECT_TRUE(HandleHudRightClick(g, kW, kH, p.x, p.y));
+    EXPECT_TRUE(U(g, s).hasMoveGoal);
+    EXPECT_NEAR(U(g, s).moveGoal.x, 1000.0f, 70.0f);
+    EXPECT_NEAR(U(g, s).moveGoal.y, 600.0f, 70.0f);
+    EXPECT_EQ(g.camera.x, 0.0f);                                          // chuột phải không đưa camera đi
+    EXPECT_FALSE(g.minimapDragging);
+}
+
+TEST(MinimapMouse, RightClickOnAnEnemyDotAttacksIt) {
+    GameState g = ViewGame();
+    const EntityId s = SpawnAt(g, 100, 100);
+    const EntityId foe = SpawnAt(g, 1000, 600, Team::Enemy, "Grunt");
+    SelectOnly(g, { s });
+    const SDL_FPoint p = OnMinimap(MinimapOf(g), 1000, 600);
+    EXPECT_TRUE(HandleHudRightClick(g, kW, kH, p.x, p.y));
+    EXPECT_EQ(U(g, s).attackTargetId, foe);
+}
+
+TEST(MinimapMouse, RightClickSetsTheRallyPointOfASelectedBarracks) {
+    GameState g = ViewGame(500);
+    const EntityId bar = Prebuilt(g, "Barracks", 8, 8).id;
+    SelectOnlyBuilding(g, bar);
+    const SDL_FPoint p = OnMinimap(MinimapOf(g), 1200, 300);
+    EXPECT_TRUE(HandleHudRightClick(g, kW, kH, p.x, p.y));
+    EXPECT_TRUE(g.FindBuilding(bar)->hasRally);
+    EXPECT_NEAR(g.FindBuilding(bar)->rally.x, 1200.0f, 12.0f);
+    EXPECT_NEAR(g.FindBuilding(bar)->rally.y, 300.0f, 12.0f);
+}
+
+TEST(MinimapMouse, RightClickElsewhereOnTheHudIsSwallowedAndOnTheWorldIsNot) {
+    GameState g = ViewGame();
+    const EntityId s = SpawnAt(g, 100, 100);
+    SelectOnly(g, { s });
+    const HudLayout L = BuildHudLayout(g, kW, kH);
+    EXPECT_TRUE(HandleHudRightClick(g, kW, kH, L.info.x + 5.0f, L.info.y + 5.0f));       // bảng thông tin
+    EXPECT_TRUE(HandleHudRightClick(g, kW, kH, L.minimap.rect.x - 1.0f, L.minimap.rect.y + 5.0f)); // viền minimap
+    EXPECT_FALSE(U(g, s).hasMoveGoal);
+    EXPECT_FALSE(HandleHudRightClick(g, kW, kH, 640, 200));                              // thế giới: main.cpp tự ra lệnh
+    EXPECT_FALSE(U(g, s).hasMoveGoal);
+    EXPECT_FALSE(MinimapRightClick(g, MinimapView{}, 10, 10));
+}
+
+// ---------------------------------------------------------------------------
+// Camera theo từng khung hình
+// ---------------------------------------------------------------------------
+TEST(MinimapFrame, EdgeScrollIsSuppressedWhileTheMouseIsOverTheMinimap) {
+    GameState g = MakeGame();
+    const MinimapView v = HudMinimapView(g, kW, kH);
+    ASSERT_TRUE(v.visible);
+    Input in = NoInput();
+    in.mouseInWindow = true;
+    // Góc dưới-trái: vừa nằm trong minimap, vừa nằm trong vùng 20px cuộn mép của cửa sổ.
+    in.mouseX = v.rect.x + 2.0f;
+    in.mouseY = v.rect.y + v.rect.h - 2.0f;
+    ASSERT_TRUE(MinimapContains(v, in.mouseX, in.mouseY));
+    ASSERT_TRUE(in.mouseY > kH - 20.0f && in.mouseX < 20.0f);
+    for (int i = 0; i < 10; ++i) UpdateGameFrame(g, in, 0.1f, kW, kH);
+    EXPECT_EQ(g.camera.x, 0.0f);
+    EXPECT_EQ(g.camera.y, 0.0f);
+
+    // Đối chứng: cùng mép dưới nhưng ngoài minimap thì camera cuộn như cũ (để biết phép thử trên không vô nghĩa).
+    GameState g2 = MakeGame();
+    in.mouseX = 640.0f;
+    in.mouseY = kH - 3.0f;
+    for (int i = 0; i < 10; ++i) UpdateGameFrame(g2, in, 0.1f, kW, kH);
+    EXPECT_GT(g2.camera.y, 100.0f);
+}
+
+TEST(MinimapFrame, ArrowKeysStillScrollWhileTheMouseIsOverTheMinimap) {
+    GameState g = MakeGame();
+    const MinimapView v = HudMinimapView(g, kW, kH);
+    static bool keys[512] = {};
+    keys[SDL_SCANCODE_DOWN] = true;
+    Input in;
+    in.keys = keys;
+    in.mouseInWindow = true;
+    in.mouseX = v.rect.x + 5.0f;
+    in.mouseY = v.rect.y + 5.0f;
+    for (int i = 0; i < 5; ++i) UpdateGameFrame(g, in, 0.1f, kW, kH);
+    keys[SDL_SCANCODE_DOWN] = false;
+    EXPECT_GT(g.camera.y, 100.0f);
+}
+
+TEST(MinimapFrame, ADragMovesTheCameraEveryFrameAndStopsWhenReleased) {
+    GameState g = MakeGame();
+    const MinimapView v = HudMinimapView(g, kW, kH);
+    const SDL_FPoint start = OnMinimap(v, 400, 300);
+    ASSERT_TRUE(HandleHudClick(g, kW, kH, start.x, start.y, false));
+    Input in = NoInput();
+    const SDL_FPoint to = OnMinimap(v, 850, 700);
+    in.mouseX = to.x;
+    in.mouseY = to.y;
+    UpdateGameFrame(g, in, 0.016f, kW, kH);
+    EXPECT_NEAR(g.camera.x, 850.0f - 640.0f, 0.5);
+    EXPECT_NEAR(g.camera.y, 700.0f - 294.0f, 0.5);
+    EndMinimapDrag(g);
+    in.mouseX = start.x;
+    in.mouseY = start.y;
+    UpdateGameFrame(g, in, 0.016f, kW, kH);
+    EXPECT_NEAR(g.camera.x, 850.0f - 640.0f, 0.5);                        // đứng yên
+}
+
+TEST(MinimapFrame, ADragEndsByItselfWhenTheMinimapDisappears) {
+    GameState g = MakeGame();
+    g.minimapDragging = true;
+    UpdateMinimapDrag(g, MinimapView{}, kW, kH, 50, 650);
+    EXPECT_FALSE(g.minimapDragging);
+}
+
+TEST(MinimapFrame, ANewMatchStopsADrag) {
+    GameState g = MakeGame();
+    g.minimapDragging = true;
+    InitializeWorld(g);
+    EXPECT_FALSE(g.minimapDragging);
+}
+
+// ---------------------------------------------------------------------------
+// Vẽ: chỉ kiểm không lỗi / không crash (renderer rỗng, như các bộ test khác)
+// ---------------------------------------------------------------------------
+TEST(MinimapRender, DrawsEveryKindOfThingWithoutCrashing) {
+    GameState g = EconomyGame(500);
+    Prebuilt(g, "Barracks", 8, 8);
+    Prebuilt(g, "House", 12, 12, Team::Enemy);
+    Foundation(g, "House", 12, 3);
+    g.AddResource(2, 10, 1000);
+    const EntityId a = SpawnAt(g, 0.0f, 0.0f);                                           // đúng góc bản đồ
+    const EntityId b = SpawnAt(g, g.map.WorldW(), g.map.WorldH());                       // đúng góc đối diện (chấm phải bị kẹp vào khung)
+    SpawnAt(g, 700, 700, Team::Enemy, "Grunt");
+    const EntityId dead = SpawnAt(g, 800, 700);
+    U(g, dead).TakeDamage(10000);
+    SelectOnly(g, { a, b });
+    g.camera.x = 300.0f; g.camera.y = 200.0f;
+    for (int w : { 1280, 800, 640, 320 }) {
+        RenderGame(nullptr, g, w, 480);
+        DrawMinimap(nullptr, g, HudMinimapView(g, w, 480), w, 480);
+    }
+    DrawMinimap(nullptr, g, MinimapView{}, kW, kH);                                      // ẩn: không vẽ gì
+    g.selection.active = false;
+    SelectOnlyBuilding(g, g.buildings.front().id);
+    RenderGame(nullptr, g, kW, kH);
+    SUCCEED();
+}
+
+TEST(MinimapRender, DrawsHugeAndTinyMapsWithoutCrashing) {
+    Rng rng(5);
+    for (const auto& s : { std::pair<int, int>{ 400, 400 }, std::pair<int, int>{ 1, 1 }, std::pair<int, int>{ 3, 200 }, std::pair<int, int>{ 200, 3 } }) {
+        GameState g = MapOnlyGame(s.first, s.second);
+        g.map = RandomTerrain(rng, s.first, s.second);
+        SpawnAt(g, 10, 10);
+        SpawnAt(g, g.map.WorldW() * 0.5f, g.map.WorldH() * 0.5f, Team::Enemy, "Grunt");
+        g.camera.bottomInset = kHudPanelHeight;
+        RenderGame(nullptr, g, kW, kH);
+    }
+    SUCCEED();
+}
+
+// ===========================================================================
+// Stress ngẫu nhiên: double-click, minimap, chọn, HUD, camera
+// ===========================================================================
+TEST(UiStress, RandomDoubleClicksAndMinimapOperations) {
+    const int scenarios = StressScenarios();
+    int doubleClicks = 0, doubleClickHits = 0, minimapPresses = 0, rightClicks = 0;
+    for (int seed = 1; seed <= scenarios; ++seed) {
+        Rng rng(static_cast<std::uint32_t>(seed) * 104729u);
+        GameState g = EconomyGame(400);
+        Prebuilt(g, "Barracks", 8, 14);
+        Prebuilt(g, "House", 3, 12);
+        Prebuilt(g, "House", 3, 16);
+        g.AddResource(10, 4, 800);
+        for (int i = 0; i < 30; ++i) {
+            const bool enemy = rng.Chance(20);
+            SpawnAt(g, 80.0f + static_cast<float>(rng.Int(0, 1300)), 80.0f + static_cast<float>(rng.Int(0, 800)),
+                enemy ? Team::Enemy : Team::Player, enemy ? "Grunt" : (rng.Chance(40) ? "Worker" : "Soldier"));
+        }
+        Input in = NoInput();
+        for (int step = 0; step < 150; ++step) {
+            const int w = rng.Chance(50) ? 1280 : 800;
+            const int h = rng.Chance(50) ? 720 : 600;
+            const float mx = static_cast<float>(rng.Int(0, w - 1)), my = static_cast<float>(rng.Int(0, h - 1));
+            const bool shift = rng.Chance(40);
+            const MinimapView mv = HudMinimapView(g, w, h);
+            switch (rng.Int(0, 13)) {
+            case 0: Click(g, mx, my, shift); break;
+            case 1: Drag(g, mx, my, static_cast<float>(rng.Int(0, w - 1)), static_cast<float>(rng.Int(0, h - 1)), shift); break;
+            case 2: case 3: case 4: {                                   // bấm đúp lên một lính / công trình bất kỳ hoặc chỗ bất kỳ
+                float x = mx, y = my;
+                if (!g.units.empty() && rng.Chance(70)) {
+                    const Unit& u = g.units[static_cast<size_t>(rng.Int(0, static_cast<int>(g.units.size()) - 1))];
+                    x = u.x - g.camera.x; y = u.y - g.camera.y;
+                }
+                if (y >= static_cast<float>(h) - kHudPanelHeight) break;    // main.cpp không gọi khi chuột nằm trên HUD
+                const bool additive = shift;
+                Click(g, x, y, additive);
+                const int n = SelectSameTypeOnScreen(g, x, y, w, h, additive);
+                ++doubleClicks;
+                if (n > 0) {
+                    ++doubleClickHits;
+                    if (!additive) {                                    // không cộng thêm: mọi thứ được chọn phải cùng một loại
+                        int type = -1;
+                        bool mixed = false;
+                        for (const auto& u : g.units) if (u.selected) { if (type == -1) type = u.typeId; else if (type != u.typeId) mixed = true; }
+                        for (const auto& b : g.buildings) if (b.selected) { if (type == -1) type = b.typeId; else if (type != b.typeId) mixed = true; }
+                        ASSERT_FALSE(mixed) << "seed " << seed << " step " << step << ": double-click selected mixed types";
+                    }
+                }
+                break;
+            }
+            case 5: case 6: if (mv.visible) {                           // bấm minimap tại điểm bất kỳ trong khung
+                const float x = mv.rect.x + static_cast<float>(rng.Int(0, static_cast<int>(mv.rect.w) - 1));
+                const float y = mv.rect.y + static_cast<float>(rng.Int(0, static_cast<int>(mv.rect.h) - 1));
+                g.camera.bottomInset = kHudPanelHeight;
+                EXPECT_TRUE(HandleHudClick(g, w, h, x, y, shift));
+                ++minimapPresses;
+            } break;
+            case 7: if (mv.visible) {                                   // kéo: cập nhật tới chỗ bất kỳ kể cả ngoài cửa sổ
+                g.camera.bottomInset = kHudPanelHeight;
+                UpdateMinimapDrag(g, mv, w, h, static_cast<float>(rng.Int(-300, w + 300)), static_cast<float>(rng.Int(-300, h + 300)));
+            } break;
+            case 8: EndMinimapDrag(g); break;
+            case 9: {                                                   // chuột phải tại chỗ bất kỳ (trên HUD thì HUD nhận)
+                if (!HandleHudRightClick(g, w, h, mx, my)) IssueSmartOrder(g, mx + g.camera.x, my + g.camera.y);
+                ++rightClicks;
+                break;
+            }
+            case 10: if (rng.Chance(50)) HandleAttackMoveKey(g); else if (rng.Chance(30)) HandleBuildKey(g); break;
+            case 11: for (auto& u : g.units) if (u.team == Team::Player && u.IsAlive() && rng.Chance(8)) u.TakeDamage(10000);
+                     RunSteps(g, 1); break;
+            case 12: RunSteps(g, rng.Int(1, 30)); break;
+            case 13: {                                                  // một khung hình đầy đủ với chuột ở đâu đó
+                in.mouseX = mx; in.mouseY = my; in.mouseInWindow = rng.Chance(70);
+                UpdateGameFrame(g, in, 0.016f, w, h);
+                const float maxX = std::max(0.0f, g.map.WorldW() - static_cast<float>(w));
+                const float maxY = std::max(0.0f, g.map.WorldH() - (static_cast<float>(h) - g.camera.bottomInset));
+                ASSERT_TRUE(g.camera.x >= 0.0f && g.camera.x <= maxX + 0.01f && g.camera.y >= 0.0f && g.camera.y <= maxY + 0.01f)
+                    << "seed " << seed << " step " << step << ": camera out of bounds " << g.camera.x << "," << g.camera.y;
+                break;
+            }
+            }
+            const std::string bad = CheckInvariants(g);
+            ASSERT_TRUE(bad.empty()) << "seed " << seed << " step " << step << ": " << bad;
+            RenderGame(nullptr, g, w, h);
+        }
+    }
+    EXPECT_GT(doubleClicks, 0);
+    EXPECT_GT(doubleClickHits, 0);
+    EXPECT_GT(minimapPresses, 0);
+    EXPECT_GT(rightClicks, 0);
 }

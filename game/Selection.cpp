@@ -99,6 +99,81 @@ void UpdateSelection(GameState& g, float mouseX, float mouseY) {
     ApplySelectionBox(g);
 }
 
+int SelectSameTypeOnScreen(GameState& g, float screenX, float screenY, int windowW, int windowH, bool additive) {
+    // Khung 3x3 tại điểm bấm: đúng khung ApplySelectionBox dùng cho cú bấm đơn lẻ, nên lần bấm thứ hai nhận ra đúng thứ mà lần thứ nhất đã chọn.
+    const SDL_FRect probe = { screenX + g.camera.x, screenY + g.camera.y, 3.0f, 3.0f };
+    const float probeX = probe.x + probe.w * 0.5f;
+    const float probeY = probe.y + probe.h * 0.5f;
+    const float half = kSquareSize / 2.0f;
+    auto unitRect = [&](const Unit& u) { return SDL_FRect{ u.x - half, u.y - half, kSquareSize, kSquareSize }; };
+    auto buildingRect = [](const Building& b) { return SDL_FRect{ b.fp.left, b.fp.top, b.fp.right - b.fp.left, b.fp.bottom - b.fp.top }; };
+
+    // Vùng nhìn thấy trên màn hình (theo tọa độ thế giới).
+    const SDL_FRect view = { g.camera.x, g.camera.y, static_cast<float>(windowW), std::max(0.0f, static_cast<float>(windowH) - g.camera.bottomInset) };
+
+    // 1. Lính phe ta dưới con trỏ (nhiều lính chồng nhau: lấy lính có tâm gần con trỏ nhất).
+    const Unit* pickedUnit = nullptr;
+    float bestDist = 0.0f;
+    for (const auto& u : g.units) {
+        if (!IsSelectableUnit(u)) continue;
+        const SDL_FRect rect = unitRect(u);
+        if (!SDL_HasRectIntersectionFloat(&probe, &rect)) continue;
+        const float dist = (u.x - probeX) * (u.x - probeX) + (u.y - probeY) * (u.y - probeY);
+        if (!pickedUnit || dist < bestDist) { pickedUnit = &u; bestDist = dist; }
+    }
+
+    if (pickedUnit) {
+        const int typeId = pickedUnit->typeId;
+        const EntityId pickedId = pickedUnit->id;
+        if (!additive) DeselectAll(g);
+        for (auto& b : g.buildings) b.selected = false; // lính thắng công trình
+        int count = 0;
+        for (auto& u : g.units) {
+            if (!IsSelectableUnit(u) || u.typeId != typeId) continue;
+            const SDL_FRect rect = unitRect(u);
+            if (u.id == pickedId || SDL_HasRectIntersectionFloat(&view, &rect)) {
+                u.selected = true;
+                ++count;
+            }
+        }
+        ClearSelectionBox(g.selection);
+        return count;
+    }
+
+    // 2. Không có lính: công trình phe ta dưới con trỏ.
+    const Building* pickedBuilding = nullptr;
+    bestDist = 0.0f;
+    for (const auto& b : g.buildings) {
+        if (b.team != Team::Player) continue;
+        const SDL_FRect rect = buildingRect(b);
+        if (!SDL_HasRectIntersectionFloat(&probe, &rect)) continue;
+        const float dx = b.fp.CenterX() - probeX, dy = b.fp.CenterY() - probeY;
+        const float dist = dx * dx + dy * dy;
+        if (!pickedBuilding || dist < bestDist) { pickedBuilding = &b; bestDist = dist; }
+    }
+    if (!pickedBuilding) return 0;
+
+    if (additive) { // cộng thêm mà đã có lính được chọn: công trình thua lính, không đổi gì
+        for (const auto& u : g.units) {
+            if (u.selected && IsSelectableUnit(u)) return 0;
+        }
+    }
+    const int typeId = pickedBuilding->typeId;
+    const EntityId pickedId = pickedBuilding->id;
+    if (!additive) DeselectAll(g);
+    int count = 0;
+    for (auto& b : g.buildings) {
+        if (b.team != Team::Player || b.typeId != typeId) continue;
+        const SDL_FRect rect = buildingRect(b);
+        if (b.id == pickedId || SDL_HasRectIntersectionFloat(&view, &rect)) {
+            b.selected = true;
+            ++count;
+        }
+    }
+    ClearSelectionBox(g.selection);
+    return count;
+}
+
 bool SelectOnlyUnit(GameState& g, EntityId id) {
     const Unit* u = g.FindUnit(id);
     if (!u || !IsSelectableUnit(*u)) return false;

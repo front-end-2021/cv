@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include "game/GameState.h"
+#include "game/Minimap.h"
 
 // ===========================================================================
 // HUD: thanh tài nguyên (trên cùng bên trái), thanh nhóm điều khiển, và bảng đáy gồm
@@ -12,6 +13,8 @@
 //     không chọn gì -> gợi ý phím
 //   - thẻ lệnh (bên phải): lưới 3x3 nút bấm theo thứ đang chọn (Attack/Stop/Hold/Build cho lính; Train/Cancel cho công trình;
 //     danh sách công trình khi đang đặt nhà). Mỗi nút làm đúng việc của phím tắt tương ứng (game/Commands.h).
+//
+// Minimap (game/Minimap.h) nằm ở góc trái bảng đáy, bảng thông tin nhường chỗ cho nó (info bắt đầu sau minimap).
 //
 // Bố cục (BuildHudLayout) và xử lý bấm chuột (HandleHudClick) tách khỏi SDL (chỉ dùng kiểu SDL_FRect) nên test được không cần cửa sổ;
 // DrawHud và HandleHudClick dùng CHUNG một bố cục nên hình vẽ và vùng bấm không thể lệch nhau.
@@ -50,17 +53,22 @@ struct HudButton {
 
 struct HudLayout {
     SDL_FRect panel{ 0.0f, 0.0f, 0.0f, 0.0f };      // bảng đáy
-    SDL_FRect info{ 0.0f, 0.0f, 0.0f, 0.0f };       // bảng thông tin (trong panel)
+    SDL_FRect info{ 0.0f, 0.0f, 0.0f, 0.0f };       // bảng thông tin (trong panel; nằm bên phải minimap nếu có)
     SDL_FRect card{ 0.0f, 0.0f, 0.0f, 0.0f };       // thẻ lệnh (trong panel)
     SDL_FRect topBar{ 0.0f, 0.0f, 0.0f, 0.0f };     // thanh vàng / slot quân (chỉ khi hasTopBar)
     SDL_FRect groupBar{ 0.0f, 0.0f, 0.0f, 0.0f };   // thanh nhóm điều khiển (chỉ khi hasGroupBar)
     bool hasTopBar = false;
     bool hasGroupBar = false;
+    MinimapView minimap;                            // bản đồ thu nhỏ (trong panel); minimap.visible = false nếu cửa sổ quá hẹp hoặc map rỗng
     int hiddenUnits = 0;                            // số lính được chọn mà lưới không đủ chỗ vẽ
     std::vector<HudButton> buttons;                 // mọi thứ bấm được
 };
 
 HudLayout BuildHudLayout(const GameState& g, int windowW, int windowH);
+
+// Chỉ riêng khung minimap của bố cục trên (rẻ hơn BuildHudLayout, dùng mỗi khung hình để cho camera biết chuột có đang trên minimap không).
+// Luôn trùng với BuildHudLayout(g, windowW, windowH).minimap.
+MinimapView HudMinimapView(const GameState& g, int windowW, int windowH);
 
 // Điểm màn hình (x, y) có nằm trên HUD không (chuột trái/phải ở đó không được tác động lên thế giới).
 bool HudBlocksPoint(const HudLayout& layout, float x, float y);
@@ -70,7 +78,12 @@ const HudButton* HudButtonAt(const HudLayout& layout, float x, float y);
 
 // Chuột trái tại (x, y) trên màn hình. Trả về true nếu HUD đã nhận cú bấm (bấm trúng nút hoặc nền HUD): khi đó main.cpp không được
 // đặt nhà / Attack-move / bắt đầu kéo chọn nữa. shift = đang giữ Shift.
+// Bấm lên minimap: đưa camera tới điểm đó và bắt đầu kéo (hoặc Attack-move nếu đang chờ chọn điểm): xem MinimapLeftPress.
 bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bool shift);
+
+// Chuột phải tại (x, y) trên màn hình. Trả về true nếu HUD nhận cú bấm: khi đó main.cpp không được ra lệnh cho thế giới nằm dưới bảng.
+// Riêng chuột phải trên minimap thì ra lệnh (đi / tấn công / đào / tập kết) tới điểm tương ứng của bản đồ: xem MinimapRightClick.
+bool HandleHudRightClick(GameState& g, int windowW, int windowH, float x, float y);
 
 // Dòng trạng thái của một lính: "Idle", "Moving", "Attacking", "Holding position", "Attack-moving", "Mining", "Delivering gold", "Building"...
 std::string HudUnitStatus(const Unit& u);

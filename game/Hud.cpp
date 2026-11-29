@@ -32,6 +32,9 @@ namespace {
     constexpr float kGroupGap = 4.0f;
     constexpr size_t kBtnMaxChars = 11;         // chữ tối đa trên một nút lệnh
     constexpr size_t kMaxBuildingLines = 6;     // chọn nhiều công trình: tối đa ngần này dòng chi tiết
+    constexpr float kMinimapMaxW = 176.0f;      // hộp tối đa chứa minimap; bản đồ được thu nhỏ vừa tỉ lệ vào hộp (cao tối đa = phần ruột của bảng đáy)
+    constexpr float kMinimapGap = 12.0f;        // khe giữa minimap và bảng thông tin
+    constexpr float kMinInfoW = 180.0f;         // bảng thông tin luôn còn ít nhất ngần này: cửa sổ hẹp thì minimap thu nhỏ lại (hoặc ẩn) chứ không lấn chỗ của nó
 
     struct Color { Uint8 r, g, b, a; };
     constexpr Color kWhite{ 235, 235, 235, 255 };
@@ -216,6 +219,17 @@ namespace {
     }
 }
 
+MinimapView HudMinimapView(const GameState& g, int windowW, int windowH) {
+    const float w = static_cast<float>(windowW);
+    const float h = static_cast<float>(windowH);
+    const float cardW = static_cast<float>(kCardCols) * kBtnW + static_cast<float>(kCardCols - 1) * kBtnGapX;
+    const float cardX = w - cardW - kPad;
+    // Chỗ cho minimap: từ lề trái tới thẻ lệnh, trừ khe hai bên và phần tối thiểu dành cho bảng thông tin.
+    const float boxW = std::min(kMinimapMaxW, cardX - 12.0f - kPad - kMinimapGap - kMinInfoW);
+    const float boxH = kHudPanelHeight - 2.0f * kInnerTop;
+    return MakeMinimapView(g.map, kPad, h - kHudPanelHeight + kInnerTop, boxW, boxH);
+}
+
 HudLayout BuildHudLayout(const GameState& g, int windowW, int windowH) {
     HudLayout L;
     const float w = static_cast<float>(windowW);
@@ -226,6 +240,14 @@ HudLayout BuildHudLayout(const GameState& g, int windowW, int windowH) {
     const float cardH = 3.0f * kBtnH + 2.0f * kBtnGapY;
     L.card = { w - cardW - kPad, L.panel.y + kInnerTop, cardW, cardH };
     L.info = { kPad, L.panel.y + kInnerTop, std::max(0.0f, L.card.x - 12.0f - kPad), kHudPanelHeight - 2.0f * kInnerTop };
+
+    // Minimap ở góc trái, bảng thông tin dời sang phải của nó.
+    L.minimap = HudMinimapView(g, windowW, windowH);
+    if (L.minimap.visible) {
+        const float infoLeft = L.minimap.rect.x + L.minimap.rect.w + kMinimapGap;
+        L.info.w = std::max(0.0f, L.info.x + L.info.w - infoLeft);
+        L.info.x = infoLeft;
+    }
 
     if (g.economyActive) {
         L.hasTopBar = true;
@@ -259,6 +281,7 @@ const HudButton* HudButtonAt(const HudLayout& layout, float x, float y) {
 bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bool shift) {
     const HudLayout layout = BuildHudLayout(g, windowW, windowH);
     if (!HudBlocksPoint(layout, x, y)) return false;
+    if (MinimapLeftPress(g, layout.minimap, windowW, windowH, x, y)) return true; // minimap dùng hết cú bấm
     const HudButton* hit = HudButtonAt(layout, x, y);
     if (!hit) return true; // nền HUD: nuốt cú bấm, không làm gì
 
@@ -280,6 +303,13 @@ bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bo
         break;
     case HudAction::None: break;
     }
+    return true;
+}
+
+bool HandleHudRightClick(GameState& g, int windowW, int windowH, float x, float y) {
+    const HudLayout layout = BuildHudLayout(g, windowW, windowH);
+    if (!HudBlocksPoint(layout, x, y)) return false;
+    MinimapRightClick(g, layout.minimap, x, y); // trên minimap thì ra lệnh; trên phần khác của HUD thì chỉ nuốt cú bấm
     return true;
 }
 
@@ -512,6 +542,7 @@ namespace {
         const float right = info.x + info.w;
         static const char* const kHints[] = {
             "Drag: select   Shift+drag/click: add or remove",
+            "Double-click: select all of that type on screen",
             "Ctrl+1-9: save group   1-9: recall group",
             "RMB: move, attack, mine, build, set rally",
             "A attack-move   S stop   H hold   B build (worker)",
@@ -592,6 +623,7 @@ void DrawHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     Fill(r, L.panel, { 14, 18, 14, 240 });
     SDL_SetRenderDrawColor(r, 90, 140, 90, 255);
     SDL_RenderLine(r, L.panel.x, L.panel.y, L.panel.x + L.panel.w, L.panel.y);
+    DrawMinimap(r, g, L.minimap, windowW, windowH);
 
     const Picked p = PickSelection(g);
     if (!p.units.empty()) DrawUnitInfo(r, g, p, L, mx, my);

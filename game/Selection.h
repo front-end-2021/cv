@@ -18,6 +18,16 @@ void UpdateSelection(GameState& g, float mouseX, float mouseY);
 // Đưa camera về lính đang được chọn đầu tiên (hoặc lính phe ta còn sống đầu tiên).
 void FocusCameraOnSelection(GameState& g, int windowW, int windowH);
 
+// Double-click: chọn mọi lính (hoặc công trình) phe ta CÙNG LOẠI (typeId) với thứ phe ta nằm dưới điểm màn hình (screenX, screenY).
+// Chỉ tính những thứ đang hiện trên màn hình, dù chỉ một phần: vùng nhìn thấy là cửa sổ trừ phần đáy bị HUD che (camera.bottomInset). Thứ bị bấm trúng luôn được chọn.
+//   additive = false: thay vùng chọn cũ; true (giữ Shift): cộng thêm vào vùng chọn cũ.
+// Lính thắng công trình như mọi nơi khác: bấm lên lính thì chọn lính cùng loại (bỏ chọn công trình); bấm lên công trình thì chọn công trình cùng loại,
+// trừ khi đang cộng thêm (Shift) mà đã có lính được chọn.
+// Trả về số lính / công trình được chọn theo cách này. 0 (vùng chọn giữ nguyên) nếu dưới con trỏ không có lính / công trình phe ta (kẻ địch không tính);
+// khi đó nơi gọi nên coi cú bấm là bấm thường (BeginSelection) để người chơi vẫn kéo khung chọn được. Luôn hủy khung kéo đang dở khi chọn được.
+// Nơi gọi (main.cpp) dùng khi cú bấm là lần thứ 2 trở lên liên tiếp (SDL_MouseButtonEvent::clicks >= 2) và KHÔNG gọi BeginSelection nữa nếu hàm trả về > 0.
+int SelectSameTypeOnScreen(GameState& g, float screenX, float screenY, int windowW, int windowH, bool additive);
+
 // Chọn đúng một lính phe ta (bỏ chọn mọi thứ khác). false (không đổi gì) nếu không có lính đó, đã chết hoặc không phải phe ta.
 bool SelectOnlyUnit(GameState& g, EntityId id);
 // Bỏ một lính khỏi vùng chọn (không đụng tới các lính khác).

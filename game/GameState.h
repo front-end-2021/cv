@@ -62,6 +62,7 @@ struct GameState {
     Camera camera{ 0.0f, 0.0f };                    // Camera: góc trên-trái của vùng nhìn thấy, tính theo tọa độ thế giới
     bool debugMode = false;
     SelectionBox selection;
+    bool minimapDragging = false;                   // đang giữ chuột trái kéo trên minimap: camera bám theo chuột (game/Minimap.h)
 
     // Nhóm điều khiển (Ctrl+1..9 lưu, 1..9 gọi). Chỉ chứa lính phe ta, lưu bằng ID nên lính chết/biến mất tự rơi khỏi nhóm
     // (RecallControlGroup dọn dần). Ván mới (InitializeWorld) xóa hết.

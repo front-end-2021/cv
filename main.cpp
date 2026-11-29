@@ -12,6 +12,7 @@
 #include "game/Game.h"
 #include "game/Hud.h"
 #include "game/GameState.h"
+#include "game/Minimap.h"
 #include "game/Orders.h"
 #include "game/Render.h"
 #include "game/Selection.h"
@@ -119,6 +120,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             if (SDL_GetWindowMouseGrab(app->window)) { // Nếu chuột đang bị khóa -> thả chuột ra ngoài
                 SDL_SetWindowMouseGrab(app->window, false);
                 EndSelection(app->game);
+                EndMinimapDrag(app->game);
             }
             else {
                 app->screen = AppScreen::MapMenu;
@@ -191,7 +193,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
                 SDL_GetWindowSize(app->window, &windowW, &windowH);
                 const bool shift = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
                 if (HandleHudClick(g, windowW, windowH, event->button.x, event->button.y, shift)) {
-                    // HUD nhận cú bấm (nút lệnh, ô lính, nhóm hoặc nền bảng): không đặt nhà / Attack-move / kéo chọn.
+                    // HUD nhận cú bấm (nút lệnh, ô lính, nhóm, minimap hoặc nền bảng): không đặt nhà / Attack-move / kéo chọn.
                 }
                 else if (g.placement.active) {
                     UpdatePlacement(g, event->button.x, event->button.y);
@@ -200,6 +202,11 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
                 else if (g.attackMoveArmed) {
                     // Attack-move tới điểm vừa bấm (không bắt đầu kéo chọn quân, nếu không sẽ bỏ chọn mất lính).
                     ConfirmAttackMove(g, event->button.x + g.camera.x, event->button.y + g.camera.y);
+                }
+                else if (event->button.clicks >= 2 &&
+                    SelectSameTypeOnScreen(g, event->button.x, event->button.y, windowW, windowH, shift) > 0) {
+                    // Bấm đúp lên lính / công trình phe ta: đã chọn mọi thứ cùng loại đang hiện trên màn hình. Không bắt đầu kéo chọn,
+                    // nếu không khung kéo sẽ tính lại vùng chọn chỉ còn thứ dưới con trỏ. Bấm đúp lên chỗ trống thì rơi xuống nhánh dưới như bấm thường.
                 }
                 else {
                     // Giữ Shift: cộng thêm vào vùng chọn (bấm lên thứ đã chọn thì bỏ chọn thứ đó) thay vì thay thế.
@@ -210,6 +217,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
         case SDL_EVENT_MOUSE_BUTTON_UP:
             if (event->button.button == SDL_BUTTON_LEFT) {
                 EndSelection(g);
+                EndMinimapDrag(g);
             } else if (event->button.button == SDL_BUTTON_RIGHT) {
                 if (g.placement.active) {
                     CancelPlacement(g);
@@ -220,8 +228,8 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
                 else {
                     int windowW = 0, windowH = 0;
                     SDL_GetWindowSize(app->window, &windowW, &windowH);
-                    // Chuột phải trên HUD không ra lệnh cho thế giới nằm dưới bảng.
-                    if (!IsOverHud(g, windowW, windowH, event->button.x, event->button.y)) {
+                    // Chuột phải trên HUD không ra lệnh cho thế giới nằm dưới bảng (riêng minimap: ra lệnh tới điểm tương ứng, xem HandleHudRightClick).
+                    if (!HandleHudRightClick(g, windowW, windowH, event->button.x, event->button.y)) {
                         // Tấn công / đào / xây / nộp hàng / đi / đặt điểm tập kết tùy thứ nằm dưới con trỏ (xem IssueSmartOrder).
                         IssueSmartOrder(g, event->button.x + g.camera.x, event->button.y + g.camera.y);
                     }

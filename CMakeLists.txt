@@ -51,6 +51,7 @@ set(MINIRTS_CORE_SOURCES
     game/Simulation.h game/Simulation.cpp
     game/Selection.h game/Selection.cpp
     game/Hud.h game/Hud.cpp
+    game/Minimap.h game/Minimap.cpp
     game/Game.h game/Game.cpp
     game/Render.h game/Render.cpp
 )

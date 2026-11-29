@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include "game/Alerts.h"
 #include "game/Commands.h"
 #include "game/Economy.h"
 #include "game/Production.h"
@@ -546,7 +547,7 @@ namespace {
             "Ctrl+1-9: save group   1-9: recall group",
             "RMB: move, attack, mine, build, set rally",
             "A attack-move   S stop   H hold   B build (worker)",
-            "Space: jump to selection   \\: debug",
+            "Space: selection   Tab: last attack   \\: debug",
         };
         float ty = info.y + 2.0f;
         for (const char* line : kHints) {
@@ -566,13 +567,13 @@ namespace {
         Text(r, L.topBar.x + 6.0f + TextW(gold) + 3.0f * kCharW, L.topBar.y + 6.0f, supply, full ? Color{ 255, 110, 90, 255 } : kGold);
     }
 
-    // Dòng gợi ý chế độ (đặt nhà / Attack-move) ở giữa phía trên.
-    void DrawModeBanner(SDL_Renderer* r, const GameState& g, const HudLayout& L, int windowW) {
+    // Dòng gợi ý chế độ (đặt nhà / Attack-move) ở giữa phía trên. Trả về mép dưới của dòng vừa vẽ (0 nếu không vẽ gì) để dòng cảnh báo xếp ngay dưới nó.
+    float DrawModeBanner(SDL_Renderer* r, const GameState& g, const HudLayout& L, int windowW) {
         std::string text;
         Color color = kWhite;
         if (g.placement.active) { text = "BUILD  LMB: place  RMB/Esc: cancel"; color = { 160, 255, 170, 255 }; }
         else if (g.attackMoveArmed) { text = "ATTACK-MOVE  LMB: target  RMB/Esc: cancel"; color = { 255, 130, 110, 255 }; }
-        if (text.empty()) return;
+        if (text.empty()) return 0.0f;
         const float centered = (static_cast<float>(windowW) - TextW(text)) / 2.0f;
         float x = centered;
         float y = 6.0f;
@@ -584,6 +585,18 @@ namespace {
         }
         Fill(r, { x - 8.0f, y, TextW(text) + 16.0f, 20.0f }, { 0, 0, 0, 170 });
         Text(r, x, y + 6.0f, text, color);
+        return y + 20.0f;
+    }
+
+    // Dòng cảnh báo bị tấn công (game/Alerts.h) ở giữa phía trên, nền đỏ sẫm, chữ nháy đỏ / trắng. Xếp dưới dòng chế độ nếu có, và dưới dòng debug (y = 32..40).
+    void DrawAlertBanner(SDL_Renderer* r, const GameState& g, int windowW, float modeBottom) {
+        if (g.alertTextTimer <= 0.0f || g.alertText.empty()) return;
+        const float x = std::max(8.0f, (static_cast<float>(windowW) - TextW(g.alertText)) / 2.0f);
+        const float y = std::max(44.0f, modeBottom + 4.0f);
+        const bool flash = static_cast<int>(g.alertTextTimer * 4.0f) % 2 == 0;
+        Fill(r, { x - 8.0f, y, TextW(g.alertText) + 16.0f, 20.0f }, { 90, 10, 10, 200 });
+        Frame(r, { x - 8.0f, y, TextW(g.alertText) + 16.0f, 20.0f }, { 255, 70, 55, 255 });
+        Text(r, x, y + 6.0f, g.alertText, flash ? Color{ 255, 90, 75, 255 } : Color{ 255, 235, 230, 255 });
     }
 
     // Thông báo ngắn (hết tiền, hết slot...) ngay phía trên bảng đáy.
@@ -611,7 +624,8 @@ void DrawHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     SDL_GetMouseState(&mx, &my);
 
     DrawTopBar(r, g, L);
-    DrawModeBanner(r, g, L, windowW);
+    const float modeBottom = DrawModeBanner(r, g, L, windowW);
+    DrawAlertBanner(r, g, windowW, modeBottom);
 
     // Thanh nhóm điều khiển.
     for (const auto& b : L.buttons) {

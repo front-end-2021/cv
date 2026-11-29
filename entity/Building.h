@@ -28,6 +28,7 @@ public:
 
     bool complete = true;        // false: đang xây dở, chưa làm được gì
     float progress = 1.0f;       // 0..1 tiến độ xây
+    bool seenByPlayer = false;   // công trình PHE ĐỊCH đã từng nằm trong tầm nhìn của phe ta (sương mù: game/Fog.h); đã thấy thì còn vẽ khi khuất. Công trình phe ta không dùng cờ này
 
     bool dropoff = false;        // là kho chứa
     bool producesUnits = false;  // huấn luyện được đơn vị

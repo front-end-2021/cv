@@ -6,6 +6,9 @@
 // ===========================================================================
 // Minimap: bản đồ thu nhỏ ở góc trái bảng đáy HUD (vị trí do game/Hud.cpp quyết định: BuildHudLayout / HudMinimapView).
 //   - Vẽ: địa hình, mỏ, công trình, lính (phe ta vàng, lính đang chọn xanh sáng, địch đỏ) và khung trắng là vùng camera đang nhìn thấy.
+//     Có sương mù (game/Fog.h): ô chưa khám phá đen kịt, ô đã khám phá mà đang khuất thì mờ; mỏ chưa khám phá, công trình địch chưa từng thấy
+//     và lính địch ngoài tầm nhìn không được vẽ.
+//     Có cảnh báo bị tấn công (game/Alerts.h): chấm đỏ nháy kèm vòng vuông loe ra tại mỗi chỗ phe ta vừa bị đánh.
 //   - Chuột trái bấm / kéo: đưa camera tới điểm đó. Đang đặt nhà thì cũng được (cuộn tới chỗ muốn xây rồi đặt).
 //     Đang chờ chọn điểm Attack-move: chuột trái bấm lên minimap là Attack-move tới điểm đó, camera đứng yên.
 //   - Chuột phải: ra lệnh như chuột phải trên thế giới (đi / tấn công / đào / đặt điểm tập kết) tại điểm tương ứng.
@@ -63,8 +66,16 @@ struct MinimapCell {
     SDL_FRect rect;
     Tile tile;
 };
+// Một hình chữ nhật sương mù cùng trạng thái trên minimap (chỉ ô chưa khám phá hoặc đang khuất; ô đang thấy không có hình nào).
+struct MinimapFogCell {
+    SDL_FRect rect;
+    FogState state;
+};
 // Chia địa hình thành các hình chữ nhật cùng loại (gộp các ô liền nhau trên một hàng) phủ KÍN khung minimap, không hở, không chồng.
 // Bản đồ lớn tới mức một ô nhỏ hơn 1 pixel thì lấy mẫu thưa (mỗi nhóm ô lấy ô đầu) để số hình chữ nhật không vượt quá số pixel.
 std::vector<MinimapCell> BuildMinimapTerrain(const TileMap& map, const MinimapView& v);
+// Các hình chữ nhật sương mù (ô Unexplored và Explored; bỏ qua ô Visible), chia theo CÙNG cách và cùng cạnh với BuildMinimapTerrain nên khít với địa hình bên dưới.
+// Rỗng nếu sương mù không có tác dụng (game/Fog.h: FogActive) hoặc minimap ẩn.
+std::vector<MinimapFogCell> BuildMinimapFog(const GameState& g, const MinimapView& v);
 
 void DrawMinimap(SDL_Renderer* r, const GameState& g, const MinimapView& v, int windowW, int windowH);

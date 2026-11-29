@@ -1,7 +1,9 @@
 #include "game/Minimap.h"
 #include <algorithm>
 #include <cmath>
+#include "game/Alerts.h"
 #include "game/Commands.h"
+#include "game/Fog.h"
 #include "game/Orders.h"
 
 namespace {
@@ -17,6 +19,9 @@ namespace {
     constexpr Color kSelectedUnit{ 130, 255, 130, 255 };
     constexpr Color kEnemyUnit{ 245, 60, 55, 255 };
     constexpr Color kCameraFrame{ 255, 255, 255, 255 };
+    constexpr Color kFogUnexplored{ 0, 0, 0, 255 };
+    constexpr Color kFogExplored{ 0, 0, 0, 115 };           // cùng độ mờ với lớp sương mù trên màn hình (game/Render.cpp)
+    constexpr Color kAlertColor{ 255, 70, 55, 255 };
 
     constexpr float kDotSize = 3.0f;        // lính, công trình, mỏ nhỏ hơn ngần này pixel thì vẽ to lên cho thấy được
 
@@ -70,7 +75,59 @@ namespace {
         for (const auto& u : g.units) {
             if (u.team != team || !u.IsAlive()) continue;
             if (team == Team::Player && u.selected != selectedPass) continue;
+            if (!IsUnitVisibleToPlayer(g, u)) continue;   // địch ngoài tầm nhìn không hiện trên minimap
             Fill(r, DotAt(v, u.x, u.y), team == Team::Enemy ? kEnemyUnit : (selectedPass ? kSelectedUnit : kPlayerUnit));
+        }
+    }
+
+    // Chia lưới rows x cols thành các hình chữ nhật CÙNG GIÁ TRỊ phủ kín khung minimap (gộp các ô liền nhau trên một hàng): get(row, col) cho giá trị của ô,
+    // emit(rect, value) nhận từng hình. Dùng chung cho địa hình và sương mù để hai lớp luôn khít nhau.
+    // Cạnh giữa hai nhóm dùng CÙNG một công thức ở cả hai phía nên hai hình liền kề khít nhau tuyệt đối; hai mép ngoài lấy đúng mép khung.
+    // Ô nhỏ hơn 1 pixel: mỗi `stride` ô lấy một ô đại diện (ô đầu nhóm) nên số hình chữ nhật không vượt quá số pixel.
+    template <typename Get, typename Emit>
+    void ForEachMinimapRun(size_t rows, size_t cols, const MinimapView& v, Get get, Emit emit) {
+        const float cellW = v.rect.w / static_cast<float>(cols);
+        const float cellH = v.rect.h / static_cast<float>(rows);
+        const size_t strideX = static_cast<size_t>(std::max(1.0f, std::ceil(1.0f / cellW)));
+        const size_t strideY = static_cast<size_t>(std::max(1.0f, std::ceil(1.0f / cellH)));
+
+        const float left = v.rect.x, top = v.rect.y;
+        const float right = v.rect.x + v.rect.w, bottom = v.rect.y + v.rect.h;
+        auto edgeX = [&](size_t col) { return col == 0 ? left : (col >= cols ? right : std::round(left + static_cast<float>(col) * cellW)); };
+        auto edgeY = [&](size_t row) { return row == 0 ? top : (row >= rows ? bottom : std::round(top + static_cast<float>(row) * cellH)); };
+
+        for (size_t row = 0; row < rows; row += strideY) {
+            const float y0 = edgeY(row);
+            const float y1 = edgeY(std::min(rows, row + strideY));
+            size_t col = 0;
+            while (col < cols) {
+                const auto value = get(row, col);
+                size_t end = col + strideX;
+                while (end < cols && get(row, end) == value) end += strideX;
+                end = std::min(end, cols);
+                const float x0 = edgeX(col);
+                const float x1 = edgeX(end);
+                if (x1 > x0 && y1 > y0) emit(SDL_FRect{ x0, y0, x1 - x0, y1 - y0 }, value);
+                col = end;
+            }
+        }
+    }
+
+    // Chấm đỏ nháy và hai vòng vuông loe ra tại mỗi chỗ phe ta vừa bị đánh (game/Alerts.h). Vòng được dịch vào trong khung minimap nếu chỗ bị đánh sát mép.
+    void DrawAlertPings(SDL_Renderer* r, const GameState& g, const MinimapView& v) {
+        for (const auto& a : g.alerts) {
+            const SDL_FPoint p = WorldToMinimap(v, a.x, a.y);
+            const float fade = AlertFade(a);
+            const float phase = AlertPhase(a);
+            for (int ring = 0; ring < 2; ++ring) {
+                const float ph = std::fmod(phase + 0.5f * static_cast<float>(ring), 1.0f);
+                const float side = 6.0f + 18.0f * ph;
+                const SDL_FRect box = { p.x - side * 0.5f, p.y - side * 0.5f, side, side };
+                Frame(r, AtLeast(box, side, v.rect), { kAlertColor.r, kAlertColor.g, kAlertColor.b, static_cast<Uint8>(255.0f * fade * std::sqrt(1.0f - ph)) });
+            }
+            // Chấm giữa nháy đỏ / trắng (hai lần mỗi giây).
+            const bool flash = phase < 0.5f;
+            Fill(r, DotAt(v, a.x, a.y), flash ? kAlertColor : Color{ 255, 255, 255, 255 });
         }
     }
 }
@@ -170,33 +227,23 @@ std::vector<MinimapCell> BuildMinimapTerrain(const TileMap& map, const MinimapVi
     const size_t cols = static_cast<size_t>(std::max(map.cols, 0));
     if (!v.visible || rows == 0 || cols == 0 || map.data.size() < rows * cols) return cells;
 
-    const float cellW = v.rect.w / static_cast<float>(cols);
-    const float cellH = v.rect.h / static_cast<float>(rows);
-    // Ô nhỏ hơn 1 pixel: mỗi `stride` ô lấy một ô đại diện (ô đầu nhóm).
-    const size_t strideX = static_cast<size_t>(std::max(1.0f, std::ceil(1.0f / cellW)));
-    const size_t strideY = static_cast<size_t>(std::max(1.0f, std::ceil(1.0f / cellH)));
+    ForEachMinimapRun(rows, cols, v,
+        [&](size_t row, size_t col) { return map.data[row * cols + col]; },
+        [&](const SDL_FRect& rect, Tile tile) { cells.push_back({ rect, tile }); });
+    return cells;
+}
 
-    const float left = v.rect.x, top = v.rect.y;
-    const float right = v.rect.x + v.rect.w, bottom = v.rect.y + v.rect.h;
-    // Cạnh giữa hai nhóm dùng CÙNG một công thức ở cả hai phía nên hai hình liền kề khít nhau tuyệt đối; hai mép ngoài lấy đúng mép khung.
-    auto edgeX = [&](size_t col) { return col == 0 ? left : (col >= cols ? right : std::round(left + static_cast<float>(col) * cellW)); };
-    auto edgeY = [&](size_t row) { return row == 0 ? top : (row >= rows ? bottom : std::round(top + static_cast<float>(row) * cellH)); };
+std::vector<MinimapFogCell> BuildMinimapFog(const GameState& g, const MinimapView& v) {
+    std::vector<MinimapFogCell> cells;
+    const size_t rows = static_cast<size_t>(std::max(g.map.rows, 0));
+    const size_t cols = static_cast<size_t>(std::max(g.map.cols, 0));
+    if (!v.visible || !FogActive(g) || rows == 0 || cols == 0) return cells;
 
-    for (size_t row = 0; row < rows; row += strideY) {
-        const float y0 = edgeY(row);
-        const float y1 = edgeY(std::min(rows, row + strideY));
-        size_t col = 0;
-        while (col < cols) {
-            const Tile tile = map.data[row * cols + col];
-            size_t end = col + strideX;
-            while (end < cols && map.data[row * cols + end] == tile) end += strideX;
-            end = std::min(end, cols);
-            const float x0 = edgeX(col);
-            const float x1 = edgeX(end);
-            if (x1 > x0 && y1 > y0) cells.push_back({ { x0, y0, x1 - x0, y1 - y0 }, tile });
-            col = end;
-        }
-    }
+    ForEachMinimapRun(rows, cols, v,
+        [&](size_t row, size_t col) { return g.fog.cells[row * cols + col]; },
+        [&](const SDL_FRect& rect, FogState state) {
+            if (state != FogState::Visible) cells.push_back({ rect, state });
+        });
     return cells;
 }
 
@@ -206,13 +253,17 @@ void DrawMinimap(SDL_Renderer* r, const GameState& g, const MinimapView& v, int 
     Fill(r, border, kBorderBg);
 
     for (const auto& cell : BuildMinimapTerrain(g.map, v)) Fill(r, cell.rect, TileColor(cell.tile));
+    // Sương mù phủ lên địa hình; mỏ, công trình và lính vẽ SAU nên phải tự bỏ những thứ đang bị sương mù che (xem các vòng lặp bên dưới).
+    for (const auto& cell : BuildMinimapFog(g, v)) Fill(r, cell.rect, cell.state == FogState::Unexplored ? kFogUnexplored : kFogExplored);
 
     for (const auto& n : g.resources) {
+        if (!IsFootprintExplored(g, n.fp)) continue;   // mỏ chưa khám phá thì chưa biết
         const SDL_FRect rc = WorldRectToMinimap(v, n.fp.left, n.fp.top, n.fp.right - n.fp.left, n.fp.bottom - n.fp.top);
         Fill(r, AtLeast(rc, kDotSize, v.rect), kMineColor);
     }
 
     for (const auto& b : g.buildings) {
+        if (!IsBuildingVisibleToPlayer(g, b)) continue;   // công trình địch chưa từng thấy
         const SDL_FRect rc = AtLeast(WorldRectToMinimap(v, b.fp.left, b.fp.top, b.fp.right - b.fp.left, b.fp.bottom - b.fp.top), kDotSize, v.rect);
         if (b.team == Team::Enemy) Fill(r, rc, kEnemyBuilding);
         else Fill(r, rc, b.complete ? kPlayerBuilding : kPlayerFoundation);
@@ -225,6 +276,7 @@ void DrawMinimap(SDL_Renderer* r, const GameState& g, const MinimapView& v, int 
     DrawUnits(r, g, v, Team::Player, false);
     DrawUnits(r, g, v, Team::Player, true);
 
+    DrawAlertPings(r, g, v);
     Frame(r, MinimapCameraRect(g, v, windowW, windowH), kCameraFrame);
     Frame(r, border, kBorderLine);
 }

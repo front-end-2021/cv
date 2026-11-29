@@ -16,10 +16,10 @@ constexpr float kScanInterval = 0.2f;     // giây giữa hai lần quét tìm k
 constexpr float kHomeArriveDist = 40.0f;  // cách chỗ cũ dưới mức này thì coi như đã về tới
 constexpr float kUnreachableMemory = 4.0f;// giây: đã biết không có đường lại gần một mục tiêu thì không tự chọn lại nó chừng này thời gian
 
-// Kẻ thù còn sống gần nhất trong bán kính `radius` (tính theo khoảng cách tâm), bỏ qua `ignore` nếu có. Con trỏ chỉ dùng tạm.
+// Kẻ thù còn sống gần nhất trong bán kính `radius` (tính theo khoảng cách tâm), bỏ qua `ignore` nếu có. Lính phe ta không thấy kẻ đang khuất trong sương mù (game/Fog.h); AI địch thấy hết. Con trỏ chỉ dùng tạm.
 Unit* FindNearestFoe(GameState& g, const Unit& self, float radius, EntityId ignore = kNoEntity);
 
-// Kẻ thù còn sống gần nhất (theo khoảng cách tâm) mà `self` đánh tới được mà KHÔNG phải di chuyển (Unit::InAttackRange), bỏ qua `ignore` nếu có. Dành cho lính đang giữ vị trí. Con trỏ chỉ dùng tạm.
+// Kẻ thù còn sống gần nhất (theo khoảng cách tâm) mà `self` đánh tới được mà KHÔNG phải di chuyển (Unit::InAttackRange), bỏ qua `ignore` nếu có. Dành cho lính đang giữ vị trí. Cũng bỏ qua kẻ đang khuất trong sương mù như trên. Con trỏ chỉ dùng tạm.
 Unit* FindFoeInReach(GameState& g, const Unit& self, EntityId ignore = kNoEntity);
 
 void AutoAcquireTarget(GameState& g, Unit& u, float dt);

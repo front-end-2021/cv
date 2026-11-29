@@ -1,5 +1,6 @@
 #include "game/Ai.h"
 #include <cmath>
+#include "game/Fog.h"
 #include "game/PathService.h"
 
 Unit* FindNearestFoe(GameState& g, const Unit& self, float radius, EntityId ignore) {
@@ -7,6 +8,7 @@ Unit* FindNearestFoe(GameState& g, const Unit& self, float radius, EntityId igno
     float bestDist = radius;
     for (auto& o : g.units) {
         if (o.team == self.team || !o.IsAlive() || o.id == ignore) continue;
+        if (self.team == Team::Player && !IsUnitVisibleToPlayer(g, o)) continue; // lính phe ta không tự đánh kẻ địch đang khuất trong sương mù (AI địch nhìn thấy hết)
         const float d = self.DistanceTo(o);
         if (d <= bestDist) { bestDist = d; best = &o; }
     }
@@ -18,6 +20,7 @@ Unit* FindFoeInReach(GameState& g, const Unit& self, EntityId ignore) {
     float bestDist = 1e18f;
     for (auto& o : g.units) {
         if (o.team == self.team || !o.IsAlive() || o.id == ignore || !self.InAttackRange(o)) continue;
+        if (self.team == Team::Player && !IsUnitVisibleToPlayer(g, o)) continue;
         const float d = self.DistanceTo(o);
         if (d < bestDist) { bestDist = d; best = &o; }
     }

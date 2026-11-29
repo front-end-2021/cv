@@ -10,6 +10,8 @@
 #include "entity/ResourceNode.h"
 #include "entity/Unit.h"
 #include "entity/UnitType.h"
+#include "game/Alerts.h"
+#include "game/Fog.h"
 #include "game/PathRequest.h"
 #include "TileMap.h"
 
@@ -88,6 +90,16 @@ struct GameState {
     bool attackMoveArmed = false;   // đã bấm A, đang chờ chuột trái chọn điểm Attack-move (game/Commands.h)
     std::string notice;             // thông báo ngắn cho người chơi ("Not enough gold"...)
     float noticeTimer = 0.0f;       // giây còn hiển thị thông báo (giảm theo khung hình, không phải tick)
+
+    // ---- Thông báo bị tấn công (game/Alerts.h). Sinh ra và già đi theo tick mô phỏng; InitializeWorld xóa hết ----
+    std::vector<AttackAlert> alerts;        // các chỗ phe ta vừa bị đánh (mới nhất ở cuối; gộp theo vùng, xem kAlertMergeRadius)
+    bool hasLastAlert = false;              // ván này phe ta đã bị đánh ít nhất một lần
+    Waypoint lastAlertPos{ 0.0f, 0.0f };    // chỗ bị đánh gần nhất (phím Tab đưa camera tới đây); nhớ cả khi cảnh báo đã hết hạn
+    std::string alertText;                  // dòng chữ cảnh báo đang / vừa hiện
+    float alertTextTimer = 0.0f;            // giây còn hiện dòng chữ đó (giảm theo tick, không phải theo khung hình)
+
+    // ---- Sương mù chiến trường của phe ta (game/Fog.h). Mặc định TẮT (mọi thứ thấy hết); main.cpp bật khi khởi động game ----
+    FogOfWar fog;
 
     // Yêu cầu tìm đường đang chờ phục vụ (xem game/PathService.h).
     std::deque<PathRequest> pathQueue;

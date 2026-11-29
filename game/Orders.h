@@ -5,7 +5,7 @@
 // Điểm (wx, wy) có nằm trong hitbox của đơn vị không (nới thêm vài pixel cho dễ bấm).
 bool PointHitsEntity(const Entity& e, float wx, float wy);
 
-// Kẻ địch còn sống nằm dưới điểm (wx, wy) (nếu chồng nhau thì lấy kẻ gần tâm nhất). Con trỏ chỉ dùng tạm.
+// Kẻ địch còn sống nằm dưới điểm (wx, wy) (nếu chồng nhau thì lấy kẻ gần tâm nhất). Kẻ đang khuất trong sương mù (game/Fog.h) không tính. Con trỏ chỉ dùng tạm.
 Unit* FindEnemyAt(GameState& g, float wx, float wy);
 
 // Mỏ tài nguyên nằm dưới điểm (wx, wy), nullptr nếu không có. Con trỏ chỉ dùng tạm.

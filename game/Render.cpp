@@ -3,7 +3,9 @@
 #include <cmath>
 #include <string>
 #include <vector>
+#include "game/Alerts.h"
 #include "game/Construction.h"
+#include "game/Fog.h"
 #include "game/Hud.h"
 #include "game/Selection.h"
 
@@ -45,27 +47,34 @@ namespace {
         }
     }
 
-    // Đường đi A* của từng Unit (chỉ vẽ nét khi debug) và dấu (+) ở điểm đích của lệnh đi.
+    // Đường đi A* của từng Unit (chỉ vẽ nét khi debug).
     void RenderPaths(SDL_Renderer* r, const GameState& g, float camX, float camY) {
+        if (!g.debugMode) return;
         for (const auto& p : g.units) {
             if (p.path.empty() || !p.IsAlive()) continue;
             float prevX = p.RenderX(g.renderAlpha) - camX;
             float prevY = p.RenderY(g.renderAlpha) - camY;
-            if (g.debugMode) { SDL_SetRenderDrawColor(r, 100, 255, 120, 140); }
+            SDL_SetRenderDrawColor(r, 100, 255, 120, 140);
             for (const auto& wp : p.path) {
                 const float nextX = wp.x - camX;
                 const float nextY = wp.y - camY;
-                if (g.debugMode) { SDL_RenderLine(r, prevX, prevY, nextX, nextY); }
+                SDL_RenderLine(r, prevX, prevY, nextX, nextY);
                 prevX = nextX;
                 prevY = nextY;
             }
+        }
+    }
 
-            // Vẽ dấu (+) ở điểm đích cuối cùng (không vẽ khi đang đuổi theo mục tiêu)
-            if (!p.HasTarget() && p.team == Team::Player && !p.IsAttackMoving()) {
-                SDL_SetRenderDrawColor(r, 100, 255, 120, 230);
-                SDL_RenderLine(r, prevX - 5.0f, prevY, prevX + 5.0f, prevY);
-                SDL_RenderLine(r, prevX, prevY - 5.0f, prevX, prevY + 5.0f);
-            }
+    // Dấu (+) ở điểm đích cuối cùng của lệnh đi (không vẽ khi đang đuổi theo mục tiêu). Vẽ SAU lớp sương mù để đích nằm trong vùng chưa khám phá vẫn thấy.
+    void RenderMoveMarkers(SDL_Renderer* r, const GameState& g, float camX, float camY) {
+        for (const auto& p : g.units) {
+            if (p.path.empty() || !p.IsAlive()) continue;
+            if (p.HasTarget() || p.team != Team::Player || p.IsAttackMoving()) continue;
+            const float gx = p.path.back().x - camX;
+            const float gy = p.path.back().y - camY;
+            SDL_SetRenderDrawColor(r, 100, 255, 120, 230);
+            SDL_RenderLine(r, gx - 5.0f, gy, gx + 5.0f, gy);
+            SDL_RenderLine(r, gx, gy - 5.0f, gx, gy + 5.0f);
         }
     }
 
@@ -97,7 +106,7 @@ namespace {
         const float alpha = g.renderAlpha;
         std::vector<const Unit*> drawOrder;
         drawOrder.reserve(g.units.size()); // cấp phát trước một vùng nhớ cho drawOrder đủ để chứa lượng phần tử = size của g.units
-        for (const auto& p : g.units) { if (!p.IsGone()) drawOrder.push_back(&p); }
+        for (const auto& p : g.units) { if (!p.IsGone() && IsUnitVisibleToPlayer(g, p)) drawOrder.push_back(&p); } // lính địch khuất trong sương mù thì không vẽ
         std::sort(drawOrder.begin(), drawOrder.end(), [alpha](const Unit* a, const Unit* b) {
             return a->RenderY(alpha) < b->RenderY(alpha); });
         for (const Unit* p : drawOrder) {
@@ -111,7 +120,72 @@ namespace {
     }
 
     void RenderBuildings(SDL_Renderer* r, const GameState& g, float camX, float camY) {
-        for (const auto& b : g.buildings) b.Render(r, camX, camY, g.debugMode);
+        for (const auto& b : g.buildings) {
+            if (IsBuildingVisibleToPlayer(g, b)) b.Render(r, camX, camY, g.debugMode); // công trình địch chưa từng thấy thì không vẽ
+        }
+    }
+
+    // Lớp sương mù phủ lên bản đồ, lính và công trình (game/Fog.h): ô chưa khám phá đen kịt, ô đã khám phá mà đang khuất thì mờ, ô đang thấy để nguyên.
+    // Các ô liền nhau cùng trạng thái trên một hàng gộp thành một hình chữ nhật.
+    void RenderFog(SDL_Renderer* r, const GameState& g, float camX, float camY, int windowW, int windowH) {
+        if (!FogActive(g)) return;
+        const int firstCol = std::max(0, static_cast<int>(camX / g.map.tileSize));
+        const int firstRow = std::max(0, static_cast<int>(camY / g.map.tileSize));
+        const int lastCol = std::min(g.map.cols - 1, static_cast<int>((camX + windowW) / g.map.tileSize));
+        const int lastRow = std::min(g.map.rows - 1, static_cast<int>((camY + windowH) / g.map.tileSize));
+        for (int row = firstRow; row <= lastRow; ++row) {
+            int col = firstCol;
+            while (col <= lastCol) {
+                const FogState state = FogAtTile(g, row, col);
+                int end = col + 1;
+                while (end <= lastCol && FogAtTile(g, row, end) == state) ++end;
+                if (state != FogState::Visible) {
+                    const SDL_FRect run = {
+                        static_cast<float>(col) * g.map.tileSize - camX,
+                        static_cast<float>(row) * g.map.tileSize - camY,
+                        static_cast<float>(end - col) * g.map.tileSize,
+                        g.map.tileSize };
+                    SDL_SetRenderDrawColor(r, 0, 0, 0, state == FogState::Unexplored ? 255 : 115);
+                    SDL_RenderFillRect(r, &run);
+                }
+                col = end;
+            }
+        }
+    }
+
+    // Cảnh báo bị tấn công (game/Alerts.h): hai vòng vuông đỏ loe ra quanh chỗ bị đánh; chỗ đó ngoài màn hình thì mũi tên đỏ ở mép chỉ về hướng đó.
+    void RenderAlertMarkers(SDL_Renderer* r, const GameState& g, float camX, float camY, int windowW, int windowH) {
+        const float viewW = static_cast<float>(windowW);
+        const float viewH = std::max(0.0f, static_cast<float>(windowH) - g.camera.bottomInset); // phần đáy bị HUD che không tính là nhìn thấy
+        for (const auto& a : g.alerts) {
+            const AlertMarker m = ComputeAlertMarker(a, camX, camY, viewW, viewH, kAlertEdgeMargin);
+            const float fade = AlertFade(a);
+            const float phase = AlertPhase(a);
+            if (m.onScreen) {
+                for (int ring = 0; ring < 2; ++ring) {
+                    const float ph = std::fmod(phase + 0.5f * static_cast<float>(ring), 1.0f);
+                    const float half = 24.0f + 56.0f * ph;
+                    const SDL_FRect box = { m.x - half, m.y - half, half * 2.0f, half * 2.0f };
+                    const SDL_FRect inner = { box.x + 1.0f, box.y + 1.0f, box.w - 2.0f, box.h - 2.0f };   // viền dày 2 pixel cho dễ thấy
+                    SDL_SetRenderDrawColor(r, 255, 70, 55, static_cast<Uint8>(255.0f * fade * std::sqrt(1.0f - ph)));
+                    SDL_RenderRect(r, &box);
+                    SDL_RenderRect(r, &inner);
+                }
+            }
+            else if (m.dirX != 0.0f || m.dirY != 0.0f) {
+                // Tam giác đặc (tô bằng các nét từ đỉnh tới đáy) chỉ về phía cảnh báo; đập nhẹ theo pha.
+                const float nx = -m.dirY;
+                const float ny = m.dirX;
+                const float tipX = m.x + m.dirX * 12.0f, tipY = m.y + m.dirY * 12.0f;
+                const float baseX = m.x - m.dirX * 8.0f, baseY = m.y - m.dirY * 8.0f;
+                const float alpha = 255.0f * (0.5f + 0.5f * fade) * (1.0f - 0.35f * phase);
+                SDL_SetRenderDrawColor(r, 255, 70, 55, static_cast<Uint8>(alpha));
+                for (int i = -6; i <= 6; ++i) {
+                    const float s = static_cast<float>(i) * 1.5f;
+                    SDL_RenderLine(r, tipX, tipY, baseX + nx * s, baseY + ny * s);
+                }
+            }
+        }
     }
 
     // Đường nối từ công trình đang chọn tới điểm tập kết của nó, kèm lá cờ nhỏ.
@@ -219,6 +293,7 @@ namespace {
         }
         debugText += " | Tick: " + std::to_string(g.tickCount);
         debugText += " | PathQ: " + std::to_string(g.pathQueue.size());
+        debugText += g.fog.enabled ? " | Fog: on (F)" : " | Fog: off (F)";
 
         SDL_SetRenderDrawColor(r, 255, 255, 0, 255);
         SDL_RenderDebugText(r, 10.0f, 32.0f, debugText.c_str()); // dưới thanh vàng/slot quân
@@ -238,8 +313,11 @@ void RenderGame(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     RenderBuildings(r, g, camX, camY);
     RenderPaths(r, g, camX, camY);
     RenderUnits(r, g, camX, camY);
+    RenderFog(r, g, camX, camY, windowW, windowH);        // phủ lên mọi thứ của thế giới; các lớp giao diện bên dưới vẽ sau nên không bị che
+    RenderMoveMarkers(r, g, camX, camY);
     RenderRallyPoints(r, g, camX, camY);
     RenderAttackMoveMarkers(r, g, camX, camY);
+    RenderAlertMarkers(r, g, camX, camY, windowW, windowH);
     RenderPlacementGhost(r, g, camX, camY);
     RenderSelectionBox(r, g, camX, camY);
     if (g.attackMoveArmed) RenderAttackMoveCursor(r);

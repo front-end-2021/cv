@@ -6,6 +6,7 @@
 #include "FlowField.h"
 #include "Pathfinder.h"
 #include "game/Construction.h"
+#include "game/Fog.h"
 #include "game/Formation.h"
 #include "game/PathService.h"
 #include "game/Production.h"
@@ -21,6 +22,7 @@ Unit* FindEnemyAt(GameState& g, float wx, float wy) {
     float bestDist = 1e18f;
     for (auto& u : g.units) {
         if (u.team != Team::Enemy || !u.IsAlive() || !PointHitsEntity(u, wx, wy)) continue;
+        if (!IsUnitVisibleToPlayer(g, u)) continue; // đang khuất trong sương mù: bấm vào chỗ đó chỉ là bấm xuống đất
         const float d = std::hypot(u.x - wx, u.y - wy);
         if (d < bestDist) { bestDist = d; best = &u; }
     }

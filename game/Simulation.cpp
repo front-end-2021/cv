@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 #include "game/Ai.h"
+#include "game/Alerts.h"
+#include "game/Fog.h"
 #include "game/Movement.h"
 #include "game/PathService.h"
 #include "game/Production.h"
@@ -65,6 +67,9 @@ namespace {
         if (u.UpdateState(dt, target, inRange) && target) {
             const bool wasAlive = target->IsAlive();
             target->TakeDamage(u.Damage, u.id); // truyền ID kẻ đánh để nạn nhân biết đường đánh trả
+            if (wasAlive && u.Damage > 0 && target->team == Team::Player && u.team != Team::Player) {
+                RegisterAttackAlert(g, target->x, target->y, false); // phe ta bị đánh trúng: báo cho người chơi (game/Alerts.h), kể cả khi đòn này giết chết nạn nhân
+            }
             if (wasAlive && !target->IsAlive()) {
                 SDL_Log("%s bi ha guc.", target->team == Team::Enemy ? "Linh dich" : "Linh phe ta");
             }
@@ -101,8 +106,11 @@ void StepSimulation(GameState& g, float dt) {
     UpdateProduction(g, dt);
     RemoveDepletedResources(g);
 
-    // 5. Xóa hẳn xác đã tan khỏi danh sách rồi xét thắng/thua
+    // 5. Xóa hẳn xác đã tan khỏi danh sách, tính lại sương mù (lính chết thôi cho tầm nhìn, lính đi / mới ra cho tầm nhìn mới) và
+    //    cho các cảnh báo bị tấn công già thêm một tick, rồi xét thắng/thua
     RemoveGoneUnits(g);
+    UpdateFog(g);
+    UpdateAlerts(g, dt);
     UpdateMatchResult(g);
     ++g.tickCount;
 }

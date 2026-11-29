@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include "game/Alerts.h"
 #include "game/Construction.h"
 #include "game/Economy.h"
+#include "game/Fog.h"
 
 namespace {
     // Điểm p có đứng được không (không đè nước/đá) và không đè lên các điểm trong `taken`.
@@ -67,6 +69,7 @@ void InitializeWorld(GameState& g) {
     g.attackMoveArmed = false;
     g.notice.clear();
     g.noticeTimer = 0.0f;
+    ClearAlerts(g);
     g.gold[0] = g.gold[1] = 0;
     if (g.buildingTypes.Empty()) g.buildingTypes.LoadBuiltInDefaults();
 
@@ -124,6 +127,9 @@ void InitializeWorld(GameState& g) {
 
     g.startCount[static_cast<int>(Team::Player)] = g.CountUnits(Team::Player, false);
     g.startCount[static_cast<int>(Team::Enemy)] = g.CountUnits(Team::Enemy, false);
+
+    // Dựng lại lưới sương mù cho bản đồ này (cờ bật / tắt giữ nguyên); đã có lính và công trình nên tầm nhìn ban đầu được tính luôn.
+    ResetFog(g);
 }
 
 void RemoveGoneUnits(GameState& g) {

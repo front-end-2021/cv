@@ -8,7 +8,9 @@
 
 #include "Utils.h"
 #include "camera/camera.h"
+#include "game/Alerts.h"
 #include "game/Commands.h"
+#include "game/Fog.h"
 #include "game/Game.h"
 #include "game/Hud.h"
 #include "game/GameState.h"
@@ -81,6 +83,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
 
     App* app = new App();
     *appstate = app;
+    app->game.fog.enabled = true; // sương mù chiến trường bật khi chơi thật (game/Fog.h); mặc định của GameState là tắt nên test không bị ảnh hưởng
 
     int windowW = 1280, windowH = 720;
     if (!SDL_CreateWindowAndRenderer("Mini RTS - Tilemap & Free Camera",
@@ -171,6 +174,19 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
         if (key == SDLK_S) { HandleStopKey(g); return SDL_APP_CONTINUE; }
         if (key == SDLK_H) { HandleHoldKey(g); return SDL_APP_CONTINUE; }
         if (key == SDLK_A) { HandleAttackMoveKey(g); return SDL_APP_CONTINUE; }
+        // Tab: đưa camera tới chỗ phe ta bị đánh gần nhất (xem game/Alerts.h).
+        if (key == SDLK_TAB) {
+            int windowW = 0, windowH = 0;
+            SDL_GetWindowSize(app->window, &windowW, &windowH);
+            FocusCameraOnLastAlert(g, windowW, windowH);
+            return SDL_APP_CONTINUE;
+        }
+        // F (chỉ khi đang bật debug bằng \): bật / tắt sương mù để xem cả bản đồ.
+        if (key == SDLK_F && g.debugMode) {
+            SetFogEnabled(g, !g.fog.enabled);
+            g.Notify(g.fog.enabled ? "Fog of war: on" : "Fog of war: off");
+            return SDL_APP_CONTINUE;
+        }
         if (key >= SDLK_1 && key <= SDLK_9) {
             const int number = static_cast<int>(key - SDLK_1) + 1;
             // Ctrl+số: lưu nhóm điều khiển. Số một mình: huấn luyện / gọi nhóm (xem HandleNumberKey); đang đặt nhà thì bị bỏ qua (chọn loại nhà bằng h / a / b).

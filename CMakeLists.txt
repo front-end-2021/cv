@@ -52,6 +52,8 @@ set(MINIRTS_CORE_SOURCES
     game/Selection.h game/Selection.cpp
     game/Hud.h game/Hud.cpp
     game/Minimap.h game/Minimap.cpp
+    game/Fog.h game/Fog.cpp
+    game/Alerts.h game/Alerts.cpp
     game/Game.h game/Game.cpp
     game/Render.h game/Render.cpp
 )
@@ -128,6 +130,12 @@ if(MINIRTS_BUILD_TESTS)
 
     # 6. Target UiTests: giao diện & điều khiển bước 5
     add_minirts_test(UiTests tests/UiTests.cpp GTest::gtest_main)
+
+    # 7. Target AlertTests: thông báo bị tấn công (bước 5)
+    add_minirts_test(AlertTests tests/AlertTests.cpp GTest::gtest_main)
+
+    # 8. Target FogTests: sương mù chiến trường (bước 5)
+    add_minirts_test(FogTests tests/FogTests.cpp GTest::gtest_main)
 endif()
 
 # ==============================================================================

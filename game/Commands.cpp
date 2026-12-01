@@ -117,6 +117,12 @@ void HandleAttackMoveKey(GameState& g) {
     else BeginAttackMoveMode(g);
 }
 
+bool HandleHomeKey(GameState& g, int windowW, int windowH) {
+    if (FocusCameraOnMainBase(g, windowW, windowH)) return true;
+    g.Notify("No main base");
+    return false;
+}
+
 void HandleBuildKey(GameState& g) {
     if (g.placement.active) CancelPlacement(g);
     else BeginPlacement(g, -1);
@@ -148,16 +154,23 @@ void HandleNumberKey(GameState& g, int number) {
     if (number < 1) return;
     const int index = number - 1;
 
-    // Đang đặt nhà: phím số không còn chọn loại công trình (đã chuyển sang h / a / b, xem HandleBuildingHotkey), cũng không gọi nhóm
+    // Đang đặt nhà: phím số không còn chọn loại công trình (đã chuyển sang n / a / b, xem HandleBuildingHotkey), cũng không gọi nhóm
     // để vùng chọn thợ không bị đổi giữa chừng.
     if (g.placement.active) return;
 
     const std::vector<int> options = TrainableUnitTypes(g);
-    if (index >= static_cast<int>(options.size())) {
-        // Không phải phím huấn luyện (không chọn công trình nào, hoặc số lớn hơn số loại nó huấn luyện được): gọi nhóm điều khiển.
+    // Không phải phím huấn luyện: không chọn công trình nào, hoặc số lớn hơn số loại nó huấn luyện được, hoặc vùng chọn đang ĐÚNG LÀ nhóm công trình `number`
+    // (vừa Ctrl+số lưu xong, hoặc vừa gọi nhóm): bấm số của nhóm đang chọn thì chỉ là gọi lại nhóm đó, không được tự tiêu vàng huấn luyện. Gọi nhóm điều khiển.
+    if (index >= static_cast<int>(options.size()) || (ControlGroupHoldsBuildings(g, number) && IsControlGroupSelected(g, number))) {
         RecallControlGroup(g, number);
         return;
     }
+    TrainOption(g, index);
+}
+
+void TrainOption(GameState& g, int index) {
+    const std::vector<int> options = TrainableUnitTypes(g);
+    if (index < 0 || index >= static_cast<int>(options.size())) return;
     const int unitType = options[static_cast<size_t>(index)];
 
     // Công trình đang chọn huấn luyện được loại này mà hàng đợi ngắn nhất.
@@ -175,10 +188,11 @@ void HandleSaveGroupKey(GameState& g, int number) {
     if (number < 1 || number > kControlGroupCount) return;
     const int saved = SaveControlGroup(g, number);
     if (saved == 0) {
-        g.Notify("Select units to save a group");
+        g.Notify("Select units or buildings to save a group");
         return;
     }
-    g.Notify("Group " + std::to_string(number) + " saved: " + std::to_string(saved) + (saved == 1 ? " unit" : " units"));
+    const char* noun = ControlGroupHoldsBuildings(g, number) ? (saved == 1 ? " building" : " buildings") : (saved == 1 ? " unit" : " units");
+    g.Notify("Group " + std::to_string(number) + " saved: " + std::to_string(saved) + noun);
 }
 
 void HandleCancelKey(GameState& g) {

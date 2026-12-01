@@ -1,8 +1,10 @@
 #include "UnitType.h"
 #include <SDL3/SDL.h>
+#include <climits>
 #include <cmath>
 #include <fstream>
 #include <istream>
+#include <limits>
 #include <sstream>
 #include "DataParse.h"
 
@@ -11,21 +13,32 @@ namespace {
     using dataparse::ParseInt;
     using dataparse::Trim;
 
+    // Tien to cua cac khoa clip animation trong Data/units.txt.
+    struct ClipKey { const char* name; UnitState state; };
+    const ClipKey kClipKeys[] = {
+        { "idle",   UnitState::Idle },
+        { "walk",   UnitState::Walk },
+        { "attack", UnitState::Attack },
+        { "dead",   UnitState::Dead },
+    };
+
     // Gán `value` cho khóa `key` của `t`. Trả về chuỗi lỗi (rỗng nếu thành công).
     std::string SetField(UnitType& t, const std::string& key, const std::string& value) {
-        auto setInt = [&](int& field, int minValue) -> std::string {
+        auto setInt = [&](int& field, int minValue, int maxValue = INT_MAX) -> std::string {
             int v = 0;
             if (!ParseInt(value, v)) return "gia tri cua '" + key + "' phai la so nguyen";
             if (v < minValue) return "'" + key + "' phai >= " + std::to_string(minValue);
+            if (v > maxValue) return "'" + key + "' phai <= " + std::to_string(maxValue);
             field = v;
             return "";
         };
-        auto setFloat = [&](float& field, float minValue, bool strictlyAbove) -> std::string {
+        auto setFloat = [&](float& field, float minValue, bool strictlyAbove, float maxValue = std::numeric_limits<float>::infinity()) -> std::string {
             float v = 0.0f;
             if (!ParseFloat(value, v)) return "gia tri cua '" + key + "' phai la so";
             if (strictlyAbove ? !(v > minValue) : (v < minValue)) {
                 return "'" + key + "' phai " + (strictlyAbove ? "> " : ">= ") + std::to_string(static_cast<int>(minValue));
             }
+            if (v > maxValue) return "'" + key + "' phai <= " + std::to_string(static_cast<int>(maxValue));
             field = v;
             return "";
         };
@@ -43,7 +56,35 @@ namespace {
         if (key == "traintime")  return setFloat(t.trainTime, 0.0f, true);
         if (key == "buildspeed") return setInt(t.buildSpeed, 0);
         if (key == "carry")      return setInt(t.carry, 1);
+
+        // Clip animation: "<trang thai>.<truong>". Chi co khung / toc do cho moi trang thai; "hit" chi danh cho Attack
+        // (cac clip khac khong gay sat thuong). Viec clip co lap hay khong la logic game nen khong chinh o day.
+        const auto dot = key.find('.');
+        if (dot != std::string::npos) {
+            const std::string stateName = key.substr(0, dot);
+            const std::string field = key.substr(dot + 1);
+            for (const ClipKey& ck : kClipKeys) {
+                if (stateName != ck.name) continue;
+                AnimClip& clip = t.clips[ck.state];
+                if (field == "frames") return setInt(clip.frameCount, 1, kMaxClipFrames);
+                if (field == "fps")    return setFloat(clip.fps, 0.0f, true, kMaxClipFps);
+                if (field == "hit" && ck.state == UnitState::Attack) return setInt(clip.hitFrame, 0, kMaxClipFrames - 1);
+            }
+        }
         return "khoa khong ro: '" + key + "'";
+    }
+
+    // Kiem tra cheo giua cac khoa cua MOT loai (khong the kiem luc doc tung dong vi khoa co the ghi theo thu tu bat ky).
+    // Tra ve chuoi loi (rong neu hop le).
+    std::string ValidateClips(const UnitType& t) {
+        const AnimClip& attack = t.clips[UnitState::Attack];
+        // Khung tinh sat thuong nam ngoai clip thi don danh khong bao gio trung: linh dung vung vay ma khong gay sat thuong.
+        if (attack.hitFrame >= attack.frameCount) {
+            return "loai '" + t.name + "': attack.hit = " + std::to_string(attack.hitFrame) +
+                " phai < attack.frames = " + std::to_string(attack.frameCount) +
+                " (khong ghi attack.hit thi mac dinh la " + std::to_string(ClipSet{}[UnitState::Attack].hitFrame) + ")";
+        }
+        return "";
     }
 }
 
@@ -52,11 +93,13 @@ bool UnitTypeTable::LoadFromStream(std::istream& in, std::string* error) {
     std::vector<std::string> seenKeys; // các khóa đã gặp trong loại hiện tại (chặn khai báo trùng)
     std::string line;
     int lineNo = 0;
+    int blockLine = 0; // dong chua [TenLoai] cua loai dang doc
 
-    auto fail = [&](const std::string& why) {
-        if (error) *error = "dong " + std::to_string(lineNo) + ": " + why;
+    auto failAt = [&](int at, const std::string& why) {
+        if (error) *error = "dong " + std::to_string(at) + ": " + why;
         return false;
     };
+    auto fail = [&](const std::string& why) { return failAt(lineNo, why); };
 
     while (std::getline(in, line)) {
         ++lineNo;
@@ -71,9 +114,14 @@ bool UnitTypeTable::LoadFromStream(std::istream& in, std::string* error) {
             for (const auto& t : parsed) {
                 if (t.name == name) return fail("loai '" + name + "' bi khai bao trung");
             }
+            if (!parsed.empty()) {
+                const std::string clipErr = ValidateClips(parsed.back());
+                if (!clipErr.empty()) return failAt(blockLine, clipErr);
+            }
             UnitType t;
             t.name = name;
             parsed.push_back(t);
+            blockLine = lineNo;
             seenKeys.clear();
             continue;
         }
@@ -96,6 +144,8 @@ bool UnitTypeTable::LoadFromStream(std::istream& in, std::string* error) {
         if (error) *error = "khong co loai don vi nao";
         return false;
     }
+    const std::string clipErr = ValidateClips(parsed.back()); // loai cuoi cung chua duoc dong boi [TenLoai] ke tiep
+    if (!clipErr.empty()) return failAt(blockLine, clipErr);
     types_ = std::move(parsed);
     return true;
 }

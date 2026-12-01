@@ -7,6 +7,29 @@
 
 Unit::Unit(float x, float y, float sz) : Entity(x, y, sz) {}
 
+namespace {
+    // Hình vẽ tạm (xem Unit::Render) chỉ là các nét vẽ cố định, nên phải theo được clip có số khung / khung trúng đòn
+    // khác mặc định (khai báo trong Data/units.txt). Với clip mặc định kết quả giống hệt bảng tư thế cũ.
+
+    // Độ lao tới (pixel) của thân ở khung `frame` của đòn đánh: lùi lấy đà -> lao tới ĐÚNG khung trúng đòn -> thu về.
+    float LungeOffset(int frame, const AnimClip& clip) {
+        static const float kWindUp[3] = { -3.0f, -5.0f, 0.0f };
+        const int hit = clip.hitFrame >= 0 ? clip.hitFrame : clip.frameCount; // không có khung trúng đòn: chỉ lấy đà
+        if (frame > hit) return 4.0f;
+        if (frame == hit) return 10.0f;
+        return kWindUp[frame * 3 / hit]; // frame < hit nên hit >= 1 và chỉ số nằm trong 0..2
+    }
+
+    // Độ dài vệt chém (0 = chưa hiện): bắt đầu ở khung ngay trước khung trúng đòn, dài nhất đúng khung trúng đòn.
+    float SlashLength(int frame, const AnimClip& clip) {
+        if (clip.hitFrame < 0) return 0.0f;
+        if (frame == clip.hitFrame - 1) return 14.0f;
+        if (frame == clip.hitFrame) return 26.0f;
+        if (frame > clip.hitFrame) return 18.0f;
+        return 0.0f;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Loại đơn vị và lệnh
 // ---------------------------------------------------------------------------
@@ -26,6 +49,7 @@ void Unit::ApplyType(const UnitType& type, int typeIndex) {
     Supply = type.supply;
     BuildSpeed = type.buildSpeed;
     carryCapacity = type.carry;
+    clips = type.clips;
 }
 
 void Unit::ClearTarget() {
@@ -98,7 +122,7 @@ void Unit::OrderAttack(EntityId target, bool automatic) {
 }
 
 bool Unit::IsGone() const {
-    return state == UnitState::Dead && anim.Finished(GetClip(UnitState::Dead));
+    return state == UnitState::Dead && anim.Finished(clips[UnitState::Dead]);
 }
 
 bool Unit::InAttackRange(const Entity& t) const {
@@ -137,7 +161,7 @@ bool Unit::UpdateState(float dt, const Entity* target, bool targetInRange) {
         EnterState(UnitState::Dead);
     }
     if (state == UnitState::Dead) {
-        anim.Update(dt, GetClip(UnitState::Dead));
+        anim.Update(dt, clips[UnitState::Dead]);
         return false;
     }
 
@@ -146,7 +170,7 @@ bool Unit::UpdateState(float dt, const Entity* target, bool targetInRange) {
     const bool hasTarget = target && target->IsAlive();
 
     // 1. Đang đánh mà animation đã xong -> trả về Idle/Walk.
-    if (state == UnitState::Attack && anim.Finished(GetClip(UnitState::Attack))) {
+    if (state == UnitState::Attack && anim.Finished(clips[UnitState::Attack])) {
         EnterState(path.empty() ? UnitState::Idle : UnitState::Walk);
     }
 
@@ -174,7 +198,7 @@ bool Unit::UpdateState(float dt, const Entity* target, bool targetInRange) {
     }
 
     // 3. Chạy animation của trạng thái hiện tại.
-    const AnimClip& clip = GetClip(state);
+    const AnimClip& clip = clips[state];
     anim.Update(dt, clip);
 
     // 4. Khung trúng đòn: báo cho bên ngoài biết để gây sát thương (đúng 1 lần mỗi đòn).
@@ -211,7 +235,7 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
 
     float fx = 0.0f, fy = 1.0f;
     FacingVector(facing, fx, fy);
-    const AnimClip& clip = GetClip(state);
+    const AnimClip& clip = clips[state];
     const int frame = anim.frame;
 
     // ---- Đang chết: thân xẹp xuống và mờ dần theo từng khung hình ----
@@ -238,7 +262,7 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         case UnitState::Idle: {
             // "Thở": thân cao lên 0-2px, chân giữ nguyên.
             static const float kBreath[4] = { 0.0f, 1.0f, 2.0f, 1.0f };
-            const float b = kBreath[frame % 4];
+            const float b = kBreath[std::clamp(frame * 4 / std::max(clip.frameCount, 1), 0, 3)]; // dàn đều 4 tư thế lên toàn clip
             body.y -= b;
             body.h += b;
             break;
@@ -251,8 +275,7 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         }
         case UnitState::Attack: {
             // Lùi lại lấy đà -> lao tới ở khung trúng đòn -> thu về.
-            static const float kLunge[5] = { -3.0f, -5.0f, 0.0f, 10.0f, 4.0f };
-            const float l = kLunge[std::clamp(frame, 0, 4)];
+            const float l = LungeOffset(frame, clip);
             body.x += fx * l;
             body.y += fy * l;
             break;
@@ -282,10 +305,9 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
     SDL_SetRenderDrawColor(r, 40, 40, 40, 255);
     SDL_RenderFillRect(r, &eye);
 
-    // ---- Vệt chém (từ khung 2 của Attack) ----
-    if (state == UnitState::Attack && frame >= 2) {
-        static const float kSlashLen[5] = { 0.0f, 0.0f, 14.0f, 26.0f, 18.0f };
-        const float len = kSlashLen[std::clamp(frame, 0, 4)];
+    // ---- Vệt chém (từ khung ngay trước khung trúng đòn) ----
+    const float len = state == UnitState::Attack ? SlashLength(frame, clip) : 0.0f;
+    if (len > 0.0f) {
         const float px = -fy, py = fx; // vuông góc với hướng nhìn
         const float sx = cx + fx * (half + 2.0f);
         const float sy = cy + fy * (half + 2.0f);

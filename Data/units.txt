@@ -15,6 +15,17 @@
 #   buildspeed toc do lam viec theo %, 100 = binh thuong (so nguyen >= 0). > 0 nghia la THO: dao/chat/hai duoc, xay duoc
 #   carry     luong tai nguyen mang moi chuyen          (so nguyen >= 1, chi tho dung)
 #
+# Clip hoat anh (animation) - moi trang thai co mot clip, ghi rieng duoc cho tung loai:
+#   idle.frames    so khung hinh cua clip dung yen         (so nguyen 1..64)
+#   idle.fps       toc do phat, khung hinh moi giay        (so > 0 va <= 120)
+#   walk.frames    / walk.fps      clip di chuyen          (nhu tren)
+#   attack.frames  / attack.fps    clip danh               (nhu tren)
+#   attack.hit     khung gay sat thuong, dem tu 0          (so nguyen, phai < attack.frames)
+#   dead.frames    / dead.fps      clip chet               (nhu tren)
+# Thoi luong clip = frames / fps giay. Don danh ra sat thuong sau hit / fps giay ke tu luc vung don, va clip danh
+# chay xong thi linh moi duoc vung don tiep (du cooldown da het), nen dung dat clip danh dai hon cooldown.
+# Clip lap hay khong lap (idle, walk lap mai; attack, dead chay mot lan) la logic game, khong chinh o day.
+#
 # Trong file map: "@spawn <cot> <hang> Soldier" hoac "@enemy <cot> <hang> Grunt".
 # Khong ghi ten loai thi dung Soldier cho phe ta, Grunt cho ke dich.
 
@@ -29,6 +40,15 @@ aggro = 192
 cost = 60
 supply = 1
 traintime = 12
+idle.frames = 4
+idle.fps = 4
+walk.frames = 6
+walk.fps = 10
+attack.frames = 5
+attack.fps = 10
+attack.hit = 3
+dead.frames = 4
+dead.fps = 6
 
 [Grunt]
 hp = 120
@@ -41,6 +61,15 @@ aggro = 192
 cost = 50
 supply = 1
 traintime = 12
+idle.frames = 4
+idle.fps = 4
+walk.frames = 6
+walk.fps = 10
+attack.frames = 5
+attack.fps = 10
+attack.hit = 3
+dead.frames = 4
+dead.fps = 6
 
 # Tho: yeu, khong tu danh ai (aggro = 0), dao vang, chat go (cay), hai qua (cay qua) va xay cong trinh (buildspeed > 0).
 [Worker]
@@ -56,3 +85,12 @@ supply = 1
 traintime = 8
 buildspeed = 100
 carry = 10
+idle.frames = 4
+idle.fps = 4
+walk.frames = 6
+walk.fps = 10
+attack.frames = 5
+attack.fps = 10
+attack.hit = 3
+dead.frames = 4
+dead.fps = 6

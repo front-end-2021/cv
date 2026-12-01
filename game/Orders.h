@@ -28,7 +28,7 @@ void IssueAttackOrder(GameState& g, EntityId victim);
 // Normal (xem Unit::OrderStop). Trả về số lính nhận lệnh.
 int IssueStopOrder(GameState& g);
 
-// Hold position (phím H) cho các lính phe ta đang được chọn: đứng yên tại chỗ, chỉ đánh kẻ đã nằm trong tầm đánh,
+// Hold position (phím D, xem kHoldHotkey trong game/Commands.h) cho các lính phe ta đang được chọn: đứng yên tại chỗ, chỉ đánh kẻ đã nằm trong tầm đánh,
 // không đuổi theo (xem Unit::OrderHold). Mọi lệnh đi / đánh sau đó của người chơi hủy chế độ này. Trả về số lính nhận lệnh.
 int IssueHoldOrder(GameState& g);
 

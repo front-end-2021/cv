@@ -5,9 +5,11 @@
 // ---------------------------------------------------------------------------
 // Trạng thái logic của đơn vị. Đây là LOGIC GAME, không phải hình ảnh:
 // animation chỉ "đọc" trạng thái này để biết cần phát clip nào.
-// Muốn thêm Gather / Build sau này: thêm enum + một dòng trong kClips.
+// Muốn thêm Gather / Build sau này: thêm enum + một dòng trong ClipSet bên dưới
+// (và các khóa tương ứng trong entity/UnitType.cpp để chỉnh được từ Data/units.txt).
 // ---------------------------------------------------------------------------
 enum class UnitState { Idle, Walk, Attack, Dead, Count };
+constexpr int kUnitStateCount = static_cast<int>(UnitState::Count);
 
 // 4 hướng nhìn. Khi có sprite thật: Left/Right có thể dùng chung 1 hàng sprite
 // rồi lật ngang bằng SDL_RenderTextureRotated + SDL_FLIP_HORIZONTAL.
@@ -21,16 +23,28 @@ struct AnimClip {
     int   hitFrame;   // khung hình gây sát thương (-1 nếu clip không có)
 };
 
-// Bảng clip dùng chung cho mọi unit. Sau này chuyển sang theo từng UnitType.
-inline const AnimClip& GetClip(UnitState s) {
-    static const AnimClip kClips[static_cast<int>(UnitState::Count)] = {
+// Giới hạn cho phép của clip khai báo trong Data/units.txt. Chặn giá trị vô lý làm tràn số nguyên khi tính khung hình
+// (time * fps) hoặc làm clip không bao giờ kết thúc.
+constexpr int   kMaxClipFrames = 64;
+constexpr float kMaxClipFps    = 120.0f;
+
+// Bộ clip của MỘT loại đơn vị: mỗi UnitState một clip. Giá trị khai báo ở đây là MẶC ĐỊNH (dùng khi Data/units.txt
+// không ghi, khi không có file, và cho Unit chưa được gán loại); từng loại đơn vị ghi đè qua các khóa
+// idle.frames / idle.fps / walk.frames / ... / attack.hit / ... trong Data/units.txt (xem entity/UnitType.h).
+//
+// `loop` KHÔNG chỉnh được từ file dữ liệu: đó là LOGIC của trạng thái chứ không phải hình ảnh. Attack và Dead phải
+// chạy một lần thì Finished() mới đúng và state machine (Unit::UpdateState, Unit::IsGone) mới chạy tiếp được.
+struct ClipSet {
+    AnimClip clips[kUnitStateCount] = {
         /* Idle   */ { 4,  4.0f, true,  -1 },
         /* Walk   */ { 6, 10.0f, true,  -1 },
         /* Attack */ { 5, 10.0f, false,  3 }, // 0.5 giây, trúng đòn ở khung 3
         /* Dead   */ { 4,  6.0f, false, -1 }, // ~0.67 giây rồi biến mất, không quay lại trạng thái khác
     };
-    return kClips[static_cast<int>(s)];
-}
+
+    const AnimClip& operator[](UnitState s) const { return clips[static_cast<int>(s)]; }
+    AnimClip&       operator[](UnitState s)       { return clips[static_cast<int>(s)]; }
+};
 
 // Bộ phát animation: chỉ giữ thời gian và khung hình hiện tại.
 struct Animator {

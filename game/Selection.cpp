@@ -1,6 +1,7 @@
 #include "game/Selection.h"
 #include <algorithm>
 #include <cmath>
+#include "game/Minimap.h"
 
 namespace {
     // ids tăng dần (ta luôn duyệt g.units / g.buildings theo thứ tự id) nên tìm nhị phân được.
@@ -9,6 +10,29 @@ namespace {
     }
 
     bool IsSelectableUnit(const Unit& u) { return u.team == Team::Player && u.IsAlive(); }
+    bool IsSelectableBuilding(const Building& b) { return b.team == Team::Player; }
+
+    // Thành viên còn hiệu lực của một nhóm điều khiển, tách theo loại (id tăng dần vì nhóm luôn được lưu theo thứ tự đó).
+    struct GroupMembers {
+        std::vector<EntityId> units;       // lính phe ta còn sống
+        std::vector<EntityId> buildings;   // công trình phe ta còn đứng
+        // Phần thực sự thuộc nhóm: lính thắng công trình (nhóm do SaveControlGroup tạo ra thì chỉ có một trong hai).
+        const std::vector<EntityId>& Active() const { return units.empty() ? buildings : units; }
+        bool HoldsBuildings() const { return units.empty() && !buildings.empty(); }
+    };
+
+    GroupMembers LiveMembers(const GameState& g, const std::vector<EntityId>& group) {
+        GroupMembers m;
+        for (EntityId id : group) {
+            if (const Unit* u = g.FindUnit(id)) {
+                if (IsSelectableUnit(*u)) m.units.push_back(id);
+            }
+            else if (const Building* b = g.FindBuilding(id)) {
+                if (IsSelectableBuilding(*b)) m.buildings.push_back(id);
+            }
+        }
+        return m;
+    }
 
     // Tính lại vùng chọn từ khung kéo hiện tại (và vùng chọn cũ nếu đang cộng thêm bằng Shift).
     void ApplySelectionBox(GameState& g) {
@@ -188,9 +212,14 @@ void RemoveUnitFromSelection(GameState& g, EntityId id) {
 
 int SaveControlGroup(GameState& g, int number) {
     if (number < 1 || number > kControlGroupCount) return 0;
-    std::vector<EntityId> ids;
+    std::vector<EntityId> ids;   // g.units / g.buildings đều sắp theo id tăng dần nên nhóm cũng vậy
     for (const auto& u : g.units) {
         if (u.selected && IsSelectableUnit(u)) ids.push_back(u.id);
+    }
+    if (ids.empty()) { // không chọn lính nào: lưu công trình đang chọn
+        for (const auto& b : g.buildings) {
+            if (b.selected && IsSelectableBuilding(b)) ids.push_back(b.id);
+        }
     }
     if (ids.empty()) return 0;
     const int saved = static_cast<int>(ids.size());
@@ -201,41 +230,59 @@ int SaveControlGroup(GameState& g, int number) {
 int RecallControlGroup(GameState& g, int number) {
     if (number < 1 || number > kControlGroupCount) return 0;
     std::vector<EntityId>& group = g.controlGroups[static_cast<size_t>(number - 1)];
-    // Dọn lính đã chết / đã biến mất khỏi nhóm.
+    // Dọn lính đã chết / đã biến mất và công trình đã bị phá khỏi nhóm.
     group.erase(std::remove_if(group.begin(), group.end(), [&](EntityId id) {
-        const Unit* u = g.FindUnit(id);
-        return !u || !IsSelectableUnit(*u);
+        if (const Unit* u = g.FindUnit(id)) return !IsSelectableUnit(*u);
+        if (const Building* b = g.FindBuilding(id)) return !IsSelectableBuilding(*b);
+        return true;
     }), group.end());
     if (group.empty()) return 0;
 
+    const GroupMembers members = LiveMembers(g, group);
     ClearSelectionBox(g.selection); // đang kéo chọn dở mà gọi nhóm: bỏ khung kéo, nếu không khung sẽ ghi đè vùng chọn ở khung hình sau
     DeselectAll(g);
-    for (EntityId id : group) g.FindUnit(id)->selected = true;
-    return static_cast<int>(group.size());
+    if (members.HoldsBuildings()) {
+        for (EntityId id : members.buildings) g.FindBuilding(id)->selected = true;
+    }
+    else {
+        for (EntityId id : members.units) g.FindUnit(id)->selected = true;
+    }
+    return static_cast<int>(members.Active().size());
 }
 
 int ControlGroupSize(const GameState& g, int number) {
     if (number < 1 || number > kControlGroupCount) return 0;
-    int n = 0;
-    for (EntityId id : g.controlGroups[static_cast<size_t>(number - 1)]) {
-        const Unit* u = g.FindUnit(id);
-        if (u && IsSelectableUnit(*u)) ++n;
-    }
-    return n;
+    return static_cast<int>(LiveMembers(g, g.controlGroups[static_cast<size_t>(number - 1)]).Active().size());
+}
+
+bool ControlGroupHoldsBuildings(const GameState& g, int number) {
+    if (number < 1 || number > kControlGroupCount) return false;
+    return LiveMembers(g, g.controlGroups[static_cast<size_t>(number - 1)]).HoldsBuildings();
 }
 
 bool IsControlGroupSelected(const GameState& g, int number) {
-    const int size = ControlGroupSize(g, number);
+    if (number < 1 || number > kControlGroupCount) return false;
+    const GroupMembers members = LiveMembers(g, g.controlGroups[static_cast<size_t>(number - 1)]);
+    const int size = static_cast<int>(members.Active().size());
     if (size == 0) return false;
-    int selected = 0, inGroupSelected = 0;
+
+    int selectedUnits = 0, selectedBuildings = 0, inGroupSelected = 0;
     for (const auto& u : g.units) {
-        if (u.selected && IsSelectableUnit(u)) ++selected;
+        if (u.selected && IsSelectableUnit(u)) ++selectedUnits;
     }
-    for (EntityId id : g.controlGroups[static_cast<size_t>(number - 1)]) {
-        const Unit* u = g.FindUnit(id);
-        if (u && IsSelectableUnit(*u) && u->selected) ++inGroupSelected;
+    for (const auto& b : g.buildings) {
+        if (b.selected && IsSelectableBuilding(b)) ++selectedBuildings;
     }
-    return selected == size && inGroupSelected == size;
+    if (members.HoldsBuildings()) {
+        for (EntityId id : members.buildings) {
+            if (g.FindBuilding(id)->selected) ++inGroupSelected;
+        }
+        return selectedUnits == 0 && selectedBuildings == size && inGroupSelected == size;
+    }
+    for (EntityId id : members.units) {
+        if (g.FindUnit(id)->selected) ++inGroupSelected;
+    }
+    return selectedUnits == size && inGroupSelected == size;
 }
 
 void FocusCameraOnSelection(GameState& g, int windowW, int windowH) {
@@ -254,7 +301,23 @@ void FocusCameraOnSelection(GameState& g, int windowW, int windowH) {
     pick(g.buildings, [](const Building&) { return true; });
     if (!focus) return;
     // Căn giữa trong phần màn hình nhìn thấy được (trừ phần HUD đáy che).
-    const float visibleH = static_cast<float>(windowH) - g.camera.bottomInset;
-    g.camera.ClampCamera(focus->x - windowW / 2.0f, focus->y - visibleH / 2.0f,
-        windowW, windowH, g.map.WorldW(), g.map.WorldH());
+    CenterCameraOn(g, focus->x, focus->y, windowW, windowH);
+}
+
+const Building* FindMainBase(const GameState& g) {
+    const Building* best = nullptr;
+    int bestRank = 0;
+    for (const auto& b : g.buildings) { // id tăng dần: cùng hạng thì nhà dựng sớm nhất thắng (chỉ đổi khi hạng nhỏ hơn hẳn)
+        if (b.team != Team::Player || !b.dropoff) continue;
+        const int rank = (b.complete ? 0 : 2) + (b.producesUnits ? 0 : 1);
+        if (!best || rank < bestRank) { best = &b; bestRank = rank; }
+    }
+    return best;
+}
+
+bool FocusCameraOnMainBase(GameState& g, int windowW, int windowH) {
+    const Building* base = FindMainBase(g);
+    if (!base) return false;
+    CenterCameraOn(g, base->x, base->y, windowW, windowH);
+    return true;
 }

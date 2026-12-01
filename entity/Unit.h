@@ -15,7 +15,7 @@ enum class JobKind : std::uint8_t {
     Build    // đi tới công trình đang xây dở rồi xây
 };
 
-// Chế độ chiến đấu do người chơi đặt bằng các lệnh H / A + click (xem game/Orders.h). Chỉ ảnh hưởng cách lính tự chọn
+// Chế độ chiến đấu do người chơi đặt bằng các lệnh D (Hold) / A + click (xem game/Orders.h). Chỉ ảnh hưởng cách lính tự chọn
 // mục tiêu và có đuổi theo hay không (xem AutoAcquireTarget trong game/Ai.cpp). Mọi lệnh đi hoặc đánh MỚI của người chơi,
 // và lệnh Stop, đưa lính về Normal.
 enum class CombatMode : std::uint8_t {
@@ -76,6 +76,7 @@ public:
 	UnitState state = UnitState::Idle;
 	Facing facing = Facing::Down;
 	Animator anim;
+	ClipSet clips;               // clip của loại đơn vị này (ApplyType chép từ UnitType; chưa gán loại thì là mặc định)
 
 	// ---- Lệnh tấn công (tham chiếu bằng ID, không dùng con trỏ) ----
 	EntityId attackTargetId = kNoEntity; // kNoEntity = không có lệnh
@@ -108,7 +109,7 @@ public:
 	void ClearTarget();                                        // bỏ lệnh tấn công / lệnh đi và dừng lại
 	// Stop (phím S): bỏ mọi lệnh đi / đánh / việc đang làm, về chế độ Normal và đứng lại; cắt ngang cả đòn đang ra.
 	void OrderStop();
-	// Hold position (phím H): như Stop nhưng vào chế độ Hold. Mục tiêu đang đánh (nếu có) được giữ lại tới khi nó ra
+	// Hold position (phím D): như Stop nhưng vào chế độ Hold. Mục tiêu đang đánh (nếu có) được giữ lại tới khi nó ra
 	// khỏi tầm đánh (AutoAcquireTarget sẽ bỏ nó, không đuổi theo).
 	void OrderHold();
 	// Vào chế độ AttackMove với đích (goalX, goalY). KHÔNG tự ra lệnh đi: gọi SAU OrderMoveTo / OrderMove

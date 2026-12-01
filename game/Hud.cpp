@@ -148,7 +148,7 @@ namespace {
             }
             AddCommand(L, 0, HudAction::AttackMove, 0, kNoEntity, "Attack", "[A]", true, g.attackMoveArmed);
             AddCommand(L, 1, HudAction::Stop, 0, kNoEntity, "Stop", "[S]");
-            AddCommand(L, 2, HudAction::Hold, 0, kNoEntity, "Hold", "[H]", true, allHolding);
+            AddCommand(L, 2, HudAction::Hold, 0, kNoEntity, "Hold", std::string("[") + HotkeyLabel(kHoldHotkey) + "]", true, allHolding);
             if (anyWorker) AddCommand(L, 3, HudAction::Build, 0, kNoEntity, "Build", "[B]");
             return;
         }
@@ -305,7 +305,7 @@ bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bo
     case HudAction::Hold:            HandleHoldKey(g); break;
     case HudAction::Build:           HandleBuildKey(g); break;
     case HudAction::ChooseBuilding:  ChooseBuildingType(g, b.arg); break;
-    case HudAction::Train:           HandleNumberKey(g, b.arg + 1); break;
+    case HudAction::Train:           TrainOption(g, b.arg); break;
     case HudAction::CancelPlacement: CancelPlacement(g); break;
     case HudAction::CancelOrder:     HandleCancelKey(g); break;
     case HudAction::CancelQueued:    CancelQueuedUnit(g, b.id, b.arg); break;
@@ -565,8 +565,8 @@ namespace {
             "Double-click: select all of that type on screen",
             "Ctrl+1-9: save group   1-9: recall group",
             "RMB: move, attack, mine, build, set rally",
-            "A attack-move   S stop   H hold   B build (worker)",
-            "Space: selection   Tab: last attack   \\: debug",
+            "A attack-move   S stop   D hold   B build (worker)",
+            "H: home   Space: selection   Tab: last attack   \\: debug",
         };
         float ty = info.y + 2.0f;
         for (const char* line : kHints) {

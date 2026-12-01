@@ -2,6 +2,8 @@
 // Không cần cửa sổ / SDL thật. Gồm:
 //   - game/Selection.*: chọn thay thế / cộng thêm bằng Shift (kéo và bấm đơn lẻ), lính thắng công trình, nhả chuột nhanh, chọn riêng một lính
 //   - nhóm điều khiển: lưu / gọi / lính chết / nhiều nhóm / ván mới; phím Ctrl+số và số (game/Commands.*) kể cả xung đột với phím huấn luyện
+//   - nhóm điều khiển chứa công trình (ControlGroupBuildings / ControlGroupBuildingKeys), số rồi Space nhảy tới thành viên đầu nhóm (ControlGroupFocus),
+//     nhà chính (MainBase), phím H về nhà chính (HomeKey), bảng phím Hold = D / Home = H (Hotkeys)
 //   - camera chừa chỗ cho HUD ở đáy
 //   - game/Hud.*: bố cục (không tràn cửa sổ, không đè nhau), nút theo thứ đang chọn, bật/tắt nút theo vàng và slot quân, vùng chặn chuột,
 //     bấm từng loại nút, lưới ô lính, ô hàng đợi, bấm nhóm
@@ -487,15 +489,174 @@ TEST(ControlGroups, SavingWithNothingSelectedKeepsTheOldGroup) {
     EXPECT_EQ(ControlGroupSize(g, 4), 1);
 }
 
-TEST(ControlGroups, BuildingsDoNotGoIntoGroups) {
+// ---- Nhóm điều khiển chứa công trình (Ctrl+số lưu được cả nhà) ----
+TEST(ControlGroupBuildings, ABuildingGoesIntoAGroupWhenNoUnitIsSelected) {
     GameState g = MakeGame();
     const EntityId a = SpawnAt(g, 100, 100);
-    SelectOnly(g, { a });
-    SaveControlGroup(g, 1);
     const EntityId house = Prebuilt(g, "House", 8, 8).id;
     SelectOnlyBuilding(g, house);
-    EXPECT_EQ(SaveControlGroup(g, 1), 0);   // chỉ chọn công trình: không lưu, nhóm cũ giữ nguyên
+    EXPECT_EQ(SaveControlGroup(g, 1), 1);
     EXPECT_EQ(ControlGroupSize(g, 1), 1);
+    EXPECT_TRUE(ControlGroupHoldsBuildings(g, 1));
+    SelectOnly(g, { a });
+    EXPECT_EQ(RecallControlGroup(g, 1), 1);
+    EXPECT_TRUE(g.FindBuilding(house)->selected);
+    EXPECT_FALSE(Sel(g, a));                 // gọi nhóm nhà thay luôn vùng chọn lính
+}
+
+TEST(ControlGroupBuildings, EverySelectedBuildingIsSaved) {
+    GameState g = EconomyGame();
+    const EntityId town = TownhallId(g);
+    const EntityId barracks = Prebuilt(g, "Barracks", 8, 14).id;
+    const EntityId house = Prebuilt(g, "House", 12, 4).id;
+    const EntityId other = Prebuilt(g, "House", 12, 8).id;
+    DeselectAll(g);
+    for (EntityId id : { town, barracks, house }) g.FindBuilding(id)->selected = true;
+    EXPECT_EQ(SaveControlGroup(g, 4), 3);
+    DeselectAll(g);
+    EXPECT_EQ(RecallControlGroup(g, 4), 3);
+    EXPECT_TRUE(g.FindBuilding(town)->selected && g.FindBuilding(barracks)->selected && g.FindBuilding(house)->selected);
+    EXPECT_FALSE(g.FindBuilding(other)->selected);
+    EXPECT_EQ(SelectedUnitCount(g), 0);
+    EXPECT_TRUE(IsControlGroupSelected(g, 4));
+}
+
+TEST(ControlGroupBuildings, UnitsWinWhenBothSomehowCarryTheSelectedFlag) {   // không xảy ra qua giao diện; nhóm vẫn thuần một loại
+    GameState g = MakeGame();
+    const EntityId a = SpawnAt(g, 100, 100);
+    const EntityId house = Prebuilt(g, "House", 8, 8).id;
+    U(g, a).selected = true;
+    g.FindBuilding(house)->selected = true;
+    EXPECT_EQ(SaveControlGroup(g, 1), 1);
+    EXPECT_FALSE(ControlGroupHoldsBuildings(g, 1));
+    DeselectAll(g);
+    EXPECT_EQ(RecallControlGroup(g, 1), 1);
+    EXPECT_TRUE(Sel(g, a));
+    EXPECT_FALSE(g.FindBuilding(house)->selected);
+}
+
+TEST(ControlGroupBuildings, SavingReplacesAGroupOfTheOtherKind) {
+    GameState g = MakeGame();
+    const EntityId a = SpawnAt(g, 100, 100);
+    const EntityId house = Prebuilt(g, "House", 8, 8).id;
+    SelectOnly(g, { a });
+    SaveControlGroup(g, 2);
+    SelectOnlyBuilding(g, house);
+    EXPECT_EQ(SaveControlGroup(g, 2), 1);    // nhóm lính cũ bị thay bằng nhóm nhà
+    EXPECT_TRUE(ControlGroupHoldsBuildings(g, 2));
+    SelectOnly(g, { a });
+    SaveControlGroup(g, 2);                  // và ngược lại
+    EXPECT_FALSE(ControlGroupHoldsBuildings(g, 2));
+    DeselectAll(g);
+    RecallControlGroup(g, 2);
+    EXPECT_TRUE(Sel(g, a));
+    EXPECT_FALSE(g.FindBuilding(house)->selected);
+}
+
+TEST(ControlGroupBuildings, EnemyBuildingsAreNeverSavedAndNothingSelectedKeepsTheOldGroup) {
+    GameState g = MakeGame();
+    const EntityId mine = Prebuilt(g, "House", 8, 8).id;
+    const EntityId theirs = Prebuilt(g, "House", 12, 12, Team::Enemy).id;
+    SelectOnlyBuilding(g, mine);
+    SaveControlGroup(g, 1);
+    DeselectAll(g);
+    g.FindBuilding(theirs)->selected = true;   // (không xảy ra qua giao diện)
+    EXPECT_EQ(SaveControlGroup(g, 1), 0);
+    EXPECT_EQ(ControlGroupSize(g, 1), 1);
+    DeselectAll(g);
+    EXPECT_EQ(SaveControlGroup(g, 1), 0);
+    EXPECT_EQ(ControlGroupSize(g, 1), 1);
+    RecallControlGroup(g, 1);
+    EXPECT_TRUE(g.FindBuilding(mine)->selected);
+    EXPECT_FALSE(g.FindBuilding(theirs)->selected);
+}
+
+TEST(ControlGroupBuildings, AFoundationCanBeGrouped) {
+    GameState g = MakeGame(1000);
+    const EntityId f = Foundation(g, "House", 8, 8).id;
+    SelectOnlyBuilding(g, f);
+    EXPECT_EQ(SaveControlGroup(g, 1), 1);
+    DeselectAll(g);
+    EXPECT_EQ(RecallControlGroup(g, 1), 1);
+    EXPECT_TRUE(g.FindBuilding(f)->selected);
+}
+
+TEST(ControlGroupBuildings, DestroyedBuildingsDropOutOfTheGroup) {
+    GameState g = EconomyGame();
+    const EntityId town = TownhallId(g);
+    const EntityId house = Prebuilt(g, "House", 8, 8).id;
+    DeselectAll(g);
+    g.FindBuilding(town)->selected = true;
+    g.FindBuilding(house)->selected = true;
+    SaveControlGroup(g, 1);
+    ASSERT_TRUE(DestroyBuilding(g, house));
+    EXPECT_EQ(ControlGroupSize(g, 1), 1);
+    DeselectAll(g);
+    EXPECT_EQ(RecallControlGroup(g, 1), 1);
+    EXPECT_EQ(static_cast<int>(g.controlGroups[0].size()), 1);   // đã dọn khỏi danh sách
+    EXPECT_TRUE(g.FindBuilding(town)->selected);
+}
+
+TEST(ControlGroupBuildings, AGroupWhoseBuildingsAreAllGoneCannotBeRecalled) {
+    GameState g = MakeGame();
+    const EntityId a = SpawnAt(g, 100, 100);
+    const EntityId house = Prebuilt(g, "House", 8, 8).id;
+    SelectOnlyBuilding(g, house);
+    SaveControlGroup(g, 3);
+    ASSERT_TRUE(DestroyBuilding(g, house));
+    EXPECT_EQ(ControlGroupSize(g, 3), 0);
+    EXPECT_FALSE(ControlGroupHoldsBuildings(g, 3));
+    SelectOnly(g, { a });
+    EXPECT_EQ(RecallControlGroup(g, 3), 0);
+    EXPECT_TRUE(Sel(g, a));                  // vùng chọn hiện tại giữ nguyên
+}
+
+TEST(ControlGroupBuildings, IsControlGroupSelectedNeedsAnExactMatch) {
+    GameState g = EconomyGame();
+    const EntityId town = TownhallId(g);
+    const EntityId house = Prebuilt(g, "House", 8, 8).id;
+    const EntityId a = SpawnAt(g, 700, 700);
+    DeselectAll(g);
+    g.FindBuilding(town)->selected = true;
+    g.FindBuilding(house)->selected = true;
+    SaveControlGroup(g, 1);
+    EXPECT_TRUE(IsControlGroupSelected(g, 1));
+    g.FindBuilding(house)->selected = false;
+    EXPECT_FALSE(IsControlGroupSelected(g, 1));       // thiếu
+    g.FindBuilding(house)->selected = true;
+    const EntityId extra = Prebuilt(g, "House", 12, 8).id;
+    g.FindBuilding(extra)->selected = true;
+    EXPECT_FALSE(IsControlGroupSelected(g, 1));       // thừa
+    g.FindBuilding(extra)->selected = false;
+    EXPECT_TRUE(IsControlGroupSelected(g, 1));
+    U(g, a).selected = true;                          // (không xảy ra qua giao diện) có lính đang chọn thì không còn là nhóm công trình
+    EXPECT_FALSE(IsControlGroupSelected(g, 1));
+}
+
+TEST(ControlGroupBuildings, RecallCancelsADragInProgress) {
+    GameState g = MakeGame();
+    const EntityId a = SpawnAt(g, 700, 100);
+    const EntityId house = Prebuilt(g, "House", 8, 8).id;
+    SelectOnlyBuilding(g, house);
+    SaveControlGroup(g, 1);
+    BeginSelection(g, 650, 50, false);                // đang kéo quanh a
+    UpdateSelection(g, 750, 150);
+    EXPECT_TRUE(Sel(g, a));
+    RecallControlGroup(g, 1);
+    UpdateSelection(g, 760, 160);                     // khung hình sau: khung kéo không được ghi đè vùng chọn vừa gọi
+    EXPECT_TRUE(g.FindBuilding(house)->selected);
+    EXPECT_FALSE(Sel(g, a));
+    EXPECT_FALSE(g.selection.active);
+}
+
+TEST(ControlGroupBuildings, ANewMatchClearsBuildingGroupsToo) {
+    GameState g = MakeGame();
+    const EntityId house = Prebuilt(g, "House", 8, 8).id;
+    SelectOnlyBuilding(g, house);
+    SaveControlGroup(g, 1);
+    InitializeWorld(g);
+    EXPECT_EQ(ControlGroupSize(g, 1), 0);
+    EXPECT_TRUE(g.controlGroups[0].empty());
 }
 
 TEST(ControlGroups, RecallingAnEmptyGroupKeepsTheCurrentSelection) {
@@ -680,6 +841,99 @@ TEST(ControlGroupKeys, NumberKeyWhilePlacingIsIgnoredItNeitherPicksTheBuildingTy
     EXPECT_FALSE(Sel(g, a));
 }
 
+// ---- Ctrl+số lưu nhà; phím số gọi nhóm nhà ----
+TEST(ControlGroupBuildingKeys, CtrlNumberSavesBuildingsAndSaysSo) {
+    GameState g = MakeGame();
+    const EntityId h1 = Prebuilt(g, "House", 8, 8).id, h2 = Prebuilt(g, "House", 12, 8).id;
+    SelectOnlyBuilding(g, h1);
+    HandleSaveGroupKey(g, 2);
+    EXPECT_EQ(ControlGroupSize(g, 2), 1);
+    EXPECT_GT(g.noticeTimer, 0.0f);
+    EXPECT_TRUE(g.notice.find("Group 2") != std::string::npos);
+    EXPECT_TRUE(g.notice.find("1 building") != std::string::npos);
+    EXPECT_TRUE(g.notice.find("buildings") == std::string::npos);   // số ít
+    g.FindBuilding(h2)->selected = true;
+    HandleSaveGroupKey(g, 3);
+    EXPECT_EQ(ControlGroupSize(g, 3), 2);
+    EXPECT_TRUE(g.notice.find("2 buildings") != std::string::npos);
+}
+
+TEST(ControlGroupBuildingKeys, NothingSelectedComplainsInWordsThatMentionBuildings) {
+    GameState g = MakeGame();
+    HandleSaveGroupKey(g, 1);
+    EXPECT_GT(g.noticeTimer, 0.0f);
+    EXPECT_TRUE(g.notice.find("buildings") != std::string::npos);
+    EXPECT_EQ(ControlGroupSize(g, 1), 0);
+}
+
+TEST(ControlGroupBuildingKeys, NumberKeyRecallsABuildingGroupFromAUnitSelection) {
+    GameState g = EconomyGame(500);
+    const EntityId a = SpawnAt(g, 100, 600);
+    SelectOnlyBuilding(g, TownhallId(g));
+    HandleSaveGroupKey(g, 5);
+    SelectOnly(g, { a });
+    HandleNumberKey(g, 5);
+    EXPECT_TRUE(g.FindBuilding(TownhallId(g))->selected);
+    EXPECT_FALSE(Sel(g, a));
+    EXPECT_TRUE(g.FindBuilding(TownhallId(g))->queue.empty());
+}
+
+TEST(ControlGroupBuildingKeys, PressingTheNumberOfTheGroupJustSavedDoesNotTrain) {
+    GameState g = EconomyGame(500);
+    SelectOnlyBuilding(g, TownhallId(g));
+    HandleSaveGroupKey(g, 1);        // Townhall huấn luyện được Worker bằng phím 1, nhưng vừa lưu thành nhóm 1 và vẫn đang được chọn
+    const int gold = g.Gold(Team::Player);
+    HandleNumberKey(g, 1);
+    EXPECT_TRUE(g.FindBuilding(TownhallId(g))->queue.empty());
+    EXPECT_EQ(g.Gold(Team::Player), gold);
+    EXPECT_TRUE(g.FindBuilding(TownhallId(g))->selected);
+    EXPECT_TRUE(IsControlGroupSelected(g, 1));
+}
+
+TEST(ControlGroupBuildingKeys, ARecalledTownhallGroupIsNotTrainedByPressingItsNumberAgain) {
+    GameState g = EconomyGame(500);
+    const EntityId a = SpawnAt(g, 100, 600);
+    SelectOnlyBuilding(g, TownhallId(g));
+    HandleSaveGroupKey(g, 1);
+    SelectOnly(g, { a });
+    HandleNumberKey(g, 1);           // gọi nhóm: chọn Townhall
+    HandleNumberKey(g, 1);           // bấm lần nữa (thói quen bấm đúp số): vẫn chỉ là gọi nhóm
+    EXPECT_TRUE(g.FindBuilding(TownhallId(g))->selected);
+    EXPECT_TRUE(g.FindBuilding(TownhallId(g))->queue.empty());
+    EXPECT_EQ(g.Gold(Team::Player), 500);
+}
+
+TEST(ControlGroupBuildingKeys, TheTrainButtonStillTrainsWhenTheTownhallIsGroupOne) {
+    GameState g = EconomyGame(500);
+    SelectOnlyBuilding(g, TownhallId(g));
+    HandleSaveGroupKey(g, 1);
+    ASSERT_TRUE(ClickHud(g, HudAction::Train, 0));   // nút Train không qua HandleNumberKey nên không bị nhầm với gọi nhóm
+    EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);
+    EXPECT_LT(g.Gold(Team::Player), 500);
+}
+
+TEST(ControlGroupBuildingKeys, TheTrainingKeyStillWorksWhenTheTownhallIsGroupedUnderAnotherNumber) {
+    GameState g = EconomyGame(500);
+    SelectOnlyBuilding(g, TownhallId(g));
+    HandleSaveGroupKey(g, 3);
+    HandleNumberKey(g, 1);           // nhóm 1 trống, vùng chọn không phải nhóm 1: phím 1 vẫn là huấn luyện
+    EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);
+    HandleNumberKey(g, 3);           // còn phím 3 (đúng nhóm đang chọn) chỉ gọi lại nhóm
+    EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);
+}
+
+TEST(ControlGroupBuildingKeys, AGroupThatIsNotExactlyTheSelectionDoesNotBlockTraining) {
+    GameState g = EconomyGame(500);
+    const EntityId barracks = Prebuilt(g, "Barracks", 8, 14).id;
+    DeselectAll(g);
+    g.FindBuilding(TownhallId(g))->selected = true;
+    g.FindBuilding(barracks)->selected = true;
+    HandleSaveGroupKey(g, 1);                        // nhóm 1 = Townhall + Barracks
+    SelectOnlyBuilding(g, TownhallId(g));            // nhưng giờ chỉ chọn Townhall: không còn "đúng là nhóm 1"
+    HandleNumberKey(g, 1);
+    EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);
+}
+
 // ===========================================================================
 // Phím chữ n / a / b chọn loại công trình khi đang đặt nhà
 // ===========================================================================
@@ -731,11 +985,11 @@ TEST(BuildingHotkeys, OtherKeysAreNotConsumedAndChangeNothing) {
     EXPECT_EQ(g.placement.buildingType, 1);
 }
 
-TEST(BuildingHotkeys, IgnoredWhenNotPlacingSoHAndAStillMeanHoldAndAttackMove) {
+TEST(BuildingHotkeys, IgnoredWhenNotPlacingSoDAndAStillMeanHoldAndAttackMove) {
     GameState g = MakeGame(500);
     const EntityId a = SpawnAt(g, 300, 100);
     SelectOnly(g, { a });
-    EXPECT_FALSE(HandleBuildingHotkey(g, 'n'));   // main.cpp sẽ để phím h rơi xuống HandleHoldKey
+    EXPECT_FALSE(HandleBuildingHotkey(g, 'n'));   // main.cpp sẽ để phím d rơi xuống HandleHoldKey
     EXPECT_FALSE(HandleBuildingHotkey(g, 'a'));
     EXPECT_FALSE(HandleBuildingHotkey(g, 'b'));
     EXPECT_FALSE(g.placement.active);
@@ -812,6 +1066,357 @@ TEST(HudCamera, FocusCentersInTheVisiblePartAboveTheHud) {
     FocusCameraOnSelection(g, kW, kH);
     EXPECT_NEAR(g.camera.x, 700.0f - kW / 2.0f > 0 ? 700.0f - kW / 2.0f : 0.0f, 0.01);
     EXPECT_NEAR(g.camera.y, 600.0f - (kH - kHudPanelHeight) / 2.0f, 0.01);
+}
+
+// ===========================================================================
+// Camera: nhóm điều khiển rồi Space, phím H về nhà chính
+// ===========================================================================
+namespace {
+    // Ván có bản đồ lớn (60 x 40 ô = 3840 x 2560 px) để camera có chỗ nhảy; camera chừa đáy cho HUD như lúc chơi thật.
+    GameState BigViewGame(int gold = 0) {
+        GameState g = MakeGame(gold);
+        g.map = MakeOpenMap(40, 60);
+        g.camera.bottomInset = kHudPanelHeight;
+        return g;
+    }
+
+    // Một khung hình của UpdateGameFrame với phím Space giữ / thả (không phím nào khác; chuột ở giữa cửa sổ nên không cuộn mép; không chạy tick nào).
+    void StepFrame(GameState& g, bool space, int w = kW, int h = kH) {
+        static bool keys[512] = {};
+        keys[SDL_SCANCODE_SPACE] = space;
+        Input in;
+        in.keys = keys;
+        in.mouseX = static_cast<float>(w) / 2.0f;
+        in.mouseY = static_cast<float>(h) / 2.0f;
+        UpdateGameFrame(g, in, 0.0f, w, h);
+    }
+
+    // Camera mong đợi khi căn giữa điểm (x, y) trong phần cửa sổ phía trên bảng HUD, kẹp trong bản đồ.
+    void ExpectCameraCenteredOn(const GameState& g, float x, float y, int w = kW, int h = kH) {
+        const float visibleH = static_cast<float>(h) - kHudPanelHeight;
+        const float wantX = std::clamp(x - static_cast<float>(w) / 2.0f, 0.0f, std::max(0.0f, g.map.WorldW() - static_cast<float>(w)));
+        const float wantY = std::clamp(y - visibleH / 2.0f, 0.0f, std::max(0.0f, g.map.WorldH() - visibleH));
+        EXPECT_NEAR(g.camera.x, wantX, 0.01);
+        EXPECT_NEAR(g.camera.y, wantY, 0.01);
+    }
+}
+
+// ---- Số rồi Space: camera nhảy tới thành viên đầu nhóm ----
+TEST(ControlGroupFocus, NumberThenSpaceJumpsToTheFirstUnitOfTheGroup) {
+    GameState g = BigViewGame();
+    const EntityId first = SpawnAt(g, 3000, 2000);    // id nhỏ nhất = thành viên đầu nhóm, ở rất xa
+    const EntityId b = SpawnAt(g, 200, 300), c = SpawnAt(g, 400, 300);
+    SelectOnly(g, { first, b, c });
+    HandleSaveGroupKey(g, 1);                          // Ctrl+1
+    DeselectAll(g);
+    g.camera.x = 0.0f;
+    g.camera.y = 0.0f;
+    HandleNumberKey(g, 1);                             // phím 1
+    EXPECT_EQ(SelectedUnitCount(g), 3);
+    StepFrame(g, false);
+    EXPECT_NEAR(g.camera.x, 0.0f, 0.01);               // chưa ấn Space: camera đứng yên
+    EXPECT_NEAR(g.camera.y, 0.0f, 0.01);
+    StepFrame(g, true);                                // Space
+    ExpectCameraCenteredOn(g, 3000, 2000);
+}
+
+TEST(ControlGroupFocus, TheFirstMemberIsTheLowestIdWhateverTheOrderOfSelecting) {
+    GameState g = BigViewGame();
+    const EntityId a = SpawnAt(g, 200, 300);
+    const EntityId b = SpawnAt(g, 2500, 1800);
+    const EntityId c = SpawnAt(g, 3300, 400);
+    SelectOnly(g, { c, a, b });                        // thứ tự chọn không quan trọng
+    HandleSaveGroupKey(g, 6);
+    SelectOnly(g, { c });                              // vùng chọn lúc này chỉ có c
+    g.camera.x = 1500.0f;
+    g.camera.y = 900.0f;
+    HandleNumberKey(g, 6);
+    StepFrame(g, true);
+    ExpectCameraCenteredOn(g, 200, 300);               // a: id nhỏ nhất
+}
+
+TEST(ControlGroupFocus, WhenTheFirstMemberDiesTheNextOneBecomesFirst) {
+    GameState g = BigViewGame();
+    const EntityId first = SpawnAt(g, 3000, 2000);
+    const EntityId second = SpawnAt(g, 2000, 1500);
+    const EntityId third = SpawnAt(g, 200, 300);
+    SelectOnly(g, { first, second, third });
+    HandleSaveGroupKey(g, 1);
+    U(g, first).TakeDamage(10000);
+    DeselectAll(g);
+    g.camera.x = 0.0f;
+    g.camera.y = 0.0f;
+    HandleNumberKey(g, 1);
+    EXPECT_EQ(SelectedUnitCount(g), 2);
+    StepFrame(g, true);
+    ExpectCameraCenteredOn(g, 2000, 1500);
+}
+
+TEST(ControlGroupFocus, EachGroupJumpsToItsOwnFirstUnit) {
+    GameState g = BigViewGame();
+    const EntityId east = SpawnAt(g, 3500, 300);
+    const EntityId south = SpawnAt(g, 300, 2300);
+    SelectOnly(g, { east });
+    HandleSaveGroupKey(g, 1);
+    SelectOnly(g, { south });
+    HandleSaveGroupKey(g, 2);
+    HandleNumberKey(g, 1);
+    StepFrame(g, true);
+    ExpectCameraCenteredOn(g, 3500, 300);
+    HandleNumberKey(g, 2);
+    StepFrame(g, true);
+    ExpectCameraCenteredOn(g, 300, 2300);
+}
+
+TEST(ControlGroupFocus, SpaceJumpsToTheFirstBuildingOfABuildingGroup) {
+    GameState g = BigViewGame(500);
+    const EntityId barracks = Prebuilt(g, "Barracks", 5, 5).id;     // id nhỏ hơn: đầu nhóm. Tâm (416, 384)
+    const EntityId town = Prebuilt(g, "Townhall", 20, 30).id;       // tâm (2016, 1376)
+    DeselectAll(g);
+    g.FindBuilding(barracks)->selected = true;
+    g.FindBuilding(town)->selected = true;
+    HandleSaveGroupKey(g, 2);
+    DeselectAll(g);
+    g.camera.x = 2000.0f;
+    g.camera.y = 1500.0f;
+    HandleNumberKey(g, 2);
+    EXPECT_EQ(SelectedBuildingCount(g), 2);
+    StepFrame(g, true);
+    ExpectCameraCenteredOn(g, 416, 384);
+}
+
+TEST(ControlGroupFocus, TheWholeFlowForATownhallSavedAsGroupOne) {
+    GameState g = BigViewGame(500);
+    const EntityId town = Prebuilt(g, "Townhall", 20, 30).id;
+    const EntityId a = SpawnAt(g, 100, 100);
+    SelectOnlyBuilding(g, town);
+    HandleSaveGroupKey(g, 1);                          // Ctrl+1 trên Townhall
+    SelectOnly(g, { a });
+    g.camera.x = 0.0f;
+    g.camera.y = 0.0f;
+    HandleNumberKey(g, 1);                             // gọi nhóm: chọn Townhall
+    HandleNumberKey(g, 1);                             // bấm số thêm lần nữa không được huấn luyện (tốn vàng)
+    StepFrame(g, true);                                // Space
+    ExpectCameraCenteredOn(g, 2016, 1376);
+    EXPECT_TRUE(g.FindBuilding(town)->selected);
+    EXPECT_TRUE(g.FindBuilding(town)->queue.empty());
+    EXPECT_EQ(g.Gold(Team::Player), 500);
+}
+
+// ---- Nhà chính ----
+TEST(MainBase, NoDropoffMeansNoMainBase) {
+    GameState g = BigViewGame();
+    EXPECT_TRUE(FindMainBase(g) == nullptr);
+    SpawnAt(g, 100, 100);
+    Prebuilt(g, "House", 8, 8);
+    Prebuilt(g, "Barracks", 12, 8);                    // trại lính huấn luyện được nhưng không phải kho
+    EXPECT_TRUE(FindMainBase(g) == nullptr);
+}
+
+TEST(MainBase, TheTownhallBeatsOtherBuildingsEvenWhenBuiltLater) {
+    GameState g = BigViewGame();
+    Prebuilt(g, "House", 8, 8);
+    Prebuilt(g, "Barracks", 12, 8);
+    const EntityId town = Prebuilt(g, "Townhall", 20, 30).id;
+    const Building* base = FindMainBase(g);
+    ASSERT_TRUE(base != nullptr);
+    EXPECT_EQ(base->id, town);
+}
+
+TEST(MainBase, TheEarliestTownhallWins) {
+    GameState g = BigViewGame();
+    const EntityId first = Prebuilt(g, "Townhall", 4, 4).id;
+    Prebuilt(g, "Townhall", 20, 30);
+    ASSERT_TRUE(FindMainBase(g) != nullptr);
+    EXPECT_EQ(FindMainBase(g)->id, first);
+}
+
+TEST(MainBase, ACompleteBaseBeatsAFoundationAndAFoundationBeatsNothing) {
+    GameState g = BigViewGame(1000);
+    const EntityId foundation = Foundation(g, "Townhall", 4, 4).id;   // id nhỏ hơn nhưng chưa xây xong
+    ASSERT_TRUE(FindMainBase(g) != nullptr);
+    EXPECT_EQ(FindMainBase(g)->id, foundation);                       // chưa có gì tốt hơn
+    const EntityId done = Prebuilt(g, "Townhall", 20, 30).id;
+    EXPECT_EQ(FindMainBase(g)->id, done);
+}
+
+TEST(MainBase, EnemyBuildingsAreIgnored) {
+    GameState g = BigViewGame();
+    const EntityId theirs = Prebuilt(g, "Townhall", 4, 4, Team::Enemy).id;
+    EXPECT_TRUE(FindMainBase(g) == nullptr);
+    const EntityId mine = Prebuilt(g, "Townhall", 20, 30).id;
+    ASSERT_TRUE(FindMainBase(g) != nullptr);
+    EXPECT_EQ(FindMainBase(g)->id, mine);
+    EXPECT_NE(mine, theirs);
+}
+
+TEST(MainBase, ADestroyedTownhallIsNoLongerTheBase) {
+    GameState g = BigViewGame();
+    const EntityId first = Prebuilt(g, "Townhall", 4, 4).id;
+    const EntityId second = Prebuilt(g, "Townhall", 20, 30).id;
+    ASSERT_TRUE(DestroyBuilding(g, first));
+    ASSERT_TRUE(FindMainBase(g) != nullptr);
+    EXPECT_EQ(FindMainBase(g)->id, second);
+    ASSERT_TRUE(DestroyBuilding(g, second));
+    EXPECT_TRUE(FindMainBase(g) == nullptr);
+}
+
+// ---- Phím H ----
+TEST(HomeKey, TheCameraCentersOnTheMainBase) {
+    GameState g = BigViewGame();
+    Prebuilt(g, "Townhall", 20, 30);                   // tâm (31.5 * 64, 21.5 * 64) = (2016, 1376)
+    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
+    ExpectCameraCenteredOn(g, 2016, 1376);
+    EXPECT_EQ(g.noticeTimer, 0.0f);                    // thành công thì không có thông báo
+}
+
+TEST(HomeKey, TheCameraJumpsBackFromFarAwayAndHonoursTheHudStrip) {
+    GameState g = BigViewGame();
+    Prebuilt(g, "Townhall", 20, 30);
+    g.camera.x = 10.0f;
+    g.camera.y = 10.0f;
+    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
+    // Giữa phần nhìn thấy được, tức cao 720 - 132 chứ không phải 720.
+    EXPECT_NEAR(g.camera.y, 1376.0f - (static_cast<float>(kH) - kHudPanelHeight) / 2.0f, 0.01);
+    ExpectCameraCenteredOn(g, 2016, 1376);
+}
+
+TEST(HomeKey, NearTheMapCornerTheCameraIsClamped) {
+    GameState g = BigViewGame();
+    Prebuilt(g, "Townhall", 2, 2);                     // tâm (224, 224)
+    g.camera.x = 2000.0f;
+    g.camera.y = 1500.0f;
+    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
+    EXPECT_NEAR(g.camera.x, 0.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 0.0f, 0.01);
+}
+
+TEST(HomeKey, WorksInATinyWindow) {
+    GameState g = BigViewGame();
+    Prebuilt(g, "Townhall", 20, 30);
+    EXPECT_TRUE(HandleHomeKey(g, 320, 200));
+    ExpectCameraCenteredOn(g, 2016, 1376, 320, 200);
+}
+
+TEST(HomeKey, OnlyTheCameraMovesSelectionAndModesStay) {
+    GameState g = BigViewGame(500);
+    Prebuilt(g, "Townhall", 20, 30);
+    const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
+    const EntityId s = SpawnAt(g, 300, 100);
+    SelectOnly(g, { w, s });
+    g.attackMoveArmed = true;
+    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
+    EXPECT_TRUE(Sel(g, w) && Sel(g, s));
+    EXPECT_TRUE(g.attackMoveArmed);                    // chế độ Attack-move không bị hủy
+    g.attackMoveArmed = false;
+    SelectOnly(g, { w });
+    ASSERT_TRUE(BeginPlacement(g, 1));
+    EXPECT_TRUE(HandleHomeKey(g, kW, kH));             // đang đặt nhà vẫn về nhà được (để đặt nhà gần căn cứ)
+    EXPECT_TRUE(g.placement.active);
+    EXPECT_EQ(g.placement.buildingType, 1);
+    EXPECT_TRUE(Sel(g, w));
+}
+
+TEST(HomeKey, WithoutAMainBaseTheCameraStaysAndThePlayerIsTold) {
+    GameState g = BigViewGame();
+    SpawnAt(g, 100, 100);
+    Prebuilt(g, "House", 8, 8);
+    g.camera.x = 300.0f;
+    g.camera.y = 200.0f;
+    EXPECT_FALSE(HandleHomeKey(g, kW, kH));
+    EXPECT_NEAR(g.camera.x, 300.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 200.0f, 0.01);
+    EXPECT_GT(g.noticeTimer, 0.0f);
+    EXPECT_TRUE(g.notice.find("main base") != std::string::npos);
+}
+
+TEST(HomeKey, AfterTheMainBaseIsLostItSaysSo) {
+    GameState g = BigViewGame();
+    const EntityId town = Prebuilt(g, "Townhall", 20, 30).id;
+    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
+    ASSERT_TRUE(DestroyBuilding(g, town));
+    g.camera.x = 5.0f;
+    EXPECT_FALSE(HandleHomeKey(g, kW, kH));
+    EXPECT_NEAR(g.camera.x, 5.0f, 0.01);
+}
+
+TEST(HomeKey, AFoundationOfANewTownhallCountsWhenThereIsNothingElse) {
+    GameState g = BigViewGame(1000);
+    Foundation(g, "Townhall", 20, 30);
+    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
+    ExpectCameraCenteredOn(g, 2016, 1376);
+}
+
+// ---- Bảng phím ----
+TEST(Hotkeys, NormalModeKeysAreAllDistinct) {
+    // S Stop, A Attack-move, B Build, R chơi lại, F bật/tắt sương mù (debug); cộng Hold và Home.
+    std::set<char> keys = { 's', 'a', 'b', 'r', 'f' };
+    keys.insert(kHoldHotkey);
+    keys.insert(kHomeHotkey);
+    EXPECT_EQ(static_cast<int>(keys.size()), 7);
+    EXPECT_EQ(kHomeHotkey, 'h');
+    EXPECT_EQ(kHoldHotkey, 'd');
+}
+
+TEST(Hotkeys, HomeAndHoldAreNotPlacementHotkeysSoTheyKeepWorkingWhilePlacing) {
+    GameState g = MakeGame(500);
+    const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
+    SelectOnly(g, { w });
+    ASSERT_TRUE(BeginPlacement(g, 0));
+    EXPECT_FALSE(HandleBuildingHotkey(g, kHomeHotkey));
+    EXPECT_FALSE(HandleBuildingHotkey(g, kHoldHotkey));
+    EXPECT_EQ(g.placement.buildingType, 0);
+    HandleHoldKey(g);                                  // đang đặt nhà: Hold bị bỏ qua như trước
+    EXPECT_FALSE(U(g, w).IsHolding());
+}
+
+TEST(Hotkeys, TheLabelsOnTheHudShowTheRealKeys) {
+    GameState g = MakeGame();
+    const EntityId s = SpawnAt(g, 100, 100);
+    SelectOnly(g, { s });
+    const HudLayout L = BuildHudLayout(g, kW, kH);
+    const HudButton* hold = FindButton(L, HudAction::Hold);
+    const HudButton* attack = FindButton(L, HudAction::AttackMove);
+    const HudButton* stop = FindButton(L, HudAction::Stop);
+    ASSERT_TRUE(hold != nullptr && attack != nullptr && stop != nullptr);
+    EXPECT_EQ(hold->sub, std::string("[D]"));
+    EXPECT_EQ(attack->sub, std::string("[A]"));
+    EXPECT_EQ(stop->sub, std::string("[S]"));
+    EXPECT_EQ(HotkeyLabel('d'), 'D');
+    EXPECT_EQ(HotkeyLabel('D'), 'D');
+    EXPECT_EQ(HotkeyLabel('7'), '7');
+}
+
+TEST(Hotkeys, HoldStillWorksThroughItsHandlerAndItsButton) {
+    GameState g = MakeGame();
+    const EntityId s = SpawnAt(g, 100, 100);
+    SelectOnly(g, { s });
+    HandleHoldKey(g);
+    EXPECT_TRUE(U(g, s).IsHolding());
+    U(g, s).OrderStop();
+    ASSERT_TRUE(ClickHud(g, HudAction::Hold));
+    EXPECT_TRUE(U(g, s).IsHolding());
+}
+
+// ---- Bảng điều khiển hiện nhóm công trình ----
+TEST(HudGroups, ABuildingGroupHasAButtonThatRecallsIt) {
+    GameState g = EconomyGame();
+    const EntityId a = SpawnAt(g, 100, 600);
+    SelectOnlyBuilding(g, TownhallId(g));
+    SaveControlGroup(g, 1);
+    const HudLayout before = BuildHudLayout(g, kW, kH);
+    const HudButton* b = FindButton(before, HudAction::RecallGroup, 1);
+    ASSERT_TRUE(b != nullptr);
+    EXPECT_EQ(b->label, std::string("1:1"));
+    EXPECT_TRUE(b->active);                            // vùng chọn đúng là nhóm 1
+    SelectOnly(g, { a });
+    const HudLayout after = BuildHudLayout(g, kW, kH);
+    ASSERT_TRUE(FindButton(after, HudAction::RecallGroup, 1) != nullptr);
+    EXPECT_FALSE(FindButton(after, HudAction::RecallGroup, 1)->active);
+    EXPECT_TRUE(ClickHud(g, HudAction::RecallGroup, 1));
+    EXPECT_TRUE(g.FindBuilding(TownhallId(g))->selected);
+    EXPECT_FALSE(Sel(g, a));
+    EXPECT_GT(CountButtons(BuildHudLayout(g, kW, kH), HudAction::Train), 0);   // thẻ lệnh đổi sang của công trình
 }
 
 // ===========================================================================
@@ -1371,12 +1976,19 @@ namespace {
         }
         if (SelectedUnitCount(g) > 0 && SelectedBuildingCount(g) > 0) return "units and buildings selected together";
         for (const auto& group : g.controlGroups) {
+            bool hasUnit = false, hasBuilding = false;
             for (EntityId id : group) {
                 const Unit* u = g.FindUnit(id);
                 if (u && u->team != Team::Player) return "enemy in a control group";
+                const Building* b = g.FindBuilding(id);
+                if (b && b->team != Team::Player) return "enemy building in a control group";
+                hasUnit = hasUnit || u != nullptr;
+                hasBuilding = hasBuilding || b != nullptr;
             }
+            if (hasUnit && hasBuilding) return "control group mixes units and buildings";
             if (!std::is_sorted(group.begin(), group.end())) return "control group ids not sorted";
         }
+        if (!std::isfinite(g.camera.x) || !std::isfinite(g.camera.y) || g.camera.x < 0.0f || g.camera.y < 0.0f) return "camera out of range";
         if (!std::is_sorted(g.selection.baseUnits.begin(), g.selection.baseUnits.end())) return "baseUnits not sorted";
         if (!g.selection.active && (g.selection.additive || !g.selection.baseUnits.empty() || !g.selection.baseBuildings.empty())) return "stale additive state";
         return "";
@@ -1401,7 +2013,7 @@ TEST(UiStress, RandomSelectionGroupsAndHudClicks) {
             const int h = rng.Chance(50) ? 720 : 600;
             const float mx = static_cast<float>(rng.Int(0, w - 1)), my = static_cast<float>(rng.Int(0, h - 1));
             const bool shift = rng.Chance(40);
-            switch (rng.Int(0, 12)) {
+            switch (rng.Int(0, 14)) {
             case 0: case 1: Click(g, mx, my, shift); if (shift) ++shiftAdds; break;
             case 2: Drag(g, mx, my, static_cast<float>(rng.Int(0, w - 1)), static_cast<float>(rng.Int(0, h - 1)), shift); break;
             case 3: HandleSaveGroupKey(g, rng.Int(1, kControlGroupCount)); break;
@@ -1422,6 +2034,8 @@ TEST(UiStress, RandomSelectionGroupsAndHudClicks) {
             case 10: RunSteps(g, rng.Int(1, 40)); break;
             case 11: if (rng.Chance(30)) HandleBuildKey(g); else if (rng.Chance(30)) HandleCancelKey(g); break;
             case 12: IssueSmartOrder(g, mx, my); break;
+            case 13: HandleHomeKey(g, w, h); break;
+            case 14: StepFrame(g, true, w, h); break;   // giữ Space một khung hình (camera nhảy tới vùng chọn)
             }
             const std::string bad = CheckInvariants(g);
             ASSERT_TRUE(bad.empty()) << "seed " << seed << " step " << step << ": " << bad;

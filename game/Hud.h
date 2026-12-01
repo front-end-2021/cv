@@ -26,7 +26,7 @@ enum class HudAction : std::uint8_t {
     None,
     AttackMove,       // = phím A
     Stop,             // = phím S
-    Hold,             // = phím H
+    Hold,             // = phím kHoldHotkey (D; xem game/Commands.h)
     Build,            // = phím B
     ChooseBuilding,   // đang đặt nhà: chọn loại công trình thứ arg (từ 0)
     Train,            // huấn luyện đơn vị thứ arg (từ 0) trong TrainableUnitTypes

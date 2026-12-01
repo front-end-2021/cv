@@ -140,6 +140,9 @@ if(MINIRTS_BUILD_TESTS)
 
     # 9. Target MapGenTests: bản đồ ngẫu nhiên, đảm bảo không có vùng nào bị cô lập
     add_minirts_test(MapGenTests tests/MapGenTests.cpp GTest::gtest_main)
+
+    # 10. Target AnimationTests: clip animation (số khung, fps, khung trúng đòn) khai báo theo loại đơn vị trong Data/units.txt
+    add_minirts_test(AnimationTests tests/AnimationTests.cpp GTest::gtest_main)
 endif()
 
 # ==============================================================================

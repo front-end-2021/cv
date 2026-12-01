@@ -23,6 +23,7 @@ FetchContent_MakeAvailable(SDL3)
 set(MINIRTS_CORE_SOURCES
     Common.h Tile.h Path.h PathGrid.h DataParse.h
     TileMap.h TileMap.cpp
+    MapGen.h MapGen.cpp
     Pathfinder.h Pathfinder.cpp
     FlowField.h FlowField.cpp
     Utils.h Utils.cpp
@@ -136,6 +137,9 @@ if(MINIRTS_BUILD_TESTS)
 
     # 8. Target FogTests: sương mù chiến trường (bước 5)
     add_minirts_test(FogTests tests/FogTests.cpp GTest::gtest_main)
+
+    # 9. Target MapGenTests: bản đồ ngẫu nhiên, đảm bảo không có vùng nào bị cô lập
+    add_minirts_test(MapGenTests tests/MapGenTests.cpp GTest::gtest_main)
 endif()
 
 # ==============================================================================

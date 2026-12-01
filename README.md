@@ -1,237 +1,350 @@
 # Mini RTS
 
-Game chiến thuật thời gian thực (RTS) 2D nhìn từ trên xuống, viết bằng **C++17** và **SDL3**. Dự án dùng để học và thử nghiệm các thành phần cốt lõi của một game RTS: tìm đường cho cả đội quân, chiến đấu, kinh tế (đào vàng, xây nhà, huấn luyện quân) và giao diện điều khiển bằng chuột + phím.
+Game chiến thuật thời gian thực (RTS) cỡ nhỏ viết bằng **C++17** và **SDL3**. Bạn chỉ huy thợ và lính trên bản đồ ô vuông: khai thác vàng, chặt gỗ, hái quả, xây nhà, huấn luyện quân và tiêu diệt kẻ địch.
 
-> Tiến độ chi tiết, các giới hạn đã biết và đề xuất bước tiếp theo nằm trong [`ROADMAP.md`](ROADMAP.md).
+Phần logic game được tách khỏi SDL nên kiểm thử tự động được mà không cần mở cửa sổ (xem [Kiểm thử](#kiểm-thử)).
+
+## Mục lục
+
+- [Tính năng](#tính-năng)
+- [Build và chạy](#build-và-chạy)
+- [Điều khiển](#điều-khiển)
+- [Luật chơi](#luật-chơi)
+- [Bản đồ](#bản-đồ)
+- [Bản đồ ngẫu nhiên](#bản-đồ-ngẫu-nhiên)
+- [Dữ liệu đơn vị và công trình](#dữ-liệu-đơn-vị-và-công-trình)
+- [Kiểm thử](#kiểm-thử)
+- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
+- [Kiến trúc](#kiến-trúc)
+- [Giới hạn hiện tại](#giới-hạn-hiện-tại)
 
 ## Tính năng
 
-- **Bản đồ dạng ô** (cỏ, đất, nước, đá) đọc từ file `.txt`; camera cuộn tự do bằng phím mũi tên hoặc chuột ở mép cửa sổ.
-- **Tìm đường**: A\* có làm mượt đường, tìm điểm gần đích nhất khi đích không với tới, FlowField dùng chung cho nhóm đông (từ 10 lính), hàng đợi yêu cầu đường có ngân sách mỗi tick, đội hình theo slot, tránh va chạm và phát hiện kẹt.
-- **Chiến đấu**: máu / giáp / khiên / tầm đánh / hồi chiêu theo từng loại đơn vị; tự chọn mục tiêu cho cả hai phe; lệnh **Stop**, **Hold position**, **Attack-move**.
-- **Kinh tế & xây dựng**: mỏ vàng, thợ đào và nộp về kho, đặt nhà bằng bóng mờ xanh/đỏ, công trình chặn đường đi, thợ xây (nhiều thợ thì nhanh hơn), hàng đợi huấn luyện, giới hạn slot quân (supply).
-- **Giao diện**: HUD có bảng thông tin, nút lệnh bấm bằng chuột, thanh nhóm điều khiển; chọn quân bằng khung kéo, **Shift+click** để thêm/bỏ khỏi vùng chọn, **Ctrl+số** để lưu/gọi nhóm.
-- **Mô phỏng tick cố định** (30 tick/giây) tách khỏi tốc độ vẽ, có nội suy khi vẽ.
-- **Dữ liệu ngoài code**: chỉ số đơn vị và công trình nằm trong `Data/*.txt`, bản đồ nằm trong `Maps/*.txt`.
-- **Bộ kiểm thử không cần cửa sổ** (GoogleTest) cho tìm đường, AI, chiến đấu, kinh tế và giao diện.
-
-## Yêu cầu
-
-- **CMake** 3.16 trở lên
-- Trình biên dịch hỗ trợ **C++17** (dự án đã cấu hình sẵn cờ cho MSVC; trình biên dịch khác dùng cờ mặc định)
-- **Git** và kết nối internet ở lần cấu hình đầu tiên: CMake tự tải
-  - SDL3 (`release-3.2.0`, build tĩnh nên không cần `SDL3.dll` cạnh file `.exe`)
-  - GoogleTest (`v1.18.0`, chỉ khi bật bộ kiểm thử, mặc định là bật)
+- **Bản đồ ô vuông** có năm loại địa hình: cỏ, đất, nước, đá, sa mạc. Bản đồ đọc từ file `.txt` hoặc sinh ngẫu nhiên.
+- **Tìm đường**: A* trên lưới có tính kích thước thật của lính, FlowField cho cả nhóm đi chung, xếp đội hình tối ưu quãng đường.
+- **Chiến đấu**: tấn công, Attack-move, Stop, Hold position. Kẻ địch do AI điều khiển: tự phát hiện, đuổi theo và quay về chỗ cũ.
+- **Kinh tế**: ba loại tài nguyên (vàng từ mỏ, gỗ từ cây, thức ăn từ cây quả), thợ khai thác rồi nộp về kho, giới hạn số quân (supply).
+- **Xây dựng và sản xuất**: đặt móng, thợ xây dần, hàng đợi huấn luyện, điểm tập kết.
+- **Giao diện**: thanh tài nguyên, bảng thông tin và thẻ lệnh, minimap, nhóm điều khiển 1-9, chọn cùng loại bằng bấm đúp.
+- **Sương mù chiến trường** (chỉ ảnh hưởng phe bạn) và **cảnh báo bị tấn công**.
+- **Chỉ số đơn vị và công trình** sửa được trong `Data/*.txt`, không cần biên dịch lại.
 
 ## Build và chạy
-1. Tạo và build thư mục chỉ chứa Game:
-    ```
-    cmake -S . -B build/game -DMINIRTS_BUILD_TESTS=OFF -G Ninja -DCMAKE_BUILD_TYPE=Release
-    cmake --build build/game
-    ```
-2.  Tạo và build thư mục Debug chuyên để chạy Test:
-    ```
-    cmake -S . -B build/test-debug -DMINIRTS_BUILD_TESTS=ON -G Ninja -DCMAKE_BUILD_TYPE=Debug
-    cmake --build build/test-debug --target AiTests CombatTests EconomyTests PathingTests StressTest UiTests
-    ctest --test-dir build/test-debug --output-on-failure
-    ```
-3. 
+
+### Yêu cầu
+
+- CMake 3.16 trở lên và trình biên dịch hỗ trợ C++17.
+- Git và kết nối internet ở lần cấu hình đầu tiên: CMake tự tải **SDL3** (`release-3.2.0`) và **GoogleTest** (`v1.18.0`) bằng `FetchContent`. SDL3 được build tĩnh nên không cần copy `SDL3.dll`.
+- Các cờ biên dịch riêng cho MSVC (`/utf-8 /W4`) đã có sẵn trong `CMakeLists.txt`.
+
+### Lệnh build
 
 ```bash
-# Cấu hình (lần đầu sẽ tải SDL3 và GoogleTest)
 cmake -S . -B build
-
-# Biên dịch
 cmake --build build --config Release
-
-# Chạy
-./build/MiniRTS                  # Linux / macOS (generator một cấu hình)
-build\Release\MiniRTS.exe        # Windows với Visual Studio
 ```
 
-Muốn bỏ qua bộ kiểm thử (khỏi tải GoogleTest, build nhanh hơn):
+Tắt phần kiểm thử (không tải GoogleTest, build nhanh hơn):
 
 ```bash
 cmake -S . -B build -DMINIRTS_BUILD_TESTS=OFF
 ```
 
-**Lưu ý về `Maps/` và `Data/`**: game tìm hai thư mục này **cạnh file thực thi**. CMake copy chúng vào thư mục build (`build/`) lúc cấu hình. Với Visual Studio, file `.exe` nằm trong `build/Debug/` hoặc `build/Release/`, nên nếu game báo không thấy map hoặc dữ liệu thì copy `Maps/` và `Data/` vào cạnh file `.exe`. Sửa map hoặc dữ liệu trong thư mục gốc xong thì chạy lại bước cấu hình (hoặc sửa thẳng bản copy) để game thấy thay đổi.
+### Chạy game
 
-## Cách chơi
+Chạy file thực thi `MiniRTS` (`MiniRTS.exe` trên Windows). Cửa sổ console đi kèm để xem log của SDL.
 
-Mở game, chọn một map trong danh sách (click rồi bấm **START**, hoặc `↑`/`↓` + `Enter`). Đặt thêm file `.txt` vào thư mục `Maps/` rồi bấm `R` ở màn chọn map để làm mới danh sách.
+Game tìm hai thư mục `Maps/` và `Data/` **ngay cạnh file thực thi**. CMake chép chúng vào thư mục build khi cấu hình:
 
-- **Thắng**: diệt hết lính địch.
-- **Thua**: mất hết lính **và** không còn công trình đã xây xong nào huấn luyện được quân.
+- Với generator một cấu hình (Ninja, Makefiles), file thực thi nằm ngay trong thư mục build nên chạy được luôn.
+- Với generator nhiều cấu hình (ví dụ Visual Studio), file thực thi nằm trong `build/Debug/` hoặc `build/Release/`. Nếu menu báo không thấy map, hãy chép `Maps/` và `Data/` vào cạnh file `.exe`.
+- Sau khi thêm hoặc sửa file trong `Maps/`, `Data/` của mã nguồn, chạy lại bước cấu hình CMake để chép lại. Hoặc sửa thẳng các file đã chép cạnh file thực thi.
 
-**Thử nhanh bằng `Maps/Map03.txt`** (căn cứ có sẵn Townhall, 4 thợ, 4 lính, 3 mỏ vàng, sông có cầu, 3 lính địch ở phía đông):
+Thiếu `Data/units.txt` hoặc `Data/buildings.txt` (hoặc file bị lỗi) thì game dùng bảng chỉ số dự phòng và báo trên menu.
 
-1. Kéo khung chọn các thợ, bấm nút **Build** (hoặc phím `B`), chọn **Barracks** và bấm chuột trái để đặt móng. Thợ tự đi xây.
-2. Chọn thợ rồi bấm chuột phải lên mỏ vàng để đi đào.
-3. Chọn Barracks đã xây xong, bấm nút **Soldier** (hoặc phím `1`) để huấn luyện lính.
-4. Townhall chỉ cấp 10 slot quân nên sẽ hết slot sau vài đơn vị: xây thêm **House** để có thêm slot.
-5. Gom lính, bấm `A` rồi bấm chuột trái vào khu địch (Attack-move).
+## Điều khiển
 
-### Điều khiển
+### Menu chọn map
+
+| Thao tác | Tác dụng |
+| --- | --- |
+| `↑` / `↓` | Chọn map trước / sau |
+| `Enter` hoặc bấm nút START | Vào ván |
+| Bấm một dòng | Chọn map đó |
+| `R` | Quét lại thư mục `Maps/` |
+| `Esc` | Thoát game |
+
+Mục **Random map (new every time)** nằm cuối danh sách: mỗi lần bấm START sinh một bản đồ ngẫu nhiên mới (xem [Bản đồ ngẫu nhiên](#bản-đồ-ngẫu-nhiên)).
+
+### Trong ván
 
 **Camera**
 
 | Thao tác | Tác dụng |
-|---|---|
-| `←` `↑` `→` `↓` | Cuộn camera |
-| Chuột ở mép cửa sổ | Cuộn camera (khi chuột đang bị khóa trong cửa sổ game) |
-| Giữ `Space` | Đưa camera tới vùng chọn |
+| --- | --- |
+| Phím mũi tên | Cuộn camera |
+| Đưa chuột sát mép cửa sổ | Cuộn camera (chuột bị khoá trong cửa sổ khi chơi) |
+| `Tab` | Đưa camera tới chỗ phe bạn bị đánh gần nhất |
+| Bấm / kéo trên minimap | Đưa camera tới điểm đó |
 
-**Chọn quân**
-
-| Thao tác | Tác dụng |
-|---|---|
-| Kéo chuột trái | Chọn lính phe ta trong khung; nếu khung không trúng lính nào thì chọn công trình |
-| Bấm chuột trái | Chọn thứ dưới con trỏ |
-| `Shift` + kéo | Thêm vào vùng chọn hiện tại |
-| `Shift` + bấm | Đảo chọn thứ dưới con trỏ (đang chọn thì bỏ, chưa chọn thì thêm) |
-| `Ctrl` + `1`…`9` | Lưu các lính đang chọn thành nhóm |
-| `1`…`9` | Gọi nhóm (xem lưu ý bên dưới) |
-
-**Ra lệnh**
+**Chuột**
 
 | Thao tác | Tác dụng |
-|---|---|
-| Chuột phải | Tùy thứ dưới con trỏ: kẻ địch → tấn công; mỏ → thợ đi đào; móng xây dở → thợ đi xây; kho → thợ đang mang hàng đi nộp; mặt đất → đi theo đội hình; đang chọn công trình → đặt điểm tập kết |
-| `a`, rồi chuột trái | Attack-move: đi tới điểm đã bấm và đánh mọi kẻ địch gặp trên đường |
-| `s` | Stop: dừng và bỏ lệnh hiện tại |
-| `h` | Hold position: đứng yên, chỉ đánh kẻ trong tầm |
-| `b` | Vào chế độ đặt nhà (cần đang chọn thợ) |
-| `n`,`a`,`b` khi đặt nhà | Chọn loại công trình Home, Horse, Barrack |
-| Chuột trái khi đặt nhà | Đặt móng tại bóng mờ (mọi thợ đang chọn đi xây) |
-| `1`…`9` khi chọn công trình huấn luyện được | Huấn luyện đơn vị thứ n |
-| `Backspace` | Hủy đơn vị cuối hàng đợi |
-| `Delete` | Hủy công trình đang xây dở (hoàn 75% vàng) |
-| `Esc` | Thoát chế độ đặt nhà / Attack-move; rồi thả chuột; rồi về màn chọn map (ở màn chọn map: thoát game) |
+| --- | --- |
+| Chuột trái, kéo khung | Chọn lính (giữ `Shift` để cộng thêm) |
+| Chuột trái, bấm đúp lên lính / công trình | Chọn mọi thứ cùng loại đang hiện trên màn hình |
+| Chuột phải | Lệnh thông minh theo thứ dưới con trỏ: đi, tấn công, đào / chặt / hái, xây, nộp hàng, đặt điểm tập kết |
+| Chuột phải trên minimap | Ra lệnh tới điểm tương ứng của bản đồ |
 
-**Khác**
+**Bàn phím**
 
 | Phím | Tác dụng |
-|---|---|
-| `R` | Chơi lại ván hiện tại (không hỏi xác nhận) |
-| `\` | Bật/tắt thông tin gỡ lỗi |
+| --- | --- |
+| `B` | Vào chế độ đặt nhà (cần đang chọn ít nhất một thợ) |
+| `N` / `A` / `B` khi đang đặt nhà | Chọn Townhall / House / Barracks |
+| Chuột trái khi đặt nhà | Đặt móng tại bóng mờ (xanh: đặt được, đỏ: không) |
+| `S` | Stop: bỏ mọi lệnh và đứng lại |
+| `H` | Hold position: giữ vị trí, chỉ đánh kẻ trong tầm |
+| `A` rồi bấm chuột trái | Attack-move: đi tới điểm đó và đánh mọi kẻ địch gặp trên đường |
+| `1`-`9` | Công trình đang chọn huấn luyện được: huấn luyện đơn vị thứ n. Không thì gọi nhóm điều khiển n |
+| `Ctrl` + `1`-`9` | Lưu lính đang chọn thành nhóm điều khiển |
+| `Delete` / `Backspace` | Huỷ công trình xây dở đang chọn (hoàn 75% vàng) hoặc đơn vị cuối hàng đợi (hoàn đủ) |
+| `R` | Chơi lại map hiện tại |
+| `Esc` | Thoát chế độ đặt nhà, rồi chế độ Attack-move, rồi thả chuột ra khỏi cửa sổ; bấm thêm lần nữa để về menu |
+| `\` | Bật / tắt chế độ debug |
+| `F` (khi đang debug) | Bật / tắt sương mù |
 
-**Lưu ý về phím số**: khi đang chọn công trình huấn luyện được, các số từ `1` đến số loại đơn vị nó huấn luyện được dùng để huấn luyện (Townhall có 1 loại nên phím `1` huấn luyện thợ, không gọi nhóm 1). Muốn gọi nhóm trùng số đó thì bấm nút nhóm trên thanh nhóm của HUD, hoặc bỏ chọn công trình trước. Các trường hợp còn lại, số gọi nhóm.
+Các nút trên HUD làm đúng việc của phím tắt tương ứng.
 
-### HUD
+## Luật chơi
 
-- **Trên cùng bên trái**: vàng và slot quân (chữ đỏ khi đầy). Bên phải: số quân còn lại của hai phe. Ở giữa: dòng báo chế độ đang bật (đặt nhà, Attack-move).
-- **Bảng thông tin (đáy, bên trái)**: một lính hiện chỉ số và trạng thái; nhiều lính hiện lưới ô nhỏ có thanh máu (bấm một ô để chọn riêng lính đó, `Shift` + bấm để bỏ lính đó khỏi vùng chọn); công trình hiện máu, tiến độ xây và hàng đợi huấn luyện (bấm một ô hàng đợi để hủy đúng đơn vị đó).
-- **Thẻ nút lệnh (đáy, bên phải)**: nút đổi theo thứ đang chọn (Attack / Stop / Hold / Build cho lính; Train / Cancel cho công trình; danh sách công trình khi đặt nhà). Nút mờ nghĩa là hiện chưa làm được (thiếu vàng, hết slot quân, hàng đợi đầy) nhưng vẫn bấm được để xem lý do.
-- **Thanh nhóm (ngay trên bảng đáy)**: các nhóm đã lưu dạng `số:số lính`, bấm để gọi nhóm; nhóm đang được chọn viền vàng.
+- **Thắng** khi diệt hết lính địch. **Thua** khi mất hết lính và không còn công trình nào huấn luyện thêm quân được.
+- **Tài nguyên**: vàng, gỗ, thức ăn. Mỗi thợ mang một loại mỗi chuyến (sức mang `carry` trong `Data/units.txt`) rồi nộp vào công trình có `dropoff = 1` (Townhall có sẵn thuộc loại này).
+  - Chuột phải lên **mỏ vàng** để thợ đào, lên **cây lấy gỗ** để chặt, lên **cây lấy quả** để hái.
+  - Hết nguồn thì thợ tự tìm nguồn **cùng loại** gần đó (bán kính 8 ô), không còn thì nghỉ sau khi nộp nốt hàng đang mang.
+  - Tốc độ: vàng 3/giây, gỗ 2/giây, quả 4/giây cho mỗi thợ (tuỳ `buildspeed`). Hằng số nằm ở `game/Economy.h`.
+  - Mỏ vàng (2×2 ô) và cây (1×1 ô) chặn đường như công trình. Cạn thì biến mất và trả ô lại cho bản đồ, nên chặt hết một cây là mở được lối đi.
+- **Xây dựng**: đặt móng tốn vàng ngay, thợ tới xây dần (nhiều thợ thì nhanh hơn). Công trình xây xong mới tăng slot quân và mới huấn luyện được.
+- **Huấn luyện**: đưa vào hàng đợi là trừ vàng và giữ slot quân ngay. Hết slot quân thì không huấn luyện thêm được: phải xây thêm House.
+- **Sương mù**: ô chưa khám phá thì đen, đã khám phá nhưng đang khuất thì mờ và không thấy lính địch. Sương mù chỉ áp dụng cho bạn, AI địch thấy hết.
+- **Cảnh báo**: lính bị đánh sẽ hiện dòng chữ đỏ, chấm đỏ nháy trên minimap, vòng đỏ hoặc mũi tên ở mép màn hình. `Tab` đưa camera tới chỗ đó.
 
-Bấm chuột lên HUD không tác động lên thế giới nằm bên dưới.
+## Bản đồ
 
-## Định dạng dữ liệu
+File map nằm trong `Maps/`, đuôi `.txt`, tên file là tên hiện trên menu. Mỗi file gồm các dòng lệnh và lưới địa hình.
 
-Dòng bắt đầu bằng `#` là chú thích. Chú thích ở đầu mỗi file liệt kê đầy đủ khóa và giá trị hợp lệ; dưới đây là tóm tắt.
+### Địa hình
 
-### `Data/units.txt`: các loại đơn vị
+Mỗi dòng của lưới là một hàng ô, các mã cách nhau bằng dấu cách:
 
-Mỗi loại bắt đầu bằng `[Ten]` (không chứa khoảng trắng), theo sau là các dòng `khoa = gia_tri`. Khóa nào không ghi thì dùng giá trị mặc định.
+| Mã | Địa hình | Đi được | Xây được |
+| --- | --- | --- | --- |
+| `0` | Cỏ | có | có |
+| `1` | Đất | có | có |
+| `2` | Nước | không | không |
+| `3` | Đá | không | không |
+| `4` | Sa mạc | có | có |
 
-| Khóa | Ý nghĩa |
-|---|---|
-| `hp`, `armor`, `shield` | Máu tối đa, giáp (trừ vào mỗi đòn), khiên (mất trước máu) |
-| `damage`, `cooldown`, `range` | Sát thương mỗi đòn, giây giữa hai đòn, tầm đánh (pixel) |
-| `speed`, `aggro`, `vision` | Tốc độ (pixel/giây), bán kính tự phát hiện địch khi đứng yên, tầm nhìn |
-| `cost`, `supply`, `traintime` | Vàng khi xếp hàng huấn luyện, slot quân chiếm giữ, giây huấn luyện |
-| `buildspeed`, `carry` | Chỉ dành cho thợ: tốc độ làm việc theo % (> 0 nghĩa là thợ), lượng vàng mang mỗi chuyến |
+### Lệnh
 
-Có sẵn ba loại: `Soldier`, `Grunt` (địch) và `Worker`.
+Dòng bắt đầu bằng `#` là ghi chú. Toạ độ tính theo ô, cột trước hàng sau (`2.5` là giữa ô số 2).
 
-### `Data/buildings.txt`: các loại công trình
+| Lệnh | Ý nghĩa |
+| --- | --- |
+| `@spawn <cột> <hàng> [Loại]` | Một lính phe bạn. Không ghi loại thì dùng `Soldier` |
+| `@enemy <cột> <hàng> [Loại]` | Một kẻ địch. Không ghi loại thì dùng `Grunt` |
+| `@gold <số>` | Vàng ban đầu |
+| `@mine <cột> <hàng> [lượng]` | Mỏ vàng 2×2 ô, `(cột, hàng)` là ô **góc trên-trái** (số nguyên). Mặc định 1500 vàng |
+| `@tree <cột> <hàng> [lượng]` | Cây lấy gỗ 1×1 ô. Mặc định 100 gỗ |
+| `@fruit <cột> <hàng> [lượng]` | Cây lấy quả 1×1 ô. Mặc định 60 thức ăn |
+| `@building <Loại> <cột> <hàng> [player\|enemy]` | Công trình đã xây xong, `(cột, hàng)` là ô góc trên-trái. Loại xem `Data/buildings.txt` |
 
-| Khóa | Ý nghĩa |
-|---|---|
-| `width`, `height` | Số ô chiếm (1..8) |
-| `hp`, `armor` | Máu tối đa, giáp |
-| `cost`, `buildtime` | Vàng khi đặt móng, giây để một thợ xây xong |
-| `supply` | Slot quân cấp thêm khi xây **xong** |
-| `dropoff` | `1` = là kho, thợ mang vàng về nộp ở đây |
-| `produces` | Các loại đơn vị huấn luyện được (tên trong `units.txt`) |
+Công trình, mỏ hoặc cây đặt sai chỗ (ngoài bản đồ, đè lên nước / đá hoặc đè lên vật khác) bị bỏ qua và ghi log. Lính có điểm xuất phát không dùng được thì được dời sang ô trống gần nhất. Dòng lệnh sai cú pháp làm cả file bị từ chối.
 
-Có sẵn ba loại: `Townhall`, `House`, `Barracks`. Thứ tự khai báo quyết định phím số khi đặt nhà.
+Ví dụ một map nhỏ:
 
-### `Maps/*.txt`: bản đồ
+```text
+# Map mẫu: Townhall, 1 mỏ vàng, 1 cây gỗ, 1 cây quả, một dải sa mạc.
+@gold 300
+@building Townhall 1 1
+@mine 6 1 1000
+@tree 3 5
+@fruit 4 5
+@spawn 2.5 4.5 Worker
+@spawn 3.5 4.5 Soldier
+@enemy 9.5 5.5 Grunt
+0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 4 4
+0 0 0 0 0 0 0 4 4 4
+0 0 0 0 0 0 0 4 4 4
+```
 
-Phần khai báo (các dòng `@...`) rồi tới lưới ô: mỗi dòng một hàng, các số cách nhau bằng dấu cách. `0` cỏ · `1` đất · `2` nước · `3` đá (nước và đá là vật cản).
+### Map có sẵn
 
-| Khai báo | Ý nghĩa |
-|---|---|
-| `@spawn <cột> <hàng> [Loại]` | Điểm xuất phát của một đơn vị phe ta (tọa độ ô: `2.5` là giữa ô số 2). Bỏ trống loại thì là `Soldier` |
-| `@enemy <cột> <hàng> [Loại]` | Như trên cho kẻ địch (mặc định `Grunt`) |
-| `@gold <số>` | Vàng ban đầu của phe ta |
-| `@mine <cột> <hàng> [lượng]` | Mỏ vàng chiếm 2x2 ô; `(cột, hàng)` là ô góc trên-trái (số nguyên) |
-| `@building <Loại> <cột> <hàng> [player\|enemy]` | Công trình dựng sẵn đã xây xong, ô góc trên-trái |
+| Map | Kích thước | Nội dung |
+| --- | --- | --- |
+| `Default` | 24×18 | 6 lính của bạn và 3 kẻ địch, không có kinh tế |
+| `Map01` | 24×15 | 6 lính của bạn và 3 kẻ địch, không có kinh tế |
+| `Map02` | 28×18 | Thử tìm đường: sông có bãi cạn và cầu hẹp 1 ô, khe đá, bậc thang đá chéo, hồ có đảo tách biệt, khu địch có tường bao |
+| `Map03` | 32×23 | Kinh tế và xây dựng: Townhall, 4 thợ, 3 mỏ vàng, sông có cầu 2 ô. Khu địch chỉ có lính, phải xây Barracks mới huấn luyện được quân |
+| `Map04` | 36×24 | Rừng gỗ, vườn cây quả, sa mạc có ốc đảo. Không có vùng nào bị cô lập |
 
-Các map đi kèm: `Default.txt` và `Map01.txt` (chiến đấu cơ bản), `Map02.txt` (thử tìm đường: sông có bãi cạn và cầu hẹp, khe đá, hồ có đảo), `Map03.txt` (thử kinh tế và xây dựng).
+## Bản đồ ngẫu nhiên
+
+Chọn mục **Random map (new every time)** ở cuối danh sách. Mỗi lần bấm START game sinh một bản đồ 32×48 mới và hiện seed trên màn hình (và trong log). Bấm `R` trong ván để chơi lại đúng bản đồ đó.
+
+Bản đồ sinh ra gồm đủ năm loại địa hình, một Townhall + 4 thợ + 4 lính của bạn ở một góc, vài kẻ địch ở góc đối diện, mỏ vàng, rừng cây gỗ và cây lấy quả.
+
+### Đảm bảo không có vùng nào bị cô lập
+
+Hai ô đi được bất kỳ luôn có đường đi tới nhau. "Đi được" là đúng thứ game dùng: không phải nước hoặc đá, và không bị công trình, mỏ, cây chiếm. A* chỉ cho bước chéo khi cả hai ô kề cạnh cũng đi được, nên hai ô tới được nhau khi và chỉ khi chúng liên thông theo 4 hướng. Bộ sinh giữ điều kiện này bằng hai bước:
+
+1. **Nối vùng**: vùng đi được nhỏ (dưới 10 ô) bị lấp thành nước hoặc đá. Vùng lớn được nối vào vùng gần nhất bằng một cầu / lối 1 ô đất đục qua nước hoặc đá.
+2. **Đặt vật thể có kiểm tra**: mỗi mỏ, cây, Townhall chỉ được đặt khi không làm đứt liên thông. Nhờ vậy cây không bao giờ bịt hành lang, và lính không cần chặt cây để đi qua.
+
+Cùng seed và cùng tham số luôn ra cùng một bản đồ (chỉ dùng số nguyên).
+
+### Dùng trong code
+
+```cpp
+#include "MapGen.h"
+
+MapGenParams params;
+params.seed = 12345;
+params.rows = 40;
+params.cols = 60;
+params.water = 0.30f;
+
+TileMap map;
+if (GenerateRandomMap(params, map)) {
+    // map dùng được thẳng với InitializeWorld(game)
+}
+
+bool ok = IsFullyConnected(map);   // kiểm tra liên thông của một bản đồ bất kỳ
+```
+
+| Tham số | Mặc định | Giới hạn | Ý nghĩa |
+| --- | --- | --- | --- |
+| `seed` | 1 | | Hạt giống ngẫu nhiên |
+| `rows`, `cols` | 32, 48 | 16 đến 256 | Kích thước (ô). Ngoài khoảng này hàm trả về `false` |
+| `water` | 0.14 | tối đa 0.50 | Tỉ lệ ô nước |
+| `rock` | 0.05 | tối đa 0.30 | Tỉ lệ ô đá. Nước + đá tối đa 0.65 |
+| `desert` | 0.18 | tối đa 0.60 | Tỉ lệ ô sa mạc |
+| `dirt` | 0.08 | tối đa 0.40 | Các mảng đất (ven nước có thêm đất tự nhiên) |
+| `forest` | 0.07 | tối đa 0.25 | Tỉ lệ ô có cây lấy gỗ |
+| `mines` | 5 | 0 đến 16 | Số mỏ vàng (bản đồ nhỏ có thể đặt được ít hơn) |
+| `fruitTrees` | 8 | 0 đến 64 | Số cây lấy quả |
+| `startGold` | 300 | từ 0 | Vàng ban đầu |
+
+Giá trị ngoài giới hạn được cắt về giới hạn. Bộ sinh giả định Townhall rộng 3×3 ô như trong `Data/buildings.txt`.
+
+## Dữ liệu đơn vị và công trình
+
+Chỉ số nằm trong hai file văn bản, mỗi loại bắt đầu bằng `[Tên]` và theo sau là các dòng `khoá = giá trị`. Khoá nào không ghi thì lấy giá trị mặc định. Danh sách đầy đủ nằm ở phần chú thích đầu mỗi file.
+
+**`Data/units.txt`** (có sẵn `Soldier`, `Grunt`, `Worker`)
+
+```ini
+[Worker]
+hp = 60
+speed = 260
+aggro = 0
+cost = 50
+supply = 1
+traintime = 8
+buildspeed = 100
+carry = 10
+```
+
+Một đơn vị có `buildspeed > 0` là **thợ**: đào, chặt, hái và xây được. Các khoá khác: `armor`, `shield`, `damage`, `cooldown`, `range`, `vision`.
+
+**`Data/buildings.txt`** (có sẵn `Townhall`, `House`, `Barracks`)
+
+```ini
+[Townhall]
+width = 3
+height = 3
+hp = 800
+cost = 200
+buildtime = 40
+supply = 10
+dropoff = 1
+produces = Worker
+```
+
+`dropoff = 1` nghĩa là thợ nộp tài nguyên ở đây. `produces` là các loại đơn vị công trình huấn luyện được. `supply` là số slot quân công trình cấp thêm khi xây xong.
+
+Phím tắt chọn nhà khi đặt (`N` / `A` / `B`) tương ứng với ba loại đầu tiên trong `Data/buildings.txt`. Muốn đổi phím thì sửa `kBuildingHotkeys` trong `game/Commands.h`.
 
 ## Kiểm thử
 
-Bộ kiểm thử dùng GoogleTest, không cần cửa sổ hay SDL thật. Mặc định được build cùng dự án (`MINIRTS_BUILD_TESTS=ON`).
-
-| Target | Nội dung |
-|---|---|
-| `PathingTests` | A\*, làm mượt, FlowField, gán slot đội hình, kịch bản di chuyển, ván ngẫu nhiên kiểm bất biến (thêm `--bench` để in số liệu hiệu năng) |
-| `AiTests` | Tự chọn mục tiêu, các chế độ Hold và Attack-move |
-| `CombatTests` | Lệnh Stop / Hold / Attack-move, va chạm, mô phỏng, stress |
-| `EconomyTests` | Ô bị chiếm, đặt nhà, xây, đào mỏ và nộp kho (bảo toàn vàng), hàng đợi sản xuất, luật thắng thua, stress |
-| `UiTests` | Shift+click, nhóm điều khiển, bố cục và nút bấm của HUD, stress |
-| `StressTest` | Nhiều ván mô phỏng ngẫu nhiên (bản đồ có tường, khe hẹp; 1–3 nhóm tới 24 lính), kiểm không lính nào đè lên tường, mọi lệnh đi đều kết thúc |
+Mọi bộ test dùng GoogleTest và chạy không cần cửa sổ. Chúng được build cùng game khi `MINIRTS_BUILD_TESTS=ON` (mặc định).
 
 ```bash
-cmake --build build                          # build cả game lẫn các target test
-ctest --test-dir build --output-on-failure   # chạy tất cả (thêm -C Release với Visual Studio)
-
-# hoặc build và chạy từng bộ
-cmake --build build --target UiTests
+ctest --test-dir build -C Release            # chạy tất cả
+./build/MapGenTests                          # hoặc chạy riêng một bộ (đường dẫn tuỳ generator)
+./build/MapGenTests --gtest_filter=Connectivity.*
 ```
 
-Số ván của các bộ stress chỉnh bằng biến môi trường: `ECONOMY_STRESS_SCENARIOS` (mặc định 60), `COMBAT_STRESS_SCENARIOS` (mặc định 40), `UI_STRESS_SCENARIOS` (mặc định 60). `StressTest` nhận tham số dòng lệnh `StressTest [số_ván=300] [seed]`.
+Các test cần đọc file trong `Maps/` và `Data/` nên chạy từ thư mục build (nơi CMake đã chép hai thư mục đó) hoặc từ thư mục gốc dự án.
 
-## Cấu trúc mã nguồn
+| Bộ test | Nội dung | Biến môi trường |
+| --- | --- | --- |
+| `AiTests` | AI tự chọn mục tiêu: tìm kẻ địch gần nhất, tự tấn công, chế độ Hold và Attack-move | |
+| `PathingTests` | Tìm đường (A*, FlowField); cờ `--bench` in số liệu hiệu năng | |
+| `StressTest` | Stress mô phỏng nhiều ván ngẫu nhiên (bản đồ có tường, khe hẹp); chạy `StressTest [số_ván] [seed]`, mặc định 300 ván | |
+| `EconomyTests` | Kinh tế, xây dựng, thợ, cây gỗ / cây quả, sa mạc, đọc map | `ECONOMY_STRESS_SCENARIOS` |
+| `CombatTests` | Lệnh chiến đấu | `COMBAT_STRESS_SCENARIOS` (mặc định 40) |
+| `UiTests` | HUD, minimap, chọn lính, phím tắt | `UI_STRESS_SCENARIOS` (mặc định 60) |
+| `AlertTests` | Cảnh báo bị tấn công | `ALERT_STRESS_SCENARIOS` (mặc định 60) |
+| `FogTests` | Sương mù chiến trường | `FOG_STRESS_SCENARIOS` (mặc định 40) |
+| `MapGenTests` | Bản đồ ngẫu nhiên: không vùng cô lập, xác định theo seed, lính đi thật | `MAPGEN_SEEDS` (mặc định 25 seed mỗi cấu hình) |
 
+Ví dụ chạy bộ kiểm tra liên thông với nhiều seed hơn: `MAPGEN_SEEDS=150 ./build/MapGenTests`.
+
+## Cấu trúc thư mục
+
+```text
+main.cpp               Vòng lặp SDL, đổi phím / chuột thành lời gọi vào game/
+Common.h, Tile.h       Hằng số chung, enum địa hình
+TileMap.*              Bản đồ ô, đọc file map, lớp "ô bị chiếm"
+MapGen.*               Bộ sinh bản đồ ngẫu nhiên, kiểm tra liên thông
+Pathfinder.*, PathGrid.h   A* trên lưới
+FlowField.*            Tìm đường chung cho cả nhóm
+DataParse.h, Utils.*   Đọc số, đường dẫn tài nguyên
+
+camera/                Camera tự do, cuộn bằng phím và mép cửa sổ
+entity/                Đơn vị, công trình, nguồn tài nguyên, bảng loại (UnitType, BuildingType)
+game/                  Logic game và hiển thị
+  GameState, World       Trạng thái ván, dựng / chơi lại ván, luật thắng thua
+  Simulation, Movement   Mỗi tick mô phỏng: di chuyển, va chạm, chiến đấu
+  PathService, Orders    Hàng đợi tìm đường, các lệnh cho lính
+  Ai, Formation          AI chọn mục tiêu, đội hình
+  Economy, Work          Tài nguyên, thợ đào / chặt / hái / nộp / xây
+  Construction, Production   Đặt móng, hàng đợi huấn luyện
+  Commands, Selection    Lệnh bàn phím, chọn lính, nhóm điều khiển
+  Hud, Minimap, Fog, Alerts, Render   Giao diện và vẽ
+ui/                    Menu chọn map
+
+Maps/                  File bản đồ (.txt)
+Data/                  Chỉ số đơn vị và công trình
+tests/                 Các bộ test GoogleTest
 ```
-main.cpp            vòng đời SDL, nhận sự kiện phím/chuột rồi gọi vào game/
-Common.h            hằng số chung (kích thước hitbox, tick, ngân sách tìm đường...)
-Tile.h  TileMap.*   địa hình, đọc file map, khả năng đi được, lớp "ô bị chiếm" của công trình/mỏ
-Pathfinder.*        A* trên TileMap, làm mượt đường, tìm điểm gần đích nhất
-FlowField.*         tìm đường chung cho cả nhóm
-camera/             camera cuộn tự do
-entity/             Entity, Unit (máy trạng thái, lệnh, việc của thợ), Building, ResourceNode, các bảng loại (đọc Data/*.txt)
-game/               GameState, World (dựng ván, thắng/thua), Simulation (1 tick cố định),
-                    Ai, Orders, Formation, Movement, PathService,
-                    Economy, Construction, Production, Work,
-                    Selection (chọn quân, nhóm điều khiển), Commands (phím tắt, chế độ đặt nhà),
-                    Hud (bố cục + bấm + vẽ HUD), Game (vòng bước cố định), Render
-ui/                 màn chọn map
-Data/               chỉ số đơn vị và công trình
-Maps/               bản đồ
-tests/              các bộ kiểm thử
-```
 
-Hai nguyên tắc thiết kế đáng biết khi đọc code:
+## Kiến trúc
 
-- **Logic tách khỏi SDL**: phần lớn `game/` (lệnh, chọn quân, bố cục và xử lý bấm của HUD...) không gọi SDL, nên test được mà không cần cửa sổ. `main.cpp` chỉ đổi phím/chuột thành lời gọi hàm.
-- **Tham chiếu đơn vị bằng `EntityId`**, không giữ con trỏ lâu dài: thêm/xóa đơn vị làm con trỏ cũ mất hiệu lực. Nhóm điều khiển, vùng chọn cộng thêm và hàng đợi đều lưu ID.
+- **Một thư viện lõi dùng chung**: mọi file logic được build thành `MiniRTSCore`, game (`MiniRTS`) và các bộ test cùng liên kết với nó, nên không phải biên dịch hai lần.
+- **Bước thời gian cố định**: logic chạy 30 tick mỗi giây (`kTickRate`), khi vẽ thì nội suy giữa hai tick.
+- **Logic tách khỏi SDL**: phần tính toán của HUD, minimap, chọn lính, lệnh bàn phím chỉ dùng kiểu dữ liệu thuần (và `SDL_FRect`), nên test được không cần cửa sổ. `main.cpp` chỉ đổi sự kiện SDL thành các lời gọi này.
+- **Tham chiếu bằng ID**: đơn vị, công trình, mỏ tham chiếu nhau qua `EntityId` thay vì con trỏ, nên xoá hay thêm đối tượng giữa chừng không để lại con trỏ treo.
+- **Hàng đợi tìm đường**: mọi yêu cầu tìm đường xếp vào `g.pathQueue` và được phục vụ theo ngân sách mỗi tick, nên một lệnh cho nhiều lính không làm khựng game.
+- **Lớp "ô bị chiếm"**: công trình, mỏ và cây đánh dấu ô chúng đứng lên; A*, FlowField, va chạm đều coi ô đó là vật cản.
 
-## Giới hạn đã biết
+## Giới hạn hiện tại
 
-Một số giới hạn quan trọng (danh sách đầy đủ trong mục "Giới hạn & nợ kỹ thuật đã biết" của [`ROADMAP.md`](ROADMAP.md)):
-
-- Lính chưa tấn công được công trình, nên công trình của hai phe là bất tử và điều kiện thắng chỉ tính lính địch.
-- Chỉ có một loại tài nguyên (vàng).
-- AI địch hiện chỉ phòng thủ (tự phát hiện, đánh trả, bỏ cuộc khi bị kéo quá xa); chưa tự xây dựng hay tấn công theo đợt.
-- Đồ họa còn tạm: ô màu phẳng, đơn vị vẽ bằng hình vuông có bóng và "mắt" chỉ hướng, chữ HUD dùng font gỡ lỗi 8px của SDL. Chưa có sprite và tileset thật, âm thanh, minimap, sương mù chiến trường, tạm dừng, lưu/nạp ván.
-- Lệnh của người chơi được áp dụng ngay khi nhận sự kiện chuột/phím, chưa xếp hàng theo tick, nên chưa phù hợp để làm replay hoặc nhiều người chơi.
-
-## Thư viện sử dụng
-
-- [SDL3](https://github.com/libsdl-org/SDL) (cửa sổ, đồ họa 2D, nhập liệu), tự tải qua CMake `FetchContent`
-- [GoogleTest](https://github.com/google/googletest) (kiểm thử), tự tải khi bật `MINIRTS_BUILD_TESTS`
+- Gỗ và thức ăn thu thập được và hiện trên HUD, nhưng chưa dùng để trả giá: chi phí công trình và quân vẫn tính bằng vàng.
+- Sa mạc đi lại và xây dựng như cỏ, chưa làm chậm di chuyển.
+- Công trình chưa bị tấn công được, và điều kiện thắng chỉ tính lính địch.
+- Mục Random map trong menu dùng kích thước và tỉ lệ địa hình mặc định; chưa có giao diện để chỉnh (có thể chỉnh trong code qua `MapGenParams`).

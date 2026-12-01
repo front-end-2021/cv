@@ -33,8 +33,8 @@ Building& GameState::AddBuilding(int typeIndex, int row, int col, Team team, boo
     return b;
 }
 
-ResourceNode& GameState::AddResource(int row, int col, int amount) {
-    resources.emplace_back(row, col, amount, map.tileSize);
+ResourceNode& GameState::AddResource(int row, int col, int amount, ResourceKind kind) {
+    resources.emplace_back(row, col, amount, map.tileSize, kind);
     ResourceNode& n = resources.back();
     n.id = nextEntityId++;
     map.SetFootprintOccupied(n.fp.row, n.fp.col, n.fp.w, n.fp.h, true);

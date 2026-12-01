@@ -1,0 +1,86 @@
+# Map thu nghiem tai nguyen & dia hinh moi (buoc 6): cay lay go, cay lay qua va sa mac.
+# Can cu phia tay bac co san Townhall + 4 tho + 4 linh; song chia doi map, co cau dat 2 o; phia dong la sa mac co oc dao
+# (ho nuoc nho, cay co va cay qua xung quanh); khu dich o tren sa mac.
+# Dinh dang giong Default.txt: 0 co, 1 dat, 2 nuoc, 3 da, 4 sa mac.
+# @tree <cot> <hang> [luong]    cay lay go, chiem 1x1 o. Tho chat de lay go; chat het thi cay bien mat va o do di duoc.
+# @fruit <cot> <hang> [luong]   cay lay qua, chiem 1x1 o. Tho hai de lay thuc an.
+# Cay (nhu mo vang) chan duong di: chuot phai len cay de giao tho di chat / hai.
+
+@gold 300
+@building Townhall 2 2
+@mine 8 2 1500
+@mine 2 12 1000
+@tree 8 13
+@tree 10 13
+@tree 13 13
+@tree 8 14
+@tree 9 14
+@tree 11 14
+@tree 13 14
+@tree 8 16
+@tree 11 16
+@tree 13 16
+@tree 9 17
+@tree 11 17
+@tree 12 17
+@tree 8 18
+@tree 10 18
+@tree 12 18
+@tree 13 18
+@tree 7 1
+@tree 10 1
+@tree 14 2
+@tree 13 5
+@tree 14 6
+@tree 4 14
+@tree 22 2
+@tree 23 6
+@tree 31 3
+@tree 33 6
+@tree 26 11 150
+@tree 29 11 150
+@tree 26 14 150
+@tree 29 14 150
+@fruit 3 8
+@fruit 4 9
+@fruit 5 8
+@fruit 3 10
+@fruit 5 11
+@fruit 27 10
+@fruit 28 15
+@fruit 25 12
+@spawn 5.5 5.5 Worker
+@spawn 6.5 5.5 Worker
+@spawn 5.5 6.5 Worker
+@spawn 6.5 6.5 Worker
+@spawn 8.5 7.5 Soldier
+@spawn 9.5 7.5 Soldier
+@spawn 8.5 8.5 Soldier
+@spawn 9.5 8.5 Soldier
+@enemy 32.5 10.5 Grunt
+@enemy 33.5 11.5 Grunt
+@enemy 32.5 12.5 Grunt
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 0 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 0 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 4 4 4 4 3 3 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 2 2 4 4 4 4 4 4 3 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 2 2 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 1 1 0 0 0 0 3 0 0 0 0 2 2 0 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 2 2 0 0 4 4 4 4 4 4 4 4 4 4 3 4 4 4 4 4
+0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 2 2 0 0 4 4 4 4 4 4 4 4 4 4 3 4 4 4 4 4
+0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 1 1 0 4 4 4 4 4 4 4 0 0 0 0 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 4 4 4 4 4 4 4 4 0 2 2 0 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 4 4 4 4 4 4 4 0 2 2 0 4 4 4 4 4 4
+0 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 4 4 3 4 4 4 0 0 0 0 4 4 4 4 4 4
+0 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 0 0 3 3 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 0 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 4 4 4 4 4 4 4 4 3 3 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 4 4 4 4 2 2 0 4 4 4 4 4 4 4 4 4 4 3 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 4 4 4 4 4 4 4 2 2 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 4 4 4 4 4 4 4 2 2 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 0 4 4 4 4 4 4 4 4 4 4 4 4 4 4 4

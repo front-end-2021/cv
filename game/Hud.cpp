@@ -41,6 +41,8 @@ namespace {
     constexpr Color kWhite{ 235, 235, 235, 255 };
     constexpr Color kDim{ 150, 160, 150, 255 };
     constexpr Color kGold{ 255, 225, 90, 255 };
+    constexpr Color kWood{ 215, 170, 110, 255 };        // gỗ trên thanh tài nguyên
+    constexpr Color kFood{ 255, 140, 125, 255 };        // thức ăn (quả) trên thanh tài nguyên
     constexpr Color kTitle{ 190, 255, 190, 255 };
     constexpr Color kPlayerBody{ 230, 200, 60, 255 };   // cùng màu thân lính phe ta khi vẽ (entity/Unit.cpp)
     constexpr Color kBuildingBody{ 70, 110, 190, 255 }; // cùng màu công trình phe ta (entity/Building.cpp)
@@ -58,9 +60,19 @@ namespace {
         return (u.typeId >= 0 && u.typeId < g.unitTypes.Count()) ? g.unitTypes.Get(u.typeId).name : std::string("Unit");
     }
 
+    // Thanh tài nguyên chỉ hiện Wood / Food khi ván có thứ đó (map có cây, hoặc kho đã có gỗ / thức ăn): map chỉ có vàng giữ nguyên như cũ.
+    bool ShowWoodFood(const GameState& g) {
+        if (g.Wood(Team::Player) > 0 || g.Food(Team::Player) > 0) return true;
+        for (const auto& n : g.resources) {
+            if (n.kind != ResourceKind::Gold) return true;
+        }
+        return false;
+    }
+
     std::string ResourceBarText(const GameState& g) {
-        return "Gold: " + Num(g.Gold(Team::Player)) +
-            "   Supply: " + Num(SupplyUsed(g, Team::Player)) + "/" + Num(SupplyCap(g, Team::Player));
+        std::string text = "Gold: " + Num(g.Gold(Team::Player));
+        if (ShowWoodFood(g)) text += "   Wood: " + Num(g.Wood(Team::Player)) + "   Food: " + Num(g.Food(Team::Player));
+        return text + "   Supply: " + Num(SupplyUsed(g, Team::Player)) + "/" + Num(SupplyCap(g, Team::Player));
     }
 
     // Thứ đang được chọn (phe ta). Đã có lính thì lờ công trình, như luật chọn trong game/Selection.cpp.
@@ -316,7 +328,11 @@ bool HandleHudRightClick(GameState& g, int windowW, int windowH, float x, float 
 
 std::string HudUnitStatus(const Unit& u) {
     if (u.state == UnitState::Dead) return "Dead";
-    if (u.job.kind == JobKind::Gather) return u.job.returning ? "Delivering gold" : "Mining";
+    if (u.job.kind == JobKind::Gather) {
+        const ResourceKind kind = u.job.returning ? u.carryKind : u.job.resource; // đang đi nộp thì theo hàng đang mang, còn lại theo thứ đang đào
+        if (u.job.returning) return kind == ResourceKind::Wood ? "Delivering wood" : (kind == ResourceKind::Food ? "Delivering food" : "Delivering gold");
+        return kind == ResourceKind::Wood ? "Chopping" : (kind == ResourceKind::Food ? "Picking fruit" : "Mining");
+    }
     if (u.job.kind == JobKind::Build) return "Building";
     if (u.IsHolding()) return "Holding position";
     if (u.IsAttackMoving()) return "Attack-moving";
@@ -460,7 +476,10 @@ namespace {
             Text(r, tx, ty, "Speed " + Num(static_cast<int>(u.MoveSpeed)) + "   Supply " + Num(u.Supply), kWhite, right);
             ty += kLineH;
             std::string status = "Status: " + HudUnitStatus(u);
-            if (u.IsWorker()) status += "   Carrying " + Num(u.carrying) + "/" + Num(u.carryCapacity);
+            if (u.IsWorker()) {
+                status += "   Carrying " + Num(u.carrying) + "/" + Num(u.carryCapacity);
+                if (u.carrying > 0 && u.carryKind != ResourceKind::Gold) status += std::string(" ") + ResourceName(u.carryKind); // vàng giữ nguyên như cũ; gỗ / thức ăn ghi rõ loại
+            }
             Text(r, tx, ty, status, kGold, right);
             return;
         }
@@ -560,11 +579,19 @@ namespace {
         if (!L.hasTopBar) return;
         Fill(r, L.topBar, { 0, 0, 0, 160 });
         const bool full = SupplyCap(g, Team::Player) > 0 && SupplyUsed(g, Team::Player) >= SupplyCap(g, Team::Player);
-        // Vàng (vàng) rồi tới slot quân (đỏ khi đầy), vẽ từng phần cho dễ đổi màu.
-        const std::string gold = "Gold: " + Num(g.Gold(Team::Player));
-        const std::string supply = "Supply: " + Num(SupplyUsed(g, Team::Player)) + "/" + Num(SupplyCap(g, Team::Player));
-        Text(r, L.topBar.x + 6.0f, L.topBar.y + 6.0f, gold, kGold);
-        Text(r, L.topBar.x + 6.0f + TextW(gold) + 3.0f * kCharW, L.topBar.y + 6.0f, supply, full ? Color{ 255, 110, 90, 255 } : kGold);
+        // Vàng, (gỗ, thức ăn khi map có cây), rồi tới slot quân (đỏ khi đầy): vẽ từng phần cho dễ đổi màu.
+        float tx = L.topBar.x + 6.0f;
+        const float ty = L.topBar.y + 6.0f;
+        auto part = [&](const std::string& s, Color c) {
+            Text(r, tx, ty, s, c);
+            tx += TextW(s) + 3.0f * kCharW;
+        };
+        part("Gold: " + Num(g.Gold(Team::Player)), kGold);
+        if (ShowWoodFood(g)) {
+            part("Wood: " + Num(g.Wood(Team::Player)), kWood);
+            part("Food: " + Num(g.Food(Team::Player)), kFood);
+        }
+        part("Supply: " + Num(SupplyUsed(g, Team::Player)) + "/" + Num(SupplyCap(g, Team::Player)), full ? Color{ 255, 110, 90, 255 } : kGold);
     }
 
     // Dòng gợi ý chế độ (đặt nhà / Attack-move) ở giữa phía trên. Trả về mép dưới của dòng vừa vẽ (0 nếu không vẽ gì) để dòng cảnh báo xếp ngay dưới nó.

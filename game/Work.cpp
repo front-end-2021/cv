@@ -79,18 +79,21 @@ namespace {
     void UpdateGather(GameState& g, Unit& u, float dt) {
         WorkJob& j = u.job;
 
-        // 1. Đang đi đào: mỏ cạn/biến mất thì tìm mỏ khác; đầy tay (hoặc hết mỏ mà còn hàng) thì chuyển sang đi nộp.
+        // 1. Đang đi đào: mỏ/cây cạn hoặc biến mất thì tìm nguồn CÙNG LOẠI khác; đầy tay (hoặc hết nguồn mà còn hàng,
+        //    hoặc đang mang hàng loại khác) thì chuyển sang đi nộp.
         if (!j.returning) {
             ResourceNode* mine = g.FindResource(j.target);
             if (mine && mine->Depleted()) mine = nullptr;
+            if (mine) j.resource = mine->kind;   // nhớ loại đang đào: nguồn này cạn xong còn biết tìm tiếp đúng loại
             if (!mine) {
-                mine = FindNearestMine(g, u.x, u.y, kAutoMineRadius);
+                mine = FindNearestResource(g, u.x, u.y, kAutoMineRadius, j.resource);
                 if (mine) {
                     j.target = mine->id;
                     SwitchLeg(u);
                 }
             }
-            if (u.carrying >= u.carryCapacity || (!mine && u.carrying > 0)) {
+            const bool wrongCargo = mine && u.carrying > 0 && u.carryKind != mine->kind; // ví dụ đang mang vàng mà được giao đi chặt cây
+            if (u.carrying >= u.carryCapacity || (!mine && u.carrying > 0) || wrongCargo) {
                 j.returning = true;
                 j.depot = kNoEntity;
                 SwitchLeg(u);
@@ -111,7 +114,7 @@ namespace {
             }
             if (!depot) return; // chưa có kho nào: đứng chờ, giữ hàng (có kho mới thì tự đi tiếp)
             if (GoTo(g, u, depot->fp, dt)) {
-                g.Gold(u.team) += u.carrying; // vàng vào kho của phe
+                g.Stock(u.team, u.carryKind) += u.carrying; // hàng vào kho của phe, đúng loại (vàng / gỗ / thức ăn)
                 u.carrying = 0;
                 j.returning = false;
                 SwitchLeg(u);
@@ -123,10 +126,11 @@ namespace {
         ResourceNode* mine = g.FindResource(j.target);
         if (!mine) return;
         if (GoTo(g, u, mine->fp, dt)) {
-            u.gatherAccum += kGatherPerSecond * static_cast<float>(u.BuildSpeed) / 100.0f * dt;
+            u.gatherAccum += GatherRate(mine->kind) * static_cast<float>(u.BuildSpeed) / 100.0f * dt;
             const int want = static_cast<int>(u.gatherAccum);
             if (want > 0) {
                 const int got = std::min({ want, u.carryCapacity - u.carrying, mine->amount });
+                if (got > 0) u.carryKind = mine->kind; // tay đang không hoặc đang mang đúng loại này (loại khác đã bị bắt nộp ở bước 1)
                 u.carrying += got;
                 mine->amount -= got;
                 // Phần lẻ chỉ giữ lại khi lấy đủ phần được phép; đầy tay hoặc cạn mỏ thì bỏ phần dư.
@@ -168,9 +172,12 @@ bool OrderBuild(Unit& u, EntityId buildingId) {
 bool OrderReturnCargo(Unit& u, EntityId depotId) {
     if (!u.IsWorker()) return false;
     const EntityId lastMine = (u.job.kind == JobKind::Gather) ? u.job.target : kNoEntity;
+    // Sau khi nộp, thợ tìm tiếp nguồn cùng loại với thứ đang mang (không mang gì thì giữ loại đang đào).
+    const ResourceKind lastKind = u.carrying > 0 ? u.carryKind : (u.job.kind == JobKind::Gather ? u.job.resource : ResourceKind::Gold);
     HaltForNewJob(u);
     u.job.kind = JobKind::Gather;
     u.job.target = lastMine;
+    u.job.resource = lastKind;
     u.job.depot = depotId;
     u.job.returning = true;
     return true;
@@ -221,10 +228,14 @@ Building* FindNearestDepot(GameState& g, Team team, float x, float y) {
 }
 
 ResourceNode* FindNearestMine(GameState& g, float x, float y, float radius) {
+    return FindNearestResource(g, x, y, radius, ResourceKind::Gold);
+}
+
+ResourceNode* FindNearestResource(GameState& g, float x, float y, float radius, ResourceKind kind) {
     ResourceNode* best = nullptr;
     float bestDist = radius;
     for (auto& n : g.resources) {
-        if (n.Depleted()) continue;
+        if (n.Depleted() || n.kind != kind) continue;
         const float d = n.fp.DistanceToPoint(x, y);
         if (d <= bestDist) { bestDist = d; best = &n; }
     }

@@ -3,6 +3,9 @@
 #include <string>
 #include <vector>
 
+// Giá trị `path` của mục "Random map": không phải file, mà báo cho main sinh một bản đồ ngẫu nhiên mới (MapGen.h) mỗi lần bấm START.
+inline const char* const kRandomMapPath = "<random>";
+
 struct MapEntry {
     std::string name;
     std::string path;
@@ -16,7 +19,7 @@ struct MenuState {
     std::string message;
 };
 
-// Quét thư mục Maps (cạnh file thực thi), chỉ lấy file .txt.
+// Quét thư mục Maps (cạnh file thực thi), chỉ lấy file .txt, xếp theo tên; mục "Random map" (path = kRandomMapPath) luôn nằm cuối danh sách.
 void RefreshMapList(MenuState& menu);
 
 void DrawMenu(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH);

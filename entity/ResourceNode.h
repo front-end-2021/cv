@@ -4,18 +4,26 @@
 #include "Entity.h"
 #include "Footprint.h"
 
-// Mỏ tài nguyên (vàng) trên bản đồ. Chiếm kMineTiles x kMineTiles ô và chặn đường đi như công trình,
-// nên thợ không đứng lên mỏ mà đứng cạnh nó để đào. Cạn thì biến mất (game/World.cpp: RemoveDepletedResources).
+// Nguồn tài nguyên trên bản đồ: mỏ vàng (2x2 ô), cây lấy gỗ hoặc cây lấy quả (1x1 ô); loại nào xem `kind`.
+// Chặn đường đi như công trình, nên thợ không đứng lên nó mà đứng cạnh để đào / chặt / hái. Cạn thì biến mất và trả ô lại cho bản đồ
+// (game/World.cpp: RemoveDepletedResources), nên chặt hết một cây là mở được lối đi.
 // Không thuộc phe nào (trường `team` của Entity bị bỏ qua).
 class ResourceNode : public Entity {
 public:
     Footprint fp;
+    ResourceKind kind = ResourceKind::Gold;
     int amount = 0;      // còn lại
     int maxAmount = 0;   // lúc đầu
 
-    ResourceNode(int row, int col, int initialAmount, float tileSize);
+    // Kích thước (số ô) do `resourceKind` quyết định: ResourceTiles(resourceKind).
+    ResourceNode(int row, int col, int initialAmount, float tileSize, ResourceKind resourceKind = ResourceKind::Gold);
 
     bool Depleted() const { return amount <= 0; }
 
     void Render(SDL_Renderer* r, float camX, float camY, bool debug) const;
+
+private:
+    void RenderGoldMine(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;
+    void RenderTree(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;       // cây lấy gỗ
+    void RenderFruitTree(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;  // cây lấy quả
 };

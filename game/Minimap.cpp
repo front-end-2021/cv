@@ -11,6 +11,8 @@ namespace {
     constexpr Color kBorderBg{ 12, 16, 12, 255 };
     constexpr Color kBorderLine{ 110, 150, 115, 255 };
     constexpr Color kMineColor{ 235, 180, 40, 255 };
+    constexpr Color kTreeColor{ 20, 85, 35, 255 };           // cây lấy gỗ: xanh sẫm, lẫn vào cỏ thì vẫn thấy được
+    constexpr Color kFruitColor{ 225, 55, 50, 255 };         // cây lấy quả: chấm đỏ
     constexpr Color kPlayerBuilding{ 80, 140, 235, 255 };
     constexpr Color kPlayerFoundation{ 80, 140, 235, 120 };  // móng đang xây: mờ hơn
     constexpr Color kEnemyBuilding{ 225, 75, 65, 255 };
@@ -44,6 +46,7 @@ namespace {
         case Tile::Dirt:  return { 145, 105, 65, 255 };   // cùng màu với RenderTiles (game/Render.cpp)
         case Tile::Water: return { 55, 115, 190, 255 };
         case Tile::Rock:  return { 136, 140, 141, 255 };
+        case Tile::Desert: return { 222, 198, 128, 255 };
         case Tile::Grass:
         default:          return { 75, 145, 75, 255 };
         }
@@ -257,9 +260,10 @@ void DrawMinimap(SDL_Renderer* r, const GameState& g, const MinimapView& v, int 
     for (const auto& cell : BuildMinimapFog(g, v)) Fill(r, cell.rect, cell.state == FogState::Unexplored ? kFogUnexplored : kFogExplored);
 
     for (const auto& n : g.resources) {
-        if (!IsFootprintExplored(g, n.fp)) continue;   // mỏ chưa khám phá thì chưa biết
+        if (!IsFootprintExplored(g, n.fp)) continue;   // mỏ / cây chưa khám phá thì chưa biết
         const SDL_FRect rc = WorldRectToMinimap(v, n.fp.left, n.fp.top, n.fp.right - n.fp.left, n.fp.bottom - n.fp.top);
-        Fill(r, AtLeast(rc, kDotSize, v.rect), kMineColor);
+        const Color dot = n.kind == ResourceKind::Wood ? kTreeColor : (n.kind == ResourceKind::Food ? kFruitColor : kMineColor);
+        Fill(r, AtLeast(rc, kDotSize, v.rect), dot);
     }
 
     for (const auto& b : g.buildings) {

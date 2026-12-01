@@ -71,6 +71,8 @@ void InitializeWorld(GameState& g) {
     g.noticeTimer = 0.0f;
     ClearAlerts(g);
     g.gold[0] = g.gold[1] = 0;
+    g.wood[0] = g.wood[1] = 0;
+    g.food[0] = g.food[1] = 0;
     if (g.buildingTypes.Empty()) g.buildingTypes.LoadBuiltInDefaults();
 
     // Công trình và mỏ đi trước để lính được đặt sau tự tránh các ô chúng chiếm.
@@ -85,19 +87,23 @@ void InitializeWorld(GameState& g) {
             SDL_Log("@building %s (%d, %d) khong dat duoc (ma loi %d), bo qua.", bs.type.c_str(), bs.col, bs.row, static_cast<int>(result));
         }
     }
-    for (const auto& m : g.map.mines) {
-        bool ok = m.row >= 0 && m.col >= 0 && m.row + kMineTiles <= g.map.rows && m.col + kMineTiles <= g.map.cols;
-        for (int r = m.row; ok && r < m.row + kMineTiles; ++r) {
-            for (int c = m.col; ok && c < m.col + kMineTiles; ++c) ok = IsTileBuildable(g, r, c);
+    // Nguồn tài nguyên (mỏ vàng 2x2 ô, cây 1x1 ô) phải nằm trọn trong map, trên địa hình đi được và không đè lên vật khác.
+    auto placeResource = [&](ResourceKind kind, int row, int col, int amount, const char* label) {
+        const int tiles = ResourceTiles(kind);
+        bool ok = row >= 0 && col >= 0 && row + tiles <= g.map.rows && col + tiles <= g.map.cols;
+        for (int r = row; ok && r < row + tiles; ++r) {
+            for (int c = col; ok && c < col + tiles; ++c) ok = IsTileBuildable(g, r, c);
         }
         if (!ok) {
-            SDL_Log("@mine (%d, %d) khong dat duoc (ngoai map, de len nuoc/da hoac len vat khac), bo qua.", m.col, m.row);
-            continue;
+            SDL_Log("@%s (%d, %d) khong dat duoc (ngoai map, de len nuoc/da hoac len vat khac), bo qua.", label, col, row);
+            return;
         }
-        g.AddResource(m.row, m.col, m.amount);
-    }
+        g.AddResource(row, col, amount, kind);
+    };
+    for (const auto& m : g.map.mines) placeResource(ResourceKind::Gold, m.row, m.col, m.amount, "mine");
+    for (const auto& pl : g.map.plants) placeResource(pl.kind, pl.row, pl.col, pl.amount, pl.kind == ResourceKind::Wood ? "tree" : "fruit");
     g.Gold(Team::Player) = g.map.startGold;
-    g.economyActive = !g.map.buildings.empty() || !g.map.mines.empty() || g.map.startGold > 0;
+    g.economyActive = !g.map.buildings.empty() || !g.map.mines.empty() || !g.map.plants.empty() || g.map.startGold > 0;
 
     // Map không có @spawn: dùng số lính mặc định, xếp quanh góc trên-trái.
     std::vector<SpawnPoint> playerSpawns = g.map.spawns;

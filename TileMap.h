@@ -19,6 +19,14 @@ struct MineSpawn {
     int amount = kDefaultMineAmount;
 };
 
+// Một cây đọc từ file map: cây lấy gỗ ("@tree") hoặc cây lấy quả ("@fruit"). Chiếm kTreeTiles x kTreeTiles ô, chặn đường như mỏ.
+struct PlantSpawn {
+    ResourceKind kind = ResourceKind::Wood;   // Wood = cây lấy gỗ, Food = cây lấy quả
+    int row = 0;
+    int col = 0;
+    int amount = kDefaultTreeAmount;
+};
+
 // Một công trình dựng sẵn đọc từ file map (xem "@building"). Kích thước lấy từ Data/buildings.txt khi dựng ván.
 struct BuildingSpawn {
     std::string type;
@@ -35,7 +43,8 @@ struct TileMap {
 
     std::vector<SpawnPoint> spawns;       // điểm xuất phát của lính phe ta
     std::vector<SpawnPoint> enemySpawns;  // điểm xuất phát của từng kẻ địch
-    std::vector<MineSpawn> mines;         // mỏ tài nguyên
+    std::vector<MineSpawn> mines;         // mỏ tài nguyên (vàng)
+    std::vector<PlantSpawn> plants;       // cây lấy gỗ và cây lấy quả
     std::vector<BuildingSpawn> buildings; // công trình dựng sẵn
     int startGold = 0;                    // vàng ban đầu của phe ta
 
@@ -74,6 +83,8 @@ struct TileMap {
 //     Không ghi lượng = kDefaultMineAmount.
 //   - "@building <Loại> <cột> <hàng> [player|enemy]": công trình đã xây xong (loại: xem Data/buildings.txt),
 //     (cột, hàng) là ô góc trên-trái (số nguyên). Không ghi phe = phe ta.
-//   - Các dòng còn lại: mã tile cách nhau bởi dấu cách (xem enum Tile).
+//   - "@tree <cột> <hàng> [lượng]": cây lấy gỗ chiếm 1x1 ô, (cột, hàng) là ô của cây (số nguyên). Không ghi lượng = kDefaultTreeAmount.
+//   - "@fruit <cột> <hàng> [lượng]": cây lấy quả (thức ăn), cú pháp như @tree. Không ghi lượng = kDefaultFruitAmount.
+//   - Các dòng còn lại: mã tile cách nhau bởi dấu cách (xem enum Tile): 0 cỏ, 1 đất, 2 nước, 3 đá, 4 sa mạc.
 // Chỉ khi đọc thành công `out` mới bị thay đổi.
 bool LoadTileMap(const std::string& filePath, TileMap& out);

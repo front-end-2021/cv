@@ -18,6 +18,32 @@ constexpr float kSquareSize = 40.0f; // kích thước hitbox của một đơn 
 constexpr int kMineTiles = 2;                // mỏ tài nguyên chiếm kMineTiles x kMineTiles ô
 constexpr int kDefaultMineAmount = 1500;     // lượng tài nguyên của mỏ khi file map không ghi
 
+// ---- Tài nguyên trên bản đồ ----
+// Mọi nguồn tài nguyên (mỏ vàng, cây lấy gỗ, cây lấy quả) đều là ResourceNode (entity/ResourceNode.h); `ResourceKind` cho biết nó cho ra thứ gì.
+// Thợ mang đúng một loại tài nguyên mỗi chuyến và nộp vào kho của phe (GameState::Stock).
+enum class ResourceKind : std::uint8_t {
+    Gold,   // mỏ vàng (@mine)
+    Wood,   // cây lấy gỗ (@tree)
+    Food,   // cây lấy quả (@fruit)
+    Count
+};
+constexpr int kResourceKindCount = static_cast<int>(ResourceKind::Count);
+
+constexpr int kTreeTiles = 1;                // cây (gỗ, quả) chiếm kTreeTiles x kTreeTiles ô; mỏ vàng thì kMineTiles
+constexpr int kDefaultTreeAmount = 100;      // lượng gỗ của một cây khi file map không ghi
+constexpr int kDefaultFruitAmount = 60;      // lượng quả của một cây quả khi file map không ghi
+
+// Số ô mỗi cạnh mà một nguồn tài nguyên loại `kind` chiếm.
+constexpr int ResourceTiles(ResourceKind kind) { return kind == ResourceKind::Gold ? kMineTiles : kTreeTiles; }
+// Lượng mặc định của một nguồn tài nguyên loại `kind`.
+constexpr int DefaultResourceAmount(ResourceKind kind) {
+    return kind == ResourceKind::Wood ? kDefaultTreeAmount : (kind == ResourceKind::Food ? kDefaultFruitAmount : kDefaultMineAmount);
+}
+// Tên tài nguyên để hiện trên HUD ("Gold", "Wood", "Food").
+constexpr const char* ResourceName(ResourceKind kind) {
+    return kind == ResourceKind::Wood ? "Wood" : (kind == ResourceKind::Food ? "Food" : "Gold");
+}
+
 // ---- Mô phỏng chạy theo nhịp cố định, tách khỏi tốc độ khung hình ----
 constexpr int   kTickRate = 30;                                 // số tick logic mỗi giây
 constexpr float kTickDt = 1.0f / static_cast<float>(kTickRate); // thời gian của một tick (giây)

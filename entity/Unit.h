@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <vector>
+#include "../Common.h"
 #include "../Path.h"
 #include "Entity.h"
 #include "Animation.h"
@@ -28,6 +29,7 @@ struct WorkJob {
     EntityId target = kNoEntity;   // Gather: mỏ đang đào; Build: công trình đang xây
     EntityId depot = kNoEntity;    // Gather: kho đang đi tới để nộp hàng
     bool returning = false;        // Gather: đang mang hàng về kho (false: đang đi đào / đang đào)
+    ResourceKind resource = ResourceKind::Gold; // Gather: loại tài nguyên đang đào (nhớ lại để mỏ/cây cạn rồi vẫn biết tìm tiếp đúng loại)
     bool moveIssued = false;       // đã ra lệnh đi tới chỗ làm việc mà chưa thấy tới nơi
     int failures = 0;              // số lần đi mà không tới được chỗ làm việc; đủ kJobMaxFailures thì bỏ việc
     float retryTimer = 0.0f;       // giây phải chờ trước khi thử đi lại
@@ -66,6 +68,7 @@ public:
 	// ---- Thợ (xem game/Work.h). Chỉ đơn vị có BuildSpeed > 0 mới làm việc được ----
 	WorkJob job;                 // việc đang làm
 	int carrying = 0;            // tài nguyên đang mang
+	ResourceKind carryKind = ResourceKind::Gold; // loại tài nguyên đang mang (một chuyến chỉ mang một loại; chỉ có nghĩa khi carrying > 0)
 	int carryCapacity = 10;      // mang tối đa bao nhiêu mỗi chuyến
 	float gatherAccum = 0.0f;    // phần lẻ tài nguyên đã đào được nhưng chưa đủ 1 đơn vị
 

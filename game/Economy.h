@@ -12,12 +12,19 @@
 // ===========================================================================
 
 constexpr float kGatherPerSecond = 3.0f;   // vàng/giây một thợ đào được khi buildspeed = 100
+constexpr float kWoodPerSecond = 2.0f;     // gỗ/giây một thợ chặt được khi buildspeed = 100 (chậm hơn đào vàng)
+constexpr float kFoodPerSecond = 4.0f;     // thức ăn/giây một thợ hái được khi buildspeed = 100 (nhanh hơn đào vàng)
 constexpr float kWorkReach = 30.0f;        // thợ được coi là "tới nơi làm việc" khi khoảng hở giữa hitbox và mép công trình/mỏ <= ngần này (px)
 constexpr float kAutoMineRadius = 8.0f * 64.0f; // mỏ đang đào cạn thì thợ tự tìm mỏ khác trong bán kính này (px)
 constexpr float kCancelRefundRatio = 0.5f;// hủy công trình xây dở: hoàn lại ngần này giá 0.75 thi` cao qua'
 constexpr int kMaxQueueLength = 5;         // số đơn vị tối đa trong hàng đợi của một công trình
 constexpr int kJobMaxFailures = 3;         // thợ đi tới chỗ làm việc thất bại ngần lần liên tiếp thì bỏ việc
 constexpr float kJobRetryDelay = 0.5f;     // giây chờ giữa hai lần thợ thử đi lại
+
+// Tốc độ thu hoạch (đơn vị/giây khi buildspeed = 100) của từng loại tài nguyên.
+constexpr float GatherRate(ResourceKind kind) {
+    return kind == ResourceKind::Wood ? kWoodPerSecond : (kind == ResourceKind::Food ? kFoodPerSecond : kGatherPerSecond);
+}
 
 bool CanAfford(const GameState& g, Team team, int cost);
 // Trừ `cost` vàng. false (và không trừ gì) nếu không đủ.

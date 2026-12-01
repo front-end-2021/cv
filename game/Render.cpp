@@ -32,6 +32,8 @@ namespace {
                     break;
                 case Tile::Rock: SDL_SetRenderDrawColor(r, 136, 140, 141, 255); // đá xám
                     break;
+                case Tile::Desert: SDL_SetRenderDrawColor(r, 222, 198, 128, 255); // cát vàng nhạt
+                    break;
                 case Tile::Grass:
                 default: SDL_SetRenderDrawColor(r, 75, 145, 75, 255); // cỏ xanh lá
                     break;

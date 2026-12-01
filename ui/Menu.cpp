@@ -55,10 +55,14 @@ bool MenuHitStartButton(float mx, float my, int windowW, int windowH) {
 void RefreshMapList(MenuState& menu) {
     namespace fs = std::filesystem;
     menu.maps.clear();
+    const MapEntry randomEntry{ "Random map (new every time)", kRandomMapPath };
     const fs::path mapsDir = Utils::AssetPath("Maps");
     std::error_code ec;
     fs::create_directories(mapsDir, ec);
     if (ec) {
+        menu.maps.push_back(randomEntry);   // không đọc được thư mục Maps thì vẫn chơi được bản đồ ngẫu nhiên
+        menu.selectedMap = 0;
+        menu.mapScroll = 0;
         menu.message = "Khong the tao/ truy cap thu muc Maps.";
         return;
     }
@@ -75,9 +79,11 @@ void RefreshMapList(MenuState& menu) {
     std::sort(menu.maps.begin(), menu.maps.end(), [](const MapEntry& a, const MapEntry& b) {
         return a.name < b.name;
         });
-    menu.selectedMap = menu.maps.empty() ? -1 : 0;
+    const bool hasMapFiles = !menu.maps.empty();
+    menu.maps.push_back(randomEntry);       // cuối danh sách, và map đầu tiên (nếu có) vẫn là map được chọn sẵn
+    menu.selectedMap = 0;
     menu.mapScroll = 0;
-    if (menu.maps.empty()) menu.message = "Khong tim thay map .txt trong thu muc Maps.";
+    if (!hasMapFiles) menu.message = "Khong tim thay map .txt trong thu muc Maps.";
     else menu.message.clear();
 }
 
@@ -130,6 +136,6 @@ void DrawMenu(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) 
     SDL_RenderDebugText(r, start.x + 78.0f, start.y + 22.0f, "START GAME");
 
     SDL_SetRenderDrawColor(r, 175, 190, 200, 255);
-    SDL_RenderDebugText(r, panel.x + 28.0f, static_cast<float>(windowH) - 48.0f, "Click a map, then START. Add .txt maps to Maps folder.");
+    SDL_RenderDebugText(r, panel.x + 28.0f, static_cast<float>(windowH) - 48.0f, "Click a map, then START. Add .txt maps to Maps folder. 'Random map' = new connected map.");
     SDL_RenderPresent(r);
 }

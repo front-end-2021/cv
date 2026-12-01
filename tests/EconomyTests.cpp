@@ -6,6 +6,7 @@
 //   - hàng đợi sản xuất (vàng, slot quân, hàng đợi đầy, kẹt chỗ ra quân, điểm tập kết)
 //   - lệnh chuột phải thông minh, chế độ đặt nhà và phím tắt, luật thắng/thua
 //   - mô phỏng xác định (cùng kết quả mọi lần chạy) và stress ngẫu nhiên kiểm các bất biến
+//   - cây lấy gỗ (@tree), cây lấy quả (@fruit) và sa mạc (mã ô 4): đọc map, dựng ván, thợ chặt / hái / nộp đúng kho, cây cạn
 // Chạy: EconomyTests (thêm --gtest_filter=... để chọn). Số ván stress: biến môi trường ECONOMY_STRESS_SCENARIOS.
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -31,6 +32,7 @@
 #include "game/Construction.h"
 #include "game/Economy.h"
 #include "game/GameState.h"
+#include "game/Hud.h"
 #include "game/Orders.h"
 #include "game/PathService.h"
 #include "game/Production.h"
@@ -51,14 +53,14 @@ namespace {
         bool Chance(int percent) { return Int(1, 100) <= percent; }
     };
 
-    // '.' cỏ, ',' đất, '~' nước, '#' đá.
+    // '.' cỏ, ',' đất, '~' nước, '#' đá, 's' sa mạc.
     TileMap MakeMap(const std::vector<std::string>& rows) {
         TileMap m;
         m.rows = static_cast<int>(rows.size());
         m.cols = static_cast<int>(rows[0].size());
         m.tileSize = 64.0f;
         for (const auto& line : rows) {
-            for (char c : line) m.data.push_back(c == '#' ? Tile::Rock : c == '~' ? Tile::Water : c == ',' ? Tile::Dirt : Tile::Grass);
+            for (char c : line) m.data.push_back(c == '#' ? Tile::Rock : c == '~' ? Tile::Water : c == ',' ? Tile::Dirt : c == 's' ? Tile::Desert : Tile::Grass);
         }
         return m;
     }
@@ -690,5 +692,358 @@ TEST(WorldInit, Map03IsPlayable) {
     const int before = g.Gold(Team::Player);
     RunSeconds(g, 60.0f);
     EXPECT_GT(g.Gold(Team::Player), before + 100);
+    EXPECT_EQ(UnitsInsideWalls(g), 0);
+}
+
+// ===========================================================================
+// 4. Cây lấy gỗ, cây lấy quả và sa mạc
+// ===========================================================================
+TEST(Desert, IsWalkableAndBuildableLikeGrass) {
+    const TileMap m = MakeMap({ "....ss", "....ss", "....ss", "....ss" });
+    ASSERT_EQ(m.data[4], Tile::Desert);
+    EXPECT_TRUE(m.IsTerrainWalkable(0, 4));
+    EXPECT_TRUE(m.IsWalkableTile(3, 5));
+    EXPECT_TRUE(m.CanBoxStandAt(Center(1, 4).x, Center(1, 4).y, kSquareSize));
+    GameState g = MakeGame(m, 1000);
+    EXPECT_EQ(CheckPlacement(g, BuildIdx(g, "House"), 0, 4, Team::Player), PlaceResult::Ok);   // xây được lên sa mạc
+}
+
+TEST(Desert, UnitsCrossItNormally) {
+    GameState g = MakeGame(MakeMap({ "...ssss...", "...ssss...", "...ssss...", "...ssss..." }));
+    const EntityId id = AddUnit(g, Team::Player, Center(2, 0), "Soldier").id;
+    const Waypoint goal = Center(2, 9);
+    OrderMoveTo(g, *g.FindUnit(id), goal.x, goal.y);
+    const float t = RunUntil(g, 30.0f, [&] {
+        const Unit* v = g.FindUnit(id);
+        return !v->hasMoveGoal && v->path.empty() && !v->pathPending;
+        });
+    EXPECT_GE(t, 0.0f);
+    EXPECT_NEAR(g.FindUnit(id)->x, goal.x, 6.0f);
+}
+
+TEST(MapDirectives, DesertCodeIsAcceptedAndCodeFiveIsNot) {
+    TileMap m;
+    ASSERT_TRUE(LoadTileMap(WriteTempMap("desert_ok", "0 4 4\n0 4 3\n"), m));
+    ASSERT_EQ(m.rows, 2);
+    ASSERT_EQ(m.cols, 3);
+    EXPECT_EQ(m.data[0], Tile::Grass);
+    EXPECT_EQ(m.data[1], Tile::Desert);
+    EXPECT_EQ(m.data[2], Tile::Desert);
+    EXPECT_EQ(m.data[5], Tile::Rock);
+    TileMap other;
+    EXPECT_FALSE(LoadTileMap(WriteTempMap("desert_bad", "0 5\n"), other));   // mã 5 chưa có loại địa hình nào
+    EXPECT_TRUE(other.Empty());
+}
+
+TEST(MapDirectives, ParsesTreesAndFruit) {
+    const std::string path = WriteTempMap("plants", MapText("@tree 2 3 80\n@tree 4 4\n@fruit 5 5 30\n@fruit 6 6\n@mine 7 7 400"));
+    TileMap m;
+    ASSERT_TRUE(LoadTileMap(path, m));
+    ASSERT_EQ(m.plants.size(), 4u);
+    EXPECT_EQ(m.plants[0].kind, ResourceKind::Wood);
+    EXPECT_EQ(m.plants[0].col, 2);
+    EXPECT_EQ(m.plants[0].row, 3);
+    EXPECT_EQ(m.plants[0].amount, 80);
+    EXPECT_EQ(m.plants[1].amount, kDefaultTreeAmount);
+    EXPECT_EQ(m.plants[2].kind, ResourceKind::Food);
+    EXPECT_EQ(m.plants[2].amount, 30);
+    EXPECT_EQ(m.plants[3].amount, kDefaultFruitAmount);
+    EXPECT_EQ(m.mines.size(), 1u);   // mỏ vàng vẫn đọc riêng như cũ
+}
+
+TEST(MapDirectives, InvalidTreeAndFruitFailAndLeaveMapUntouched) {
+    const char* bad[] = { "@tree", "@tree 3", "@tree x y", "@tree 1 1 0", "@fruit 1 1 -4", "@fruit 1.5 2", "@tree 1 2 3 4", "@fruit 1 2 abc" };
+    for (const char* line : bad) {
+        TileMap m;
+        m.rows = 7;   // dấu hiệu "chưa bị đụng tới"
+        EXPECT_FALSE(LoadTileMap(WriteTempMap("badplant", MapText(line)), m)) << line;
+        EXPECT_EQ(m.rows, 7) << line;
+        EXPECT_TRUE(m.plants.empty()) << line;
+    }
+}
+
+TEST(MapDirectives, TreesOutsideMapAreSkippedAndReloadResets) {
+    TileMap m;
+    ASSERT_TRUE(LoadTileMap(WriteTempMap("plants_out", MapText("@tree 50 50\n@fruit -1 2\n@tree 2 2")), m));
+    ASSERT_EQ(m.plants.size(), 1u);
+    EXPECT_EQ(m.plants[0].col, 2);
+    ASSERT_TRUE(LoadTileMap(WriteTempMap("plants_none", MapText("@spawn 1.5 1.5")), m));
+    EXPECT_TRUE(m.plants.empty());   // nạp lại map khác thì cây cũ không còn
+}
+
+TEST(ResourceKinds, SizesNamesAndRates) {
+    EXPECT_EQ(ResourceTiles(ResourceKind::Gold), kMineTiles);
+    EXPECT_EQ(ResourceTiles(ResourceKind::Wood), 1);
+    EXPECT_EQ(ResourceTiles(ResourceKind::Food), 1);
+    EXPECT_EQ(DefaultResourceAmount(ResourceKind::Gold), kDefaultMineAmount);
+    EXPECT_EQ(DefaultResourceAmount(ResourceKind::Wood), kDefaultTreeAmount);
+    EXPECT_EQ(DefaultResourceAmount(ResourceKind::Food), kDefaultFruitAmount);
+    EXPECT_STREQ(ResourceName(ResourceKind::Gold), "Gold");
+    EXPECT_STREQ(ResourceName(ResourceKind::Wood), "Wood");
+    EXPECT_STREQ(ResourceName(ResourceKind::Food), "Food");
+    EXPECT_FLOAT_EQ(GatherRate(ResourceKind::Gold), kGatherPerSecond);
+    EXPECT_GT(GatherRate(ResourceKind::Food), GatherRate(ResourceKind::Gold));   // hái quả nhanh hơn đào vàng
+    EXPECT_LT(GatherRate(ResourceKind::Wood), GatherRate(ResourceKind::Gold));   // chặt gỗ chậm hơn
+}
+
+TEST(TreeNodes, OccupyOneTileAndFreeItWhenRemoved) {
+    GameState g = OpenGame();
+    const EntityId wood = g.AddResource(3, 4, 100, ResourceKind::Wood).id;
+    const EntityId fruit = g.AddResource(6, 7, 60, ResourceKind::Food).id;
+    const EntityId mine = g.AddResource(9, 9, 500).id;   // không ghi loại = mỏ vàng như cũ
+    EXPECT_EQ(g.FindResource(wood)->fp.w, 1);
+    EXPECT_EQ(g.FindResource(wood)->fp.h, 1);
+    EXPECT_EQ(g.FindResource(fruit)->kind, ResourceKind::Food);
+    EXPECT_EQ(g.FindResource(mine)->kind, ResourceKind::Gold);
+    EXPECT_EQ(g.FindResource(mine)->fp.w, kMineTiles);
+    EXPECT_TRUE(g.map.IsOccupied(3, 4));
+    EXPECT_FALSE(g.map.IsOccupied(3, 5));   // cây chỉ chiếm đúng một ô
+    EXPECT_FALSE(g.map.IsWalkableTile(3, 4));
+    EXPECT_TRUE(OccupancyConsistent(g));
+    EXPECT_TRUE(g.RemoveResource(wood));
+    EXPECT_TRUE(g.map.IsWalkableTile(3, 4));
+    EXPECT_TRUE(OccupancyConsistent(g));
+}
+
+TEST(TreeNodes, UnitsPathAroundATree) {
+    GameState g = OpenGame(5, 12);
+    g.AddResource(2, 5, 100, ResourceKind::Wood);
+    const EntityId id = AddUnit(g, Team::Player, Center(2, 1), "Soldier").id;
+    const Waypoint goal = Center(2, 10);
+    OrderMoveTo(g, *g.FindUnit(id), goal.x, goal.y);
+    int inside = 0;
+    const float t = RunUntil(g, 30.0f, [&] {
+        inside += UnitsInsideWalls(g);
+        const Unit* v = g.FindUnit(id);
+        return !v->hasMoveGoal && v->path.empty() && !v->pathPending;
+        });
+    EXPECT_GE(t, 0.0f);
+    EXPECT_EQ(inside, 0);   // đi vòng qua cây, không bao giờ đứng lên ô của nó
+    EXPECT_NEAR(g.FindUnit(id)->x, goal.x, 6.0f);
+}
+
+TEST(WorldInit, BuildsTreesAndFruitFromMap) {
+    GameState g;
+    g.unitTypes.LoadBuiltInDefaults();
+    g.buildingTypes.LoadBuiltInDefaults();
+    ASSERT_TRUE(LoadTileMap(WriteTempMap("w_plants", MapText("@tree 2 3 80\n@fruit 5 5\n@tree 7 7")), g.map));
+    InitializeWorld(g);
+    EXPECT_TRUE(g.economyActive);   // map chỉ có cây vẫn là ván có kinh tế (HUD hiện kho)
+    ASSERT_EQ(g.resources.size(), 3u);
+    int wood = 0, food = 0;
+    for (const auto& n : g.resources) {
+        (n.kind == ResourceKind::Wood ? wood : food)++;
+        EXPECT_EQ(n.fp.w, 1);
+        EXPECT_TRUE(g.map.IsOccupied(n.fp.row, n.fp.col));
+    }
+    EXPECT_EQ(wood, 2);
+    EXPECT_EQ(food, 1);
+    EXPECT_EQ(g.resources[0].amount, 80);
+    EXPECT_TRUE(OccupancyConsistent(g));
+    EXPECT_TRUE(IdsUniqueAndSorted(g));
+    EXPECT_EQ(g.Wood(Team::Player), 0);
+    EXPECT_EQ(g.Food(Team::Player), 0);
+}
+
+TEST(WorldInit, SkipsTreesOnWaterRockOrOverlappingThings) {
+    GameState g;
+    g.unitTypes.LoadBuiltInDefaults();
+    g.buildingTypes.LoadBuiltInDefaults();
+    g.map = MakeMap({ "..........", "..~.......", "...#......", "..........", "..........", "..........", "..........", "..........", "..........", ".........." });
+    g.map.mines = { { 4, 4, 100 } };   // mỏ chiếm hàng 4-5, cột 4-5
+    g.map.plants = {
+        { ResourceKind::Wood, 1, 2, 50 },   // trên nước
+        { ResourceKind::Wood, 2, 3, 50 },   // trên đá
+        { ResourceKind::Food, 4, 5, 50 },   // đè lên mỏ
+        { ResourceKind::Food, 0, 9, 50 },   // hợp lệ
+        { ResourceKind::Wood, 0, 9, 50 },   // đè lên cây vừa đặt
+        { ResourceKind::Wood, 8, 3, 50 },   // hợp lệ
+    };
+    InitializeWorld(g);
+    EXPECT_EQ(g.resources.size(), 3u);   // 1 mỏ + 2 cây hợp lệ
+    EXPECT_TRUE(OccupancyConsistent(g));
+}
+
+TEST(WorldInit, RestartClearsWoodAndFood) {
+    GameState g;
+    g.unitTypes.LoadBuiltInDefaults();
+    g.buildingTypes.LoadBuiltInDefaults();
+    ASSERT_TRUE(LoadTileMap(WriteTempMap("w_restart", MapText("@tree 2 3 80")), g.map));
+    InitializeWorld(g);
+    g.Wood(Team::Player) = 55;
+    g.Food(Team::Player) = 33;
+    InitializeWorld(g);
+    EXPECT_EQ(g.Wood(Team::Player), 0);
+    EXPECT_EQ(g.Food(Team::Player), 0);
+    EXPECT_EQ(g.resources[0].amount, 80);
+}
+
+TEST(WoodAndFood, StockAccessorsAreIndependent) {
+    GameState g;
+    g.Stock(Team::Player, ResourceKind::Wood) = 7;
+    g.Stock(Team::Player, ResourceKind::Food) = 9;
+    g.Stock(Team::Enemy, ResourceKind::Gold) = 3;
+    EXPECT_EQ(g.Wood(Team::Player), 7);
+    EXPECT_EQ(g.Food(Team::Player), 9);
+    EXPECT_EQ(g.Gold(Team::Player), 0);
+    EXPECT_EQ(g.Gold(Team::Enemy), 3);
+    EXPECT_EQ(g.Stock(Team::Enemy, ResourceKind::Wood), 0);
+}
+
+TEST(WoodAndFood, WorkerChopsAndDeliversWoodNotGold) {
+    GameState g = OpenGame(16, 24, 0);
+    Prebuilt(g, "Townhall", 2, 2);
+    const EntityId tree = g.AddResource(3, 9, 60, ResourceKind::Wood).id;
+    const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
+    OrderGather(*g.FindUnit(w), tree);
+    RunSeconds(g, 60.0f);
+    EXPECT_GT(g.Wood(Team::Player), 0);
+    EXPECT_EQ(g.Gold(Team::Player), 0);
+    EXPECT_EQ(g.Food(Team::Player), 0);
+    // Bảo toàn: mọi gỗ đã chặt nằm trong kho hoặc trên tay thợ.
+    const ResourceNode* node = g.FindResource(tree);
+    const int taken = 60 - (node ? node->amount : 0);
+    EXPECT_EQ(g.Wood(Team::Player) + g.FindUnit(w)->carrying, taken);
+}
+
+TEST(WoodAndFood, WorkerPicksFruitIntoFoodStock) {
+    GameState g = OpenGame(16, 24, 0);
+    Prebuilt(g, "Townhall", 2, 2);
+    const EntityId fruit = g.AddResource(3, 9, 40, ResourceKind::Food).id;
+    const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
+    OrderGather(*g.FindUnit(w), fruit);
+    RunSeconds(g, 60.0f);
+    EXPECT_EQ(g.Food(Team::Player), 40);   // hái hết cây quả, nộp đủ
+    EXPECT_EQ(g.Wood(Team::Player), 0);
+    EXPECT_EQ(g.Gold(Team::Player), 0);
+    EXPECT_TRUE(g.resources.empty());
+}
+
+TEST(WoodAndFood, DepletedTreeDisappearsAndFreesItsTile) {
+    GameState g = OpenGame(16, 24, 0);
+    Prebuilt(g, "Townhall", 2, 2);
+    const EntityId tree = g.AddResource(3, 9, 20, ResourceKind::Wood).id;
+    const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
+    OrderGather(*g.FindUnit(w), tree);
+    ASSERT_FALSE(g.map.IsWalkableTile(3, 9));
+    const float t = RunUntil(g, 60.0f, [&] { return g.resources.empty(); });
+    EXPECT_GE(t, 0.0f);
+    EXPECT_EQ(g.FindResource(tree), nullptr);
+    EXPECT_TRUE(g.map.IsWalkableTile(3, 9));   // chặt hết cây là mở được lối đi
+    EXPECT_TRUE(OccupancyConsistent(g));
+    RunSeconds(g, 30.0f);                      // nộp nốt rồi nghỉ
+    EXPECT_EQ(g.Wood(Team::Player), 20);
+    EXPECT_EQ(g.FindUnit(w)->job.kind, JobKind::None);
+}
+
+TEST(WoodAndFood, WoodcutterMovesToNextTreeNeverToAGoldMine) {
+    GameState g = OpenGame(16, 24, 0);
+    Prebuilt(g, "Townhall", 2, 2);
+    const EntityId first = g.AddResource(3, 9, 10, ResourceKind::Wood).id;
+    g.AddResource(5, 9, 100, ResourceKind::Wood);        // cây thứ hai, ở gần
+    g.AddResource(3, 7, 1000);                           // mỏ vàng còn gần hơn cả cây thứ hai
+    const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
+    OrderGather(*g.FindUnit(w), first);
+    RunSeconds(g, 90.0f);
+    EXPECT_EQ(g.Gold(Team::Player), 0);                  // chặt cây xong không tự đi đào vàng
+    EXPECT_EQ(g.FindResource(first), nullptr);
+    EXPECT_GT(g.Wood(Team::Player), 10);                 // đã sang cây thứ hai
+}
+
+TEST(WoodAndFood, GoldMinerNeverWandersOffToTrees) {
+    GameState g = OpenGame(16, 24, 0);
+    Prebuilt(g, "Townhall", 2, 2);
+    g.AddResource(3, 8, 10);                             // mỏ vàng nhỏ
+    g.AddResource(5, 6, 100, ResourceKind::Wood);        // cây gần hơn mọi thứ khác
+    g.AddResource(5, 8, 100, ResourceKind::Food);
+    const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
+    OrderGather(*g.FindUnit(w), g.resources[0].id);
+    RunSeconds(g, 60.0f);
+    EXPECT_EQ(g.Gold(Team::Player), 10);
+    EXPECT_EQ(g.Wood(Team::Player), 0);
+    EXPECT_EQ(g.Food(Team::Player), 0);
+    EXPECT_EQ(g.FindUnit(w)->job.kind, JobKind::None);   // hết mỏ vàng thì nghỉ
+}
+
+TEST(WoodAndFood, CargoOfAnotherKindIsDeliveredBeforeSwitching) {
+    GameState g = OpenGame(16, 24, 0);
+    Prebuilt(g, "Townhall", 2, 2);
+    const EntityId tree = g.AddResource(3, 9, 100, ResourceKind::Wood).id;
+    const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
+    g.FindUnit(w)->carrying = 6;                         // đang mang 6 vàng
+    g.FindUnit(w)->carryKind = ResourceKind::Gold;
+    OrderGather(*g.FindUnit(w), tree);
+    RunSeconds(g, 40.0f);
+    EXPECT_EQ(g.Gold(Team::Player), 6);                  // vàng cũ vào đúng kho vàng, không lẫn vào gỗ
+    EXPECT_GT(g.Wood(Team::Player), 0);
+}
+
+TEST(WoodAndFood, RightClickOnTreeOrdersChopping) {
+    GameState g = OpenGame(16, 24, 0);
+    Prebuilt(g, "Townhall", 2, 2);
+    const EntityId tree = g.AddResource(3, 9, 100, ResourceKind::Wood).id;
+    const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
+    g.FindUnit(w)->selected = true;
+    const Waypoint p = Center(3, 9);
+    IssueSmartOrder(g, p.x, p.y);
+    EXPECT_EQ(g.FindUnit(w)->job.kind, JobKind::Gather);
+    EXPECT_EQ(g.FindUnit(w)->job.target, tree);
+}
+
+TEST(WoodAndFood, HudStatusNamesTheResource) {
+    GameState g = OpenGame();
+    const EntityId id = AddUnit(g, Team::Player, Center(5, 5), "Worker").id;
+    Unit& u = *g.FindUnit(id);
+    u.job.kind = JobKind::Gather;
+    u.job.resource = ResourceKind::Wood;
+    EXPECT_EQ(HudUnitStatus(u), std::string("Chopping"));
+    u.job.resource = ResourceKind::Food;
+    EXPECT_EQ(HudUnitStatus(u), std::string("Picking fruit"));
+    u.job.resource = ResourceKind::Gold;
+    EXPECT_EQ(HudUnitStatus(u), std::string("Mining"));
+    u.job.returning = true;
+    u.carryKind = ResourceKind::Wood;
+    EXPECT_EQ(HudUnitStatus(u), std::string("Delivering wood"));
+    u.carryKind = ResourceKind::Food;
+    EXPECT_EQ(HudUnitStatus(u), std::string("Delivering food"));
+    u.carryKind = ResourceKind::Gold;
+    EXPECT_EQ(HudUnitStatus(u), std::string("Delivering gold"));
+}
+
+TEST(WorldInit, Map04HasForestFruitAndDesert) {
+    const std::string path = FindDataFile("Maps/Map04.txt");
+    if (path.empty()) { std::printf("      (skip: Maps/Map04.txt not found)\n"); return; }
+    GameState g;
+    g.unitTypes.LoadBuiltInDefaults();
+    g.buildingTypes.LoadBuiltInDefaults();
+    ASSERT_TRUE(LoadTileMap(path, g.map));
+    int desert = 0;
+    for (Tile t : g.map.data) desert += (t == Tile::Desert);
+    EXPECT_GT(desert, 50);
+    InitializeWorld(g);
+    EXPECT_TRUE(g.economyActive);
+    EXPECT_EQ(g.resources.size(), g.map.mines.size() + g.map.plants.size());   // không cây / mỏ nào bị bỏ qua vì đặt sai chỗ
+    int wood = 0, food = 0, gold = 0;
+    for (const auto& n : g.resources) {
+        if (n.kind == ResourceKind::Wood) ++wood;
+        else if (n.kind == ResourceKind::Food) ++food;
+        else ++gold;
+    }
+    EXPECT_GT(wood, 10);
+    EXPECT_GT(food, 3);
+    EXPECT_GE(gold, 1);
+    EXPECT_EQ(UnitsInsideWalls(g), 0);
+    EXPECT_TRUE(OccupancyConsistent(g));
+    EXPECT_TRUE(IdsUniqueAndSorted(g));
+
+    // Cho cả bốn thợ đi chặt cây gỗ đầu tiên: phải kiếm được gỗ thật, vàng giữ nguyên.
+    EntityId tree = kNoEntity;
+    for (const auto& n : g.resources) if (n.kind == ResourceKind::Wood) { tree = n.id; break; }
+    ASSERT_NE(tree, kNoEntity);
+    const int goldBefore = g.Gold(Team::Player);
+    for (auto& u : g.units) if (u.team == Team::Player && u.IsWorker()) OrderGather(u, tree);
+    RunSeconds(g, 90.0f);
+    EXPECT_GT(g.Wood(Team::Player), 50);
+    EXPECT_EQ(g.Gold(Team::Player), goldBefore);
     EXPECT_EQ(UnitsInsideWalls(g), 0);
 }

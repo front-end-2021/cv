@@ -3,9 +3,12 @@
 #include <SDL3/SDL_main.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
+#include <random>
 #include <string>
 
+#include "MapGen.h"
 #include "Utils.h"
 #include "camera/camera.h"
 #include "game/Alerts.h"
@@ -36,11 +39,23 @@ static bool StartSelectedMap(App& app) {
     MenuState& menu = app.menu;
     if (menu.selectedMap < 0 || menu.selectedMap >= static_cast<int>(menu.maps.size())) return false;
     const MapEntry& selected = menu.maps[static_cast<size_t>(menu.selectedMap)];
-    if (!LoadTileMap(selected.path, app.game.map)) {
+    std::string randomNotice;   // chỉ có khi chơi map ngẫu nhiên: báo seed để biết đường tạo lại đúng map đó
+    if (selected.path == kRandomMapPath) {
+        MapGenParams params;
+        params.seed = std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicks());
+        if (!GenerateRandomMap(params, app.game.map)) {
+            menu.message = "Khong tao duoc map ngau nhien.";
+            return false;
+        }
+        randomNotice = "Random map, seed " + std::to_string(params.seed);
+        SDL_Log("%s (%d x %d)", randomNotice.c_str(), params.rows, params.cols);
+    }
+    else if (!LoadTileMap(selected.path, app.game.map)) {
         menu.message = "Map khong hop le: " + selected.name;
         return false;
     }
     InitializeWorld(app.game);
+    if (!randomNotice.empty()) app.game.Notify(randomNotice);   // sau InitializeWorld vì nó xoá thông báo cũ
     app.lastTicks = SDL_GetTicks();
     app.screen = AppScreen::Game;
     SDL_SetWindowMouseGrab(app.window, true); // Khóa chuột vào cửa sổ khi bắt đầu chơi

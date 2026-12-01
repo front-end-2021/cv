@@ -2,15 +2,17 @@
 #include "game/GameState.h"
 
 // ===========================================================================
-// Thợ: đào mỏ, nộp kho, xây công trình.
+// Thợ: đào mỏ vàng, chặt cây lấy gỗ, hái cây lấy quả, nộp kho, xây công trình.
 //
 // Thợ là Unit có BuildSpeed > 0. Việc đang làm nằm ở Unit::job (WorkJob). Mỗi tick UpdateWorkerJob quyết định thợ
 // cần làm gì tiếp, và khi cần đi đâu thì xếp một yêu cầu tìm đường bình thường (OrderMoveTo, qua hàng đợi
 // game/PathService.h): việc di chuyển, né nhau, phát hiện kẹt... dùng lại nguyên code của lính.
 //
 //   Gather:  đi tới mỏ --(tới nơi)--> đào, mang dần tới đủ `carryCapacity` --> đi tới kho gần nhất --(tới nơi)--> nộp
-//            vàng vào kho của phe --> quay lại mỏ ... Mỏ cạn thì tự tìm mỏ khác gần đó (kAutoMineRadius), không còn
+//            hàng vào kho của phe --> quay lại mỏ ... Mỏ / cây cạn thì tự tìm nguồn CÙNG LOẠI khác gần đó (kAutoMineRadius), không còn
 //            thì bỏ việc (sau khi nộp nốt hàng đang mang). Chưa có kho thì đứng chờ, giữ hàng.
+//            Nguồn tài nguyên có ba loại (ResourceKind): vàng (mỏ), gỗ (cây), thức ăn (cây quả); mỗi chuyến thợ chỉ mang một loại.
+//            Đang mang loại này mà được giao đào loại khác thì thợ nộp hàng cũ trước rồi mới đi.
 //   Build:   đi tới công trình xây dở --(tới nơi)--> xây, tiến độ tăng theo BuildSpeed. Xong (hoặc công trình biến mất)
 //            thì rảnh.
 //
@@ -33,5 +35,7 @@ bool FindApproachPoint(const GameState& g, const Unit& u, const Footprint& fp, W
 
 // Kho chứa của phe `team` gần (x, y) nhất (đã xây xong). nullptr nếu không có.
 Building* FindNearestDepot(GameState& g, Team team, float x, float y);
-// Mỏ còn tài nguyên gần (x, y) nhất trong bán kính `radius`. nullptr nếu không có.
+// Nguồn tài nguyên loại `kind` còn hàng gần (x, y) nhất trong bán kính `radius`. nullptr nếu không có.
+ResourceNode* FindNearestResource(GameState& g, float x, float y, float radius, ResourceKind kind);
+// Mỏ vàng còn tài nguyên gần (x, y) nhất trong bán kính `radius`. nullptr nếu không có.
 ResourceNode* FindNearestMine(GameState& g, float x, float y, float radius);

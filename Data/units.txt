@@ -12,7 +12,7 @@
 #   cost      vang tra khi dua vao hang doi san xuat   (so nguyen >= 0)
 #   supply    so slot quan chiem giu                    (so nguyen >= 0)
 #   traintime giay de huan luyen xong mot don vi        (so > 0)
-#   buildspeed toc do lam viec theo %, 100 = binh thuong (so nguyen >= 0). > 0 nghia la THO: dao duoc, xay duoc
+#   buildspeed toc do lam viec theo %, 100 = binh thuong (so nguyen >= 0). > 0 nghia la THO: dao/chat/hai duoc, xay duoc
 #   carry     luong tai nguyen mang moi chuyen          (so nguyen >= 1, chi tho dung)
 #
 # Trong file map: "@spawn <cot> <hang> Soldier" hoac "@enemy <cot> <hang> Grunt".
@@ -42,7 +42,7 @@ cost = 50
 supply = 1
 traintime = 12
 
-# Tho: yeu, khong tu danh ai (aggro = 0), dao vang va xay cong trinh (buildspeed > 0).
+# Tho: yeu, khong tu danh ai (aggro = 0), dao vang, chat go (cay), hai qua (cay qua) va xay cong trinh (buildspeed > 0).
 [Worker]
 hp = 60
 armor = 0

@@ -31,7 +31,7 @@ Cách chạy
 Setup / init:       cmake -S . -B build/test-debug -DMINIRTS_BUILD_TESTS=ON
 Hoac theo cach sau: cmake -S . -B build/test-debug -DMINIRTS_BUILD_TESTS=ON -G Ninja -DCMAKE_BUILD_TYPE=Debug
 
-Build full: cmake --build build/test-debug --target AiTests AlertTests CombatTests EconomyTests FogTests PathingTests StressTest UiTests
+Build full: cmake --build build/test-debug --target AiTests AlertTests CombatTests EconomyTests FogTests MapGenTests PathingTests StressTest UiTests
             
 Chạy full: ctest --test-dir build/test-debug -C Debug --output-on-failure
 

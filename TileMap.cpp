@@ -60,11 +60,12 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
     std::vector<SpawnPoint> spawnTiles; // toạ độ ô; đổi sang pixel khi đã biết kích thước map
     std::vector<SpawnPoint> enemyTiles;
     std::vector<MineSpawn> loadedMines;
+    std::vector<PlantSpawn> loadedPlants;
     std::vector<BuildingSpawn> loadedBuildings;
     int loadedGold = 0;
     std::string line;
     int rows = 0, cols = 0;
-    const int maxTileCode = static_cast<int>(Tile::Rock);
+    const int maxTileCode = static_cast<int>(Tile::Desert);
     while (std::getline(file, line)) {
         const auto first = line.find_first_not_of(" \t\r");
         if (first == std::string::npos || line[first] == '#') continue;
@@ -104,6 +105,17 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
                 }
                 if (args.size() == 3 && (!dataparse::ParseInt(args[2], m.amount) || m.amount <= 0)) return bad("luong phai la so nguyen > 0");
                 loadedMines.push_back(m);
+            }
+            else if (name == "tree" || name == "fruit") {
+                // @tree / @fruit <cột> <hàng> [lượng]
+                PlantSpawn ps;
+                ps.kind = (name == "tree") ? ResourceKind::Wood : ResourceKind::Food;
+                ps.amount = DefaultResourceAmount(ps.kind);
+                if (args.size() < 2 || args.size() > 3 || !dataparse::ParseInt(args[0], ps.col) || !dataparse::ParseInt(args[1], ps.row)) {
+                    return bad("can <cot> <hang> [luong] la so nguyen");
+                }
+                if (args.size() == 3 && (!dataparse::ParseInt(args[2], ps.amount) || ps.amount <= 0)) return bad("luong phai la so nguyen > 0");
+                loadedPlants.push_back(ps);
             }
             else if (name == "building") {
                 // @building <Loại> <cột> <hàng> [player|enemy]
@@ -184,6 +196,11 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
     for (const auto& m : loadedMines) {
         if (!insideMap(m.row, m.col)) { SDL_Log("@mine (%d, %d) nam ngoai map, bo qua.", m.col, m.row); continue; }
         out.mines.push_back(m);
+    }
+    out.plants.clear();
+    for (const auto& pl : loadedPlants) {
+        if (!insideMap(pl.row, pl.col)) { SDL_Log("@%s (%d, %d) nam ngoai map, bo qua.", pl.kind == ResourceKind::Wood ? "tree" : "fruit", pl.col, pl.row); continue; }
+        out.plants.push_back(pl);
     }
     out.buildings.clear();
     for (const auto& b : loadedBuildings) {

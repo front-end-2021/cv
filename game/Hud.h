@@ -85,7 +85,7 @@ bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bo
 // Riêng chuột phải trên minimap thì ra lệnh (đi / tấn công / đào / tập kết) tới điểm tương ứng của bản đồ: xem MinimapRightClick.
 bool HandleHudRightClick(GameState& g, int windowW, int windowH, float x, float y);
 
-// Dòng trạng thái của một lính: "Idle", "Moving", "Attacking", "Holding position", "Attack-moving", "Mining", "Delivering gold", "Building"...
+// Dòng trạng thái của một lính: "Idle", "Moving", "Attacking", "Holding position", "Attack-moving", "Mining", "Chopping", "Picking fruit", "Delivering gold" / "Delivering wood" / "Delivering food", "Building"...
 std::string HudUnitStatus(const Unit& u);
 
 // Vẽ HUD (không gồm bộ đếm quân và banner thắng/thua: xem Render.cpp).

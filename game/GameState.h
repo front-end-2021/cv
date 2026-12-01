@@ -85,6 +85,8 @@ struct GameState {
 
     // ---- Kinh tế (game/Economy.h) ----
     int gold[static_cast<int>(Team::Count)] = { 0, 0 };
+    int wood[static_cast<int>(Team::Count)] = { 0, 0 };   // gỗ: thợ chặt cây (@tree) nộp vào kho
+    int food[static_cast<int>(Team::Count)] = { 0, 0 };   // thức ăn: thợ hái cây quả (@fruit) nộp vào kho
     bool economyActive = false;     // ván có kinh tế (map có công trình, mỏ hoặc vàng ban đầu): HUD hiện vàng và slot quân
     PlacementMode placement;
     bool attackMoveArmed = false;   // đã bấm A, đang chờ chuột trái chọn điểm Attack-move (game/Commands.h)
@@ -123,8 +125,8 @@ struct GameState {
     // Thêm công trình (đánh dấu các ô nó chiếm). Không kiểm tra gì: dùng PlaceBuilding (game/Construction.h) để đặt đúng luật.
     // Tham chiếu trả về mất hiệu lực ở lần AddBuilding kế tiếp.
     Building& AddBuilding(int typeIndex, int row, int col, Team team, bool complete);
-    // Thêm mỏ tài nguyên (đánh dấu các ô nó chiếm).
-    ResourceNode& AddResource(int row, int col, int amount);
+    // Thêm nguồn tài nguyên (đánh dấu các ô nó chiếm): mỏ vàng 2x2 ô (mặc định), hoặc cây lấy gỗ / cây lấy quả 1x1 ô tùy `kind`.
+    ResourceNode& AddResource(int row, int col, int amount, ResourceKind kind = ResourceKind::Gold);
     // Gỡ công trình / mỏ và trả các ô nó chiếm về cho bản đồ. Không hoàn tiền (xem DestroyBuilding trong game/Construction.h).
     bool RemoveBuilding(EntityId id);
     bool RemoveResource(EntityId id);
@@ -133,6 +135,17 @@ struct GameState {
     int StartCount(Team team) const { return startCount[static_cast<int>(team)]; }
     int& Gold(Team team) { return gold[static_cast<int>(team)]; }
     int Gold(Team team) const { return gold[static_cast<int>(team)]; }
+    int& Wood(Team team) { return wood[static_cast<int>(team)]; }
+    int Wood(Team team) const { return wood[static_cast<int>(team)]; }
+    int& Food(Team team) { return food[static_cast<int>(team)]; }
+    int Food(Team team) const { return food[static_cast<int>(team)]; }
+    // Kho của phe `team` theo loại tài nguyên (Gold / Wood / Food).
+    int& Stock(Team team, ResourceKind kind) {
+        return kind == ResourceKind::Wood ? Wood(team) : (kind == ResourceKind::Food ? Food(team) : Gold(team));
+    }
+    int Stock(Team team, ResourceKind kind) const {
+        return kind == ResourceKind::Wood ? Wood(team) : (kind == ResourceKind::Food ? Food(team) : Gold(team));
+    }
     // Hiện thông báo ngắn cho người chơi.
     void Notify(const std::string& text) { notice = text; noticeTimer = 2.5f; }
 };

@@ -54,6 +54,9 @@ public:
 	EntityId unreachableTargetId = kNoEntity; // bộ tự chọn mục tiêu bỏ qua kẻ này, tránh xin đường vô ích liên tục
 	float unreachableTimer = 0.0f;            // giây còn lại của khoảng "bỏ qua" đó
 
+	// ---- Được đồng bọn gọi tới giúp (xem game/Ai.h, CallForHelp) ----
+	bool calledToHelp = false;   // đang đuổi theo mục tiêu do được gọi tới giúp: được phép chạy xa hơn bình thường (kCalledLeash). ClearTarget() xóa cờ này
+
 	// ---- Phát hiện kẹt (xem game/Movement.cpp) ----
 	float stuckTimer = 0.0f;     // thời gian đã trôi trong cửa sổ theo dõi hiện tại
 	float stuckRefX = 0.0f;      // vị trí đầu cửa sổ: so với chỗ đang đứng để biết lính có nhích được không

@@ -15,14 +15,16 @@ class Building;
 //   Visible:    đang nằm trong tầm nhìn (Entity::Vision) của lính hoặc công trình phe ta -> vẽ rõ, thấy cả lính địch
 //
 // Cách tính (UpdateFog, mỗi tick mô phỏng): mọi ô Visible về Explored, rồi mỗi lính còn sống và mỗi công trình (cả móng đang xây) của phe ta
-// làm các ô có TÂM nằm trong bán kính Vision quanh nó thành Visible. Tầm nhìn là hình tròn, không bị tường / nước / đá che. Bán kính tối thiểu là một ô,
-// nên ô lính đang đứng luôn Visible kể cả khi Vision = 0. Ô đã Explored không bao giờ quay về Unexplored (trừ khi dựng lại ván: ResetFog).
+// làm các ô có TÂM nằm trong bán kính Vision quanh nó VÀ có đường nhìn tới (Sight.h) thành Visible. Tầm nhìn là hình tròn nhưng bị che: công trình (của cả hai phe),
+// cây (gỗ và quả) và đá chặn đường nhìn nên phần nằm sau chúng vẫn tối (bản thân vật che thì thấy được); nước và mỏ vàng không che. Công trình phe ta nhìn ra từ
+// trong lòng nó. Bán kính tối thiểu là một ô, nên ô lính đang đứng luôn Visible kể cả khi Vision = 0. Ô đã Explored không bao giờ quay về Unexplored (trừ khi dựng lại ván: ResetFog).
 //
-// Sương mù chỉ ảnh hưởng PHE TA: AI địch nhìn thấy mọi thứ. Nó có tác dụng ở bốn nơi:
+// Sương mù chỉ ảnh hưởng PHE TA: AI địch không có sương mù (nhưng cũng bị vật che chặn đường nhìn: lính địch chỉ tự phát hiện lính ta khi có đường nhìn, xem game/Ai.h). Nó có tác dụng ở năm nơi:
 //   - vẽ: lớp phủ đen / mờ lên bản đồ, lính địch ngoài tầm nhìn và công trình địch chưa từng thấy không được vẽ (game/Render.cpp, game/Minimap.cpp)
 //   - bấm chuột: không bấm trúng / tấn công được lính địch đang khuất (FindEnemyAt trong game/Orders.cpp)
 //   - tự chọn mục tiêu của lính phe ta: không tự đánh lính địch mà phe ta không nhìn thấy (game/Ai.cpp)
 //   - công trình địch: nhớ "đã từng thấy" (Building::seenByPlayer); đã thấy rồi thì còn vẽ (mờ) kể cả khi khuất
+//   - đặt nhà: không đặt được lên ô chưa khám phá (CheckPlacement trong game/Construction.cpp)
 //
 // Tắt (FogOfWar::enabled = false, mặc định của GameState) thì MỌI hàm truy vấn bên dưới coi như thấy hết, nên code và test cũ không đổi gì.
 // main.cpp bật sương mù khi khởi động game. Lưới được dựng lại mỗi ván mới (InitializeWorld gọi ResetFog).

@@ -215,7 +215,8 @@ namespace {
         for (int row = p.row; row < p.row + type.height; ++row) {
             for (int col = p.col; col < p.col + type.width; ++col) {
                 const SDL_FRect cell = { static_cast<float>(col) * ts - camX, static_cast<float>(row) * ts - camY, ts, ts };
-                if (IsTileBuildable(g, row, col)) SDL_SetRenderDrawColor(r, 60, 220, 90, 120);
+                // Ô chưa khám phá luôn đỏ (không xây được, và không lộ địa hình dưới lớp đen: xem CheckPlacement).
+                if (IsTileBuildable(g, row, col) && IsTileExplored(g, row, col)) SDL_SetRenderDrawColor(r, 60, 220, 90, 120);
                 else                              SDL_SetRenderDrawColor(r, 235, 60, 60, 150);
                 SDL_RenderFillRect(r, &cell);
             }

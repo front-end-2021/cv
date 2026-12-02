@@ -51,6 +51,9 @@ struct TileMap {
     // Lớp "ô bị chiếm" phủ lên địa hình: công trình và mỏ đánh dấu các ô chúng đứng lên (game/GameState.cpp).
     // Ô bị chiếm KHÔNG đi được, nên A*, FlowField, kiểm tra tầm nhìn và va chạm đều tự coi nó là vật cản. Rỗng (hoặc sai kích thước) = không có ô nào bị chiếm.
     std::vector<std::uint8_t> occupied;
+    // Lớp "ô che tầm nhìn" do công trình và cây (gỗ, quả) đánh dấu, cùng chỗ và cùng lúc với `occupied` (game/GameState.cpp); mỏ vàng không che (ResourceBlocksSight).
+    // KHÔNG gồm đá: đá lấy thẳng từ địa hình (BlocksSight). Nước không che. Rỗng (hoặc sai kích thước) = không có ô nào bị che bởi công trình / cây.
+    std::vector<std::uint8_t> sightBlockers;
 
     bool Empty() const { return rows <= 0 || cols <= 0; }
     float WorldW() const { return static_cast<float>(cols) * tileSize; }
@@ -63,7 +66,12 @@ struct TileMap {
     void SetOccupied(int row, int col, bool value);
     // Đánh dấu / bỏ đánh dấu hình chữ nhật w x h ô, góc trên-trái ở (row, col); ô ngoài bản đồ bị bỏ qua.
     void SetFootprintOccupied(int row, int col, int w, int h, bool value);
-    void ClearOccupancy() { occupied.clear(); }
+    void ClearOccupancy() { occupied.clear(); sightBlockers.clear(); }
+
+    // Ô (row, col) có che tầm nhìn không: đá, hoặc ô công trình / cây đã đánh dấu. Ngoài bản đồ -> có (xem Sight.h).
+    bool BlocksSight(int row, int col) const;
+    // Đánh dấu / bỏ đánh dấu hình chữ nhật w x h ô là che tầm nhìn (công trình, cây); ô ngoài bản đồ bị bỏ qua.
+    void SetFootprintBlocksSight(int row, int col, int w, int h, bool value);
 
     // Ô (hàng, cột) có đi được không (ngoài bản đồ, nước, đá, hoặc đang bị công trình/mỏ chiếm -> không).
     bool IsWalkableTile(int row, int col) const;

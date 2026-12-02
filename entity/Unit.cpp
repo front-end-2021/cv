@@ -55,6 +55,7 @@ void Unit::ApplyType(const UnitType& type, int typeIndex) {
 void Unit::ClearTarget() {
     attackTargetId = kNoEntity;
     autoTarget = false;
+    calledToHelp = false;
     path.clear();
     hasMoveGoal = false;
     unstickCount = 0;

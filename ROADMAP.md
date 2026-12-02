@@ -10,7 +10,7 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 | | Nội dung | Trạng thái | Tiến độ |
 |---|---|:---:|:---:|
 | 1 | Sprite 2D + trạng thái Idle / Walk / Attack | ⬜ | 0/3 |
-| 5 | Giao diện & tầm nhìn | ⬜ | 3/7 |
+| 5 | Giao diện & tầm nhìn | 🟡 | 6/7 |
 | 6 | AI, luật chơi & đóng gói | 🟡 | 2/11 |
 
 ---
@@ -28,24 +28,24 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 - [x] Ctrl+số cũng lưu/nhóm được nhà — _`SaveControlGroup` lưu lính đang chọn, hoặc công trình đang chọn nếu không chọn lính nào; số gọi lại đúng các nhà đó; nhà bị phá tự rơi khỏi nhóm; nút nhóm trên HUD dùng được. Bấm số của nhóm nhà đang chọn không còn tự huấn luyện (mục 25d)_
 - [x] Khi lưu nhóm xong, ấn số đó rồi ấn phím cách thì màn hình nhảy tới đơn vị đầu tiên nhóm đó — _cơ chế `Space` → `FocusCameraOnSelection` (lấy thứ có id nhỏ nhất đang chọn, tức thành viên đầu nhóm) đã có từ trước cho nhóm lính; nay chạy đúng cả với nhóm nhà và được khóa bằng test `ControlGroupFocus`_
 - [x] Ấn phím H trở về nhà chính — _camera căn giữa nhà chính (`FindMainBase`), không đổi vùng chọn. **Hold position đã chuyển từ H sang D** để nhường phím (mục 25b)_
-- [ ] line-of-sight: công trình, cây, đá che tầm nhìn cho tất cả unit
-- [ ] Luật đặt nhà xét sương mù
-- [ ] Kẻ địch gọi đồng bọn khi bị đánh
+- [x] line-of-sight: công trình, cây, đá che tầm nhìn cho tất cả unit — _module mới `Sight.h/.cpp` (`HasSightLine`); sương mù chỉ làm sáng ô mà từng lính / công trình phe ta có đường nhìn tới, và lính địch chỉ tự phát hiện lính ta khi có đường nhìn. Che: đá, công trình, cây gỗ, cây quả; mỏ vàng và nước không che (mục 26a–c)_
+- [x] Luật đặt nhà xét sương mù — _phe ta không đặt được móng lên ô chưa khám phá (`PlaceResult::Unexplored`, bóng mờ đỏ + thông báo); lính địch đang khuất không chặn việc đặt (mục 26d)_
+- [x] Kẻ địch gọi đồng bọn khi bị đánh — _`CallForHelp` (game/Ai.*): đồng bọn rảnh trong 384 px quanh nạn nhân quay sang đánh kẻ đánh, được đuổi xa hơn thường lệ rồi tự về chỗ cũ (mục 26e)_
 - [ ] Tileset thật + autotile ở rìa cỏ/nước (hiện vẽ ô màu phẳng)
 
 ## Bước 6 — AI, luật chơi & đóng gói 🟡
 
 - [ ] AI địch: build order đơn giản — _hạ tầng đã sẵn sàng và dùng chung hai phe: vàng/slot quân theo `Team`, `PlaceBuilding`, `EnqueueUnit`, `OrderGather` đều nhận phe, không gắn với người chơi_
 - [ ] AI địch: đợt tấn công theo timer
-- [x] AI địch: phòng thủ khi bị đánh (tự phát hiện, đánh trả, bỏ cuộc khi bị kéo quá xa, về chỗ cũ)
 - [ ] Tạm dừng
 - [ ] Chọn tốc độ game — _nay làm được bằng cách nhân `frameDt` trước khi dồn vào bộ tích lũy tick_
-- [ ] Âm thanh (SDL3 audio)
 - [ ] Save/load
 - [ ] Cài đặt
 - [ ] Khi nào game kết thúc thì mới được ấn Phím R
-- [x] Map có điểm xuất phát, kẻ địch và loại đơn vị (`@spawn`, `@enemy`, `@target` là tên cũ vẫn dùng được)
 - [ ] Map có header đầy đủ: tên, số người chơi, mỏ tài nguyên — _mỏ (`@mine`), vàng (`@gold`) và công trình (`@building`) đã có; còn thiếu tên và số người chơi_
+- [x] Map có điểm xuất phát, kẻ địch và loại đơn vị (`@spawn`, `@enemy`, `@target` là tên cũ vẫn dùng được)
+- [x] AI địch: phòng thủ khi bị đánh (tự phát hiện, đánh trả, bỏ cuộc khi bị kéo quá xa, về chỗ cũ)
+- [ ] Âm thanh (SDL3 audio)
 
 ---
 
@@ -76,8 +76,8 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
     1. mép sương mù là các bậc thang theo ô, chưa làm mờ mép;
     2. Công trình dùng `Entity::Vision` mặc định (320px) vì `Data/buildings.txt` chưa có khóa `vision`; `Detection` vẫn chưa dùng (chưa có lính tàng hình);
     3. Công trình địch "được nhớ" chỉ là cờ đã-từng-thấy và được vẽ ở trạng thái HIỆN TẠI chứ không phải ảnh chụp lần thấy cuối: khi làm công trình bị phá hoặc AI biết xây, công trình địch bị phá / mới xây lúc khuất sẽ biến mất / hiện ra ngay — cần lưu ảnh chụp lúc đó;
-    4. Chỉ PHE TA bị sương mù, AI địch thấy hết (vô hại hiện giờ vì nó chỉ phản ứng trong `aggro`); bộ đếm "Enemy x/y" ở góc trên vẫn lộ số lính địch còn sống;
-    5. Đặt công trình vẫn được trên ô chưa khám phá (luật đặt nhà không xét sương mù) và đường đi (A*, FlowField) biết cả bản đồ, nên lệnh đi tới vùng tối vẫn tìm đường bình thường;
+    4. Chỉ PHE TA bị sương mù; AI địch không có sương mù nhưng bị vật che chặn đường nhìn (mục 26c); bộ đếm "Enemy x/y" ở góc trên vẫn lộ số lính địch còn sống;
+    5. Đường đi (A*, FlowField) biết cả bản đồ, nên lệnh đi tới vùng tối vẫn tìm đường bình thường (luật đặt nhà thì đã xét sương mù: mục 26d);
     6. Lính đang đuổi một mục tiêu bước vào vùng khuất vẫn đuổi tiếp theo ID, và vẫn đánh trả kẻ đánh mình từ ngoài tầm nhìn (qua `lastAttackerId`);
     1. `UpdateFog` chạy MỖI TICK với chi phí O(số ô + số nguồn x diện tích tầm nhìn), chưa tối ưu (cập nhật thưa / chỉ ô thay đổi), chưa đo trên bản đồ rất lớn;
     1. Bật lại sương mù bằng F giữ phần đã khám phá nhưng đoạn đường đi lúc đang tắt không được tính là đã khám phá;
@@ -92,11 +92,18 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
     5. (e) `Space` vẫn được đọc theo trạng thái GIỮ phím mỗi khung hình (`Game.cpp`) nên giữ Space là camera bị ghim vào vùng chọn, mũi tên không cuộn được; "đầu nhóm" = id nhỏ nhất (thứ tự lưu), không phải thứ tự chọn lúc lưu hay gần camera nhất;
     6. (f) kiểm bằng SDL giả + GoogleTest rút gọn dựng lại + ASan/UBSan: `UiTests` 189 (146 cũ, 1 test cũ về "nhóm không chứa nhà" được viết lại, thêm test mới), `AiTests` 90, `CombatTests` 79, `EconomyTests` 50, `PathingTests` 22, `AlertTests` 39, `FogTests` 36, `MapGenTests` 18, `AnimationTests` 17 và `StressTest` đều đạt, không có lỗi bộ nhớ / UB. `main.cpp` (nối phím D / H) chỉ được biên dịch kiểm tra (`-fsyntax-only` với SDL giả mở rộng); `CMakeLists.txt` không đổi (không thêm file) nên vẫn chưa chạy qua cmake; HUD (nhãn `[D]`, dòng gợi ý phím mới) chưa xem bằng mắt.
 
+26. **Đường nhìn, luật đặt nhà xét sương mù, kẻ địch gọi đồng bọn (bước 5)** — đã làm nhưng còn các giới hạn:
+    1. (a) Vật che = đá, mọi công trình (kể cả móng, của cả hai phe), cây gỗ và cây quả; **mỏ vàng và nước không che** (chỉnh ở `ResourceBlocksSight` trong `Common.h` và `TileMap::BlocksSight`). Đường nhìn là đoạn thẳng từ vị trí chính xác của lính (hoặc tâm công trình) tới TÂM ô đích, bỏ qua ô đứng và ô đích nên mặt tường / thân cây vẫn thấy; vì thế mép tối quanh góc vật che hơi "chặt" (ô chỉ hở một góc có thể vẫn tối). Đoạn đi đúng qua góc chung bốn ô chỉ bị chặn khi cả hai ô chéo đều che. Lớp `TileMap::sightBlockers` do `AddBuilding / AddResource / Remove*` giữ nên cây bị đốn hết gỗ mở tầm nhìn ở lần `UpdateFog` kế tiếp; code sửa thẳng `map.occupied` mà không qua các hàm đó thì vật đó không che;
+    2. (b) công trình phe ta nhìn ra từ trong lòng nó (các ô của chính nó không che nó) nhưng vẫn bị công trình / cây khác che; lính không che lính;
+    3. (c) AI địch không có sương mù nhưng chỉ tự phát hiện lính ta khi có đường nhìn tới (`FindNearestFoe` / `FindFoeInReach`); đánh trả kẻ vừa đánh mình và đi giúp đồng bọn thì không cần đường nhìn. Đường nhìn của AI địch luôn bật, kể cả khi bấm F tắt sương mù; lính phe ta vẫn dùng tầm nhìn chung của sương mù khi tự chọn mục tiêu (sương mù tắt thì không bị hạn chế);
+    4. (d) luật đặt nhà (sương mù đang bật): phe ta không đặt móng lên ô chưa khám phá (`PlaceResult::Unexplored`, kiểm TRƯỚC địa hình và chỗ bị chiếm nên không lộ gì dưới lớp đen; bóng mờ đỏ cả ô chưa khám phá); ô đã khám phá nhưng đang khuất thì đặt được; lính địch đang khuất không chặn đặt (móng đè lên thì nó bị đẩy ra như mọi lính). Phe địch và công trình dựng sẵn từ file map không bị ràng buộc (`CheckPlacement(..., respectFog)`). Còn rò rỉ nhỏ: công trình địch chưa từng thấy mà nằm trên ô đã khám phá vẫn báo `Occupied` (AI chưa biết xây nên chưa xảy ra);
+    5. (e) gọi đồng bọn: lính địch bị đánh (kể cả đòn giết chết nó) thì mọi đồng bọn RẢNH (không có mục tiêu, không giữ vị trí, `AggroRange` > 0) cách nó không quá `kCallForHelpRadius` (384 px = 6 ô) và cách kẻ đánh không quá `kCalledLeash` (576 px) quay sang đánh kẻ đó, kể cả khi không nhìn thấy nó, và được đuổi xa hơn thường lệ (`Unit::calledToHelp`, xóa khi bỏ mục tiêu); đánh xong tự về chỗ cũ. Giới hạn: không kéo lính đang đánh người khác, mỗi đòn gọi một lần (chưa có "báo động cả trại" hay trí nhớ), bán kính tính từ chỗ nạn nhân đang đứng (nó đã tự tiến tới kẻ đánh thì tâm vòng dời theo), không tính vật cản (đồng bọn sau tường vẫn được gọi nhưng phải đi vòng), lính phe ta không gọi nhau; công trình địch chưa bị tấn công được;
+    6. (f) kiểm bằng SDL giả + GoogleTest rút gọn + ASan/UBSan: `SightTests` 24 (mới), `FogTests` 53, `AiTests` 110, `CombatTests` 84, `UiTests` 189, `EconomyTests` 50, `PathingTests` 22, `AlertTests` 39, `MapGenTests` 18, `AnimationTests` 17 và `StressTest` đều đạt; oracle stress của sương mù nay có đá, cây, mỏ và tính đường nhìn bằng hình học độc lập. `UpdateFog` đo bằng bản `-O2`: khoảng 0,2 ms (80 lính, bản đồ 48 x 48) và 0,9 ms (300 lính, bản đồ 120 x 120) mỗi lần. `CMakeLists.txt` có thêm `Sight.h / Sight.cpp` và target `SightTests` nhưng vẫn chưa chạy qua cmake; phần vẽ (ô đỏ của bóng mờ, sương mù có vật che) chưa xem bằng mắt.
 
 ## Đề xuất thứ tự tiếp theo
 
 1. **Cho lính tấn công công trình** (mục 13): cần để công trình địch có ý nghĩa và để người chơi mất được căn cứ. Rẻ vì `DestroyBuilding`, máu và giáp của công trình đã có. Khi làm nhớ gọi `RegisterAttackAlert(..., true)` (mục 23) và lưu ảnh chụp công trình địch trong sương mù (mục 24c).
 2. **Bước 1 (sprite thật)** khi đã có art và chốt layout sprite sheet; nên đưa luôn clip animation vào `Data/units.txt`.
-3. **Phần còn lại của bước 5 và tạm dừng**: tileset thật + autotile (cần art); tạm dừng (bước 6) là việc rẻ và cải thiện trải nghiệm nhiều. HUD, Ctrl+số (kể cả nhóm nhà), số rồi Space tới nhóm, phím H về nhà chính, Shift+click, double-click chọn cùng loại, minimap, thông báo bị tấn công và fog of war đã xong (xem mục 21–25 về giới hạn).
+3. **Phần còn lại của bước 5 và tạm dừng**: tileset thật + autotile (cần art); tạm dừng (bước 6) là việc rẻ và cải thiện trải nghiệm nhiều. HUD, Ctrl+số (kể cả nhóm nhà), số rồi Space tới nhóm, phím H về nhà chính, Shift+click, double-click chọn cùng loại, minimap, thông báo bị tấn công, fog of war, đường nhìn bị che, luật đặt nhà xét sương mù và kẻ địch gọi đồng bọn đã xong (xem mục 21–26 về giới hạn).
 4. **Cải thiện nhanh ở bước 5** (phần còn lại): thông báo bị tấn công (minimap đã có thể nháy chấm / vùng bị đánh), tạm dừng. Rẻ nhưng cải thiện trải nghiệm nhiều. HUD, Ctrl+số, Shift+click, double-click chọn cùng loại và minimap đã xong (xem mục 21 và 23 về giới hạn).
 5. Sau đó **AI kinh tế (bước 6)**: AI dùng lại `PlaceBuilding`, `EnqueueUnit`, `OrderGather`, `IssueBuildOrder` đã dùng chung hai phe.

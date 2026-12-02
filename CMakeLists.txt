@@ -26,6 +26,7 @@ set(MINIRTS_CORE_SOURCES
     MapGen.h MapGen.cpp
     Pathfinder.h Pathfinder.cpp
     FlowField.h FlowField.cpp
+    Sight.h Sight.cpp
     Utils.h Utils.cpp
     camera/camera.h camera/camera.cpp
     entity/Team.h entity/Animation.h
@@ -143,6 +144,9 @@ if(MINIRTS_BUILD_TESTS)
 
     # 10. Target AnimationTests: clip animation (số khung, fps, khung trúng đòn) khai báo theo loại đơn vị trong Data/units.txt
     add_minirts_test(AnimationTests tests/AnimationTests.cpp GTest::gtest_main)
+
+    # 11. Target SightTests: đường nhìn bị công trình / cây / đá che (bước 5; dùng cho sương mù và AI địch)
+    add_minirts_test(SightTests tests/SightTests.cpp GTest::gtest_main)
 endif()
 
 # ==============================================================================

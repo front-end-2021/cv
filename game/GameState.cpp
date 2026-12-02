@@ -30,6 +30,7 @@ Building& GameState::AddBuilding(int typeIndex, int row, int col, Team team, boo
     Building& b = buildings.back();
     b.id = nextEntityId++;
     map.SetFootprintOccupied(b.fp.row, b.fp.col, b.fp.w, b.fp.h, true);
+    map.SetFootprintBlocksSight(b.fp.row, b.fp.col, b.fp.w, b.fp.h, true); // công trình che tầm nhìn (Sight.h)
     return b;
 }
 
@@ -38,6 +39,7 @@ ResourceNode& GameState::AddResource(int row, int col, int amount, ResourceKind 
     ResourceNode& n = resources.back();
     n.id = nextEntityId++;
     map.SetFootprintOccupied(n.fp.row, n.fp.col, n.fp.w, n.fp.h, true);
+    if (ResourceBlocksSight(kind)) map.SetFootprintBlocksSight(n.fp.row, n.fp.col, n.fp.w, n.fp.h, true); // cây che tầm nhìn, mỏ vàng thì không
     return n;
 }
 
@@ -45,6 +47,7 @@ bool GameState::RemoveBuilding(EntityId id) {
     auto it = std::lower_bound(buildings.begin(), buildings.end(), id, [](const Building& b, EntityId vl) { return b.id < vl; });
     if (it == buildings.end() || it->id != id) return false;
     map.SetFootprintOccupied(it->fp.row, it->fp.col, it->fp.w, it->fp.h, false);
+    map.SetFootprintBlocksSight(it->fp.row, it->fp.col, it->fp.w, it->fp.h, false);
     buildings.erase(it);
     return true;
 }
@@ -53,6 +56,7 @@ bool GameState::RemoveResource(EntityId id) {
     auto it = std::lower_bound(resources.begin(), resources.end(), id, [](const ResourceNode& n, EntityId vl) { return n.id < vl; });
     if (it == resources.end() || it->id != id) return false;
     map.SetFootprintOccupied(it->fp.row, it->fp.col, it->fp.w, it->fp.h, false);
+    if (ResourceBlocksSight(it->kind)) map.SetFootprintBlocksSight(it->fp.row, it->fp.col, it->fp.w, it->fp.h, false);
     resources.erase(it);
     return true;
 }

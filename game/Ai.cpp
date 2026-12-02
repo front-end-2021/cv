@@ -1,5 +1,7 @@
 #include "game/Ai.h"
+#include <algorithm>
 #include <cmath>
+#include "Sight.h"
 #include "game/Fog.h"
 #include "game/PathService.h"
 
@@ -8,9 +10,12 @@ Unit* FindNearestFoe(GameState& g, const Unit& self, float radius, EntityId igno
     float bestDist = radius;
     for (auto& o : g.units) {
         if (o.team == self.team || !o.IsAlive() || o.id == ignore) continue;
-        if (self.team == Team::Player && !IsUnitVisibleToPlayer(g, o)) continue; // lính phe ta không tự đánh kẻ địch đang khuất trong sương mù (AI địch nhìn thấy hết)
+        if (self.team == Team::Player && !IsUnitVisibleToPlayer(g, o)) continue; // lính phe ta không tự đánh kẻ địch đang khuất trong sương mù
         const float d = self.DistanceTo(o);
-        if (d <= bestDist) { bestDist = d; best = &o; }
+        if (d > bestDist) continue;
+        if (self.team == Team::Enemy && !sight::HasSightLine(g.map, self.x, self.y, o.x, o.y)) continue; // lính địch không thấy kẻ bị công trình / cây / đá che
+        bestDist = d;
+        best = &o;
     }
     return best;
 }
@@ -22,7 +27,10 @@ Unit* FindFoeInReach(GameState& g, const Unit& self, EntityId ignore) {
         if (o.team == self.team || !o.IsAlive() || o.id == ignore || !self.InAttackRange(o)) continue;
         if (self.team == Team::Player && !IsUnitVisibleToPlayer(g, o)) continue;
         const float d = self.DistanceTo(o);
-        if (d < bestDist) { bestDist = d; best = &o; }
+        if (d >= bestDist) continue;
+        if (self.team == Team::Enemy && !sight::HasSightLine(g.map, self.x, self.y, o.x, o.y)) continue;
+        bestDist = d;
+        best = &o;
     }
     return best;
 }
@@ -35,7 +43,29 @@ namespace {
     }
 }
 
+int CallForHelp(GameState& g, const Unit& victim, EntityId attackerId) {
+    if (victim.team != Team::Enemy) return 0;
+    const Unit* attacker = g.FindUnit(attackerId);
+    if (!attacker || !attacker->IsAlive() || attacker->team == victim.team) return 0;
+    int answered = 0;
+    for (auto& a : g.units) {
+        if (a.team != victim.team || a.id == victim.id || !a.IsAlive() || a.state == UnitState::Dead) continue;
+        if (a.AggroRange <= 0.0f || a.IsHolding() || a.HasTarget()) continue;      // thợ không đánh; lính giữ vị trí không rời chỗ; lính đang có việc đánh thì thôi
+        if (a.unreachableTargetId == attackerId) continue;                          // đã biết không có đường lại gần kẻ này
+        if (a.DistanceTo(victim) > kCallForHelpRadius || a.DistanceTo(*attacker) > kCalledLeash) continue;
+        EngageAuto(a, attackerId);
+        a.calledToHelp = true;
+        ++answered;
+    }
+    return answered;
+}
+
 void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
+    // Vừa bị đánh: gọi đồng bọn (kể cả khi chính đòn đó giết chết mình, nên làm trước khi xét còn sống hay không).
+    if (u.helpCallPending) {
+        u.helpCallPending = false;
+        if (u.team == Team::Enemy) CallForHelp(g, u, u.lastAttackerId);
+    }
     if (!u.IsAlive() || u.state == UnitState::Dead) return;
     const bool aiControlled = (u.team == Team::Enemy);
 
@@ -51,8 +81,8 @@ void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
         if (!target || !target->IsAlive()) {
             u.ClearTarget();
         }
-        // 1. Mục tiêu tự chọn mà chạy quá xa -> bỏ cuộc (lệnh do người chơi ra thì đuổi tới cùng).
-        else if (u.autoTarget && u.DistanceTo(*target) > u.AggroRange * kLeashFactor) {
+        // 1. Mục tiêu tự chọn mà chạy quá xa -> bỏ cuộc (lệnh do người chơi ra thì đuổi tới cùng). Lính được đồng bọn gọi tới giúp được đuổi xa hơn (kCalledLeash).
+        else if (u.autoTarget && u.DistanceTo(*target) > std::max(u.AggroRange * kLeashFactor, u.calledToHelp ? kCalledLeash : 0.0f)) {
             u.ClearTarget();
             u.lastAttackerId = kNoEntity; // bỏ luôn mối thù, nếu không sẽ bị kéo lại ngay tick sau
         }

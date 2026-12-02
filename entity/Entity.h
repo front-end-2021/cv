@@ -62,6 +62,8 @@ public:
 	EntityId lastAttackerId = kNoEntity;
 	float grudgeTimer = 0.0f;
 	static constexpr float kGrudgeTime = 4.0f;
+	// true từ lúc bị đánh tới khi bộ não AI (game/Ai.cpp) xử lý xong: lính địch bị đánh dùng nó để gọi đồng bọn đang rảnh tới giúp (CallForHelp). Lính phe ta không dùng.
+	bool helpCallPending = false;
 
 	bool IsAlive() const { return HpValue > 0; }
 	// Khiên đỡ trước; phần còn lại trừ giáp (tối thiểu 1) rồi mới trừ máu.

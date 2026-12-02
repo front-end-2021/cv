@@ -7,6 +7,7 @@
 //   - kịch bản mô phỏng: Stop giữa đường / lúc đào mỏ, Hold không đuổi theo, Attack-move đánh dọc đường rồi tới đích
 //     (kể cả khi gặp địch không với tới được), nhóm nhỏ và nhóm dùng FlowField
 //   - stress ngẫu nhiên: lệnh bừa trên bản đồ bừa, kiểm các bất biến (không ai trong tường, lính Hold không bao giờ tự đi...)
+//   - kẻ địch gọi đồng bọn khi bị đánh (CallForHelp) và đường nhìn của kẻ địch bị tường che, chạy bằng mô phỏng thật (cuối file)
 // Chạy: CombatTests (thêm --gtest_filter=... để chọn). Số ván stress: biến môi trường COMBAT_STRESS_SCENARIOS (mặc định 40).
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -1249,4 +1250,105 @@ TEST(CombatStress, AttackMoveAlwaysEndsEvenWhenGoalIsUnreachable) {
         });
         ASSERT_GE(t, 0.0f) << "scenario " << s << ": a unit is still attack-moving / walking after 120 s";
     }
+}
+
+
+// ===========================================================================
+// Kẻ địch gọi đồng bọn khi bị đánh + đường nhìn của kẻ địch (bước 5, game/Ai.*, Sight.h), chạy bằng mô phỏng thật
+// ===========================================================================
+namespace {
+    // Một con Grunt địch đứng gác tại chỗ: có chỗ về (home) nên đánh xong tự quay lại.
+    EntityId Guard(GameState& g, Waypoint p) {
+        const EntityId id = Spawn(g, Team::Enemy, p, "Grunt");
+        U(g, id).hasHome = true;
+        U(g, id).home = p;
+        return id;
+    }
+}
+
+TEST(EnemyCallsForHelp, APackJoinsTheFightAlthoughOnlyOneOfThemWasHit) {
+    GameState g = OpenGame();
+    const EntityId first = Guard(g, Center(5, 16));
+    const EntityId second = Guard(g, Center(5, 18));
+    const EntityId third = Guard(g, Center(5, 20));        // cách người lính tấn công ~296 px: ngoài tầm phát hiện (192), trong bán kính gọi (384)
+    const EntityId distant = Guard(g, Center(13, 2));      // ở tận đầu bên kia bản đồ: không nghe thấy gì
+    const EntityId soldier = Spawn(g, Team::Player, Center(5, 12), "Soldier");
+    U(g, soldier).OrderAttack(first, false);               // lính ta lao vào đánh Grunt đầu tiên
+
+    // Đòn đầu tiên trúng Grunt đầu tiên -> hai Grunt kia (không tự thấy người lính) bỏ chỗ gác lao tới.
+    const float t = RunUntil(g, 8.0f, [&] { return U(g, first).HpValue < U(g, first).HpMax; });
+    ASSERT_GE(t, 0.0f) << "the soldier never landed a blow";
+    EXPECT_GT(Dist(U(g, soldier), U(g, third)), U(g, third).AggroRange);     // quả thật nó không tự phát hiện ra được
+    RunSeconds(g, 0.3f);
+    EXPECT_EQ(U(g, second).attackTargetId, soldier);
+    EXPECT_EQ(U(g, third).attackTargetId, soldier);
+    EXPECT_TRUE(U(g, second).calledToHelp && U(g, third).calledToHelp);
+    EXPECT_FALSE(U(g, distant).HasTarget());
+    EXPECT_NEAR(U(g, distant).x, Center(13, 2).x, 1.0f);                   // con ở xa chưa hề nhúc nhích
+}
+
+TEST(EnemyCallsForHelp, TheCalledGruntsReachTheFightAndGoHomeAfterwards) {
+    GameState g = OpenGame();
+    const EntityId first = Guard(g, Center(5, 16));
+    const EntityId third = Guard(g, Center(5, 20));
+    const EntityId soldier = Spawn(g, Team::Player, Center(5, 12), "Soldier");
+    U(g, soldier).OrderAttack(first, false);
+    // Lính ta (100 máu) không thắng nổi hai Grunt: rồi nó chết, cả hai quay về chỗ gác.
+    const float died = RunUntil(g, 40.0f, [&] { return !Alive(g, soldier); });
+    ASSERT_GE(died, 0.0f);
+    EXPECT_GT(Dist(U(g, first), U(g, third)), 0.0f);
+    const float home = RunUntil(g, 30.0f, [&] {
+        return DistToId(g, first, Center(5, 16)) < kHomeArriveDist && DistToId(g, third, Center(5, 20)) < kHomeArriveDist;
+    });
+    EXPECT_GE(home, 0.0f) << "the pack did not return to its posts";
+    EXPECT_FALSE(U(g, third).calledToHelp);                 // hết việc thì cờ được gọi cũng hết
+    EXPECT_FALSE(U(g, first).HasTarget() || U(g, third).HasTarget());
+    EXPECT_EQ(UnitsInsideWalls(g), 0);
+}
+
+TEST(EnemyCallsForHelp, AGruntShieldedByAWallIsStillCalledAndFindsItsWayAround) {
+    GameState g = MakeGame(MakeMap([] {
+        auto rows = Blank(12, 24);
+        for (int r = 3; r <= 7; ++r) rows[static_cast<size_t>(r)][17] = '#';   // một bức tường ngắn giữa Grunt thứ hai và chỗ đánh nhau
+        return rows;
+    }()));
+    const EntityId first = Guard(g, Center(2, 14));
+    const EntityId shielded = Guard(g, Center(4, 18));     // nằm sau tường, không thể thấy gì của trận đánh
+    const EntityId soldier = Spawn(g, Team::Player, Center(2, 11), "Soldier");
+    U(g, soldier).OrderAttack(first, false);
+    const float t = RunUntil(g, 12.0f, [&] { return U(g, shielded).attackTargetId == soldier; });
+    EXPECT_GE(t, 0.0f) << "the grunt behind the wall should have been called by its neighbour";
+    // Rồi nó tìm đường vòng qua tường tới chỗ đánh nhau (và không bị kẹt trong tường).
+    const float arrived = RunUntil(g, 15.0f, [&] { return Dist(U(g, shielded), U(g, soldier)) < 120.0f || !Alive(g, soldier); });
+    EXPECT_GE(arrived, 0.0f);
+    EXPECT_EQ(UnitsInsideWalls(g), 0);
+}
+
+TEST(EnemySightInPlay, AGruntBehindAWallDoesNotNoticeAPassingSoldier) {
+    // Cột 12 là tường kín. Lính ta đứng ở cột 11, Grunt ở cột 13: cách nhau 128 px, trong tầm phát hiện nhưng khuất sau tường.
+    GameState g = MakeGame(MakeMap([] {
+        auto rows = Blank(16, 24);
+        for (auto& row : rows) row[12] = '#';
+        return rows;
+    }()));
+    const EntityId grunt = Guard(g, Center(8, 13));
+    const EntityId soldier = Spawn(g, Team::Player, Center(8, 11), "Soldier");
+    ASSERT_LT(Dist(U(g, soldier), U(g, grunt)), U(g, grunt).AggroRange);
+    // Từng tick: nó không bao giờ có mục tiêu và cũng không từng thử đi tìm đường tới lính (tường kín nên có thử cũng chỉ ra "không với tới", mà lúc đó
+    // trông giống như chưa hề thấy; kiểm từng tick mới phân biệt được).
+    for (int t = 0; t < 5 * kTickRate; ++t) {
+        StepSimulation(g, kTickDt);
+        ASSERT_FALSE(U(g, grunt).HasTarget()) << "tick " << t;
+        ASSERT_EQ(U(g, grunt).unreachableTargetId, kNoEntity) << "tick " << t;
+    }
+    EXPECT_NEAR(U(g, grunt).x, Center(8, 13).x, 1.0f);
+    EXPECT_TRUE(Untouched(g, soldier));
+}
+
+TEST(EnemySightInPlay, TheSameGruntWithoutTheWallAttacksAtOnce) {
+    GameState g = OpenGame(16, 24);
+    const EntityId grunt = Guard(g, Center(8, 13));
+    const EntityId soldier = Spawn(g, Team::Player, Center(8, 11), "Soldier");
+    const float t = RunUntil(g, 3.0f, [&] { return U(g, grunt).attackTargetId == soldier; });
+    EXPECT_GE(t, 0.0f);
 }

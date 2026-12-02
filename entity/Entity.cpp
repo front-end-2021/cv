@@ -41,6 +41,7 @@ void Entity::TakeDamage(int amount, EntityId attacker) {
     if (attacker != kNoEntity && attacker != id) { // ghi nhớ kẻ đánh mình để còn đánh trả
         lastAttackerId = attacker;
         grudgeTimer = kGrudgeTime;
+        helpCallPending = true;
     }
 }
 

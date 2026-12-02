@@ -29,6 +29,9 @@ enum class ResourceKind : std::uint8_t {
 };
 constexpr int kResourceKindCount = static_cast<int>(ResourceKind::Count);
 
+// Nguồn tài nguyên loại này có che tầm nhìn không (xem Sight.h): cây lấy gỗ và cây lấy quả có, mỏ vàng thì không (chỉ công trình, cây và đá che).
+constexpr bool ResourceBlocksSight(ResourceKind kind) { return kind == ResourceKind::Wood || kind == ResourceKind::Food; }
+
 constexpr int kTreeTiles = 1;                // cây (gỗ, quả) chiếm kTreeTiles x kTreeTiles ô; mỏ vàng thì kMineTiles
 constexpr int kDefaultTreeAmount = 100;      // lượng gỗ của một cây khi file map không ghi
 constexpr int kDefaultFruitAmount = 60;      // lượng quả của một cây quả khi file map không ghi

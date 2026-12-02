@@ -30,6 +30,29 @@ void TileMap::SetFootprintOccupied(int row, int col, int w, int h, bool value) {
     }
 }
 
+bool TileMap::BlocksSight(int row, int col) const {
+    if (row < 0 || row >= rows || col < 0 || col >= cols) return true;
+    const size_t cells = static_cast<size_t>(rows) * static_cast<size_t>(cols);
+    const size_t idx = static_cast<size_t>(row) * static_cast<size_t>(cols) + static_cast<size_t>(col);
+    if (idx < data.size() && data[idx] == Tile::Rock) return true;
+    return sightBlockers.size() == cells && sightBlockers[idx] != 0; // lớp sai kích thước = không có ô nào bị công trình / cây che
+}
+
+void TileMap::SetFootprintBlocksSight(int row, int col, int w, int h, bool value) {
+    if (rows <= 0 || cols <= 0) return;
+    const size_t cells = static_cast<size_t>(rows) * static_cast<size_t>(cols);
+    if (sightBlockers.size() != cells) {
+        if (!value) return; // chưa có lớp nào thì không có gì để bỏ
+        sightBlockers.assign(cells, 0); // cấp phát khi cần dùng lần đầu
+    }
+    for (int r = row; r < row + h; ++r) {
+        for (int c = col; c < col + w; ++c) {
+            if (r < 0 || r >= rows || c < 0 || c >= cols) continue;
+            sightBlockers[static_cast<size_t>(r) * static_cast<size_t>(cols) + static_cast<size_t>(c)] = value ? 1 : 0;
+        }
+    }
+}
+
 bool TileMap::IsWalkableTile(int row, int col) const {
     return IsTerrainWalkable(row, col) && !IsOccupied(row, col);
 }

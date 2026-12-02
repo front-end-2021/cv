@@ -28,7 +28,8 @@ enum class PlaceResult {
     Occupied,        // đè lên công trình hoặc mỏ khác
     EnemyInWay,      // có lính địch đứng trong vùng định xây
     NotEnoughGold,
-    NoWorker         // không có thợ nào đang được chọn để đi xây
+    NoWorker,        // không có thợ nào đang được chọn để đi xây
+    Unexplored       // phe ta không đặt nhà lên ô chưa khám phá (còn đen kịt trong sương mù); chỉ có khi sương mù đang bật
 };
 
 // Chế độ đặt nhà: bóng mờ công trình bám theo chuột, xanh = đặt được, đỏ = không (game/Commands.h).

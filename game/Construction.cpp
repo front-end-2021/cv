@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include "game/Economy.h"
+#include "game/Fog.h"
 #include "game/PathService.h"
 
 namespace {
@@ -62,10 +63,20 @@ bool IsTileBuildable(const GameState& g, int row, int col) {
     return g.map.IsTerrainWalkable(row, col) && !g.map.IsOccupied(row, col);
 }
 
-PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, Team team) {
+PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, Team team, bool respectFog) {
     if (typeIndex < 0 || typeIndex >= g.buildingTypes.Count()) return PlaceResult::UnknownType;
     const BuildingType& type = g.buildingTypes.Get(typeIndex);
     if (row < 0 || col < 0 || row + type.height > g.map.rows || col + type.width > g.map.cols) return PlaceResult::OutOfMap;
+
+    // Sương mù chỉ ràng buộc phe ta (AI địch không có sương mù). Ô chưa khám phá phải xét TRƯỚC địa hình / chỗ bị chiếm: dưới lớp đen chưa ai biết có gì.
+    const bool fogRule = respectFog && team == Team::Player && FogActive(g);
+    if (fogRule) {
+        for (int r = row; r < row + type.height; ++r) {
+            for (int c = col; c < col + type.width; ++c) {
+                if (!IsTileExplored(g, r, c)) return PlaceResult::Unexplored;
+            }
+        }
+    }
 
     bool occupied = false;
     for (int r = row; r < row + type.height; ++r) {
@@ -78,13 +89,15 @@ PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, 
 
     const Footprint fp = Footprint::Make(row, col, type.width, type.height, g.map.tileSize);
     for (const auto& u : g.units) {
-        if (u.IsAlive() && u.team != team && UnitTouchesFootprint(u, fp)) return PlaceResult::EnemyInWay;
+        if (!u.IsAlive() || u.team == team || !UnitTouchesFootprint(u, fp)) continue;
+        if (fogRule && !IsUnitVisibleToPlayer(g, u)) continue; // lính địch đang khuất trong sương mù: không biết nó ở đó nên không chặn (móng đè lên thì nó bị đẩy ra)
+        return PlaceResult::EnemyInWay;
     }
     return PlaceResult::Ok;
 }
 
 Building* PlaceBuilding(GameState& g, int typeIndex, int row, int col, Team team, bool prebuilt, PlaceResult* result) {
-    PlaceResult r = CheckPlacement(g, typeIndex, row, col, team);
+    PlaceResult r = CheckPlacement(g, typeIndex, row, col, team, !prebuilt); // dựng sẵn từ file map thì không xét sương mù
     int cost = 0;
     if (r == PlaceResult::Ok) {
         cost = g.buildingTypes.Get(typeIndex).cost;
@@ -180,6 +193,7 @@ const char* DescribePlaceResult(PlaceResult r) {
     case PlaceResult::EnemyInWay: return "Enemy units are in the way";
     case PlaceResult::NotEnoughGold: return "Not enough gold";
     case PlaceResult::NoWorker: return "Select a worker first";
+    case PlaceResult::Unexplored: return "Cannot build in unexplored area";
     }
     return "";
 }

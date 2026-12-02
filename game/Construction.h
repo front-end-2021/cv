@@ -11,14 +11,18 @@
 //
 // Lính đang đứng trong vùng định xây của phe mình (hoặc trung lập) được đẩy ra chỗ trống gần nhất; lính ĐỊCH đứng
 // trong vùng đó thì chặn việc đặt móng (PlaceResult::EnemyInWay). Lính đang đi mà đường cắt qua công trình mới được tính lại đường.
+//
+// Sương mù (game/Fog.h) áp vào luật đặt nhà của PHE TA (khi sương mù đang bật): không đặt được lên ô chưa khám phá (PlaceResult::Unexplored; kiểm tra trước cả địa hình và chỗ bị chiếm
+// để lời báo lỗi không lộ những gì dưới lớp đen), và lính địch đang khuất trong sương mù không tính là "chặn đường" (nếu móng đè lên nó thì nó bị đẩy ra như lính khác).
+// Phe địch (AI không có sương mù) và công trình dựng sẵn từ file map (prebuilt) không bị luật này ràng buộc.
 // ===========================================================================
 
 // Ô (row, col) có xây được lên không: địa hình đi được và chưa bị công trình/mỏ chiếm. Dùng để tô bóng mờ.
 bool IsTileBuildable(const GameState& g, int row, int col);
 
 // Có đặt được công trình loại `typeIndex` với góc trên-trái ở ô (row, col) không. KHÔNG xét vàng.
-// Trả về lý do đầu tiên không được, hoặc PlaceResult::Ok.
-PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, Team team);
+// Trả về lý do đầu tiên không được, hoặc PlaceResult::Ok. `respectFog` = false bỏ luật sương mù ở trên (PlaceBuilding dùng cho công trình dựng sẵn).
+PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, Team team, bool respectFog = true);
 
 // Mô tả ngắn lý do (cho thông báo trên màn hình, tiếng Anh vì font gỡ lỗi của SDL chỉ có ASCII).
 const char* DescribePlaceResult(PlaceResult r);

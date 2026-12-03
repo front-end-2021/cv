@@ -248,7 +248,7 @@ namespace {
         SDL_SetRenderDrawColor(r, ok ? 120 : 255, ok ? 255 : 90, ok ? 140 : 90, 255);
         SDL_RenderRect(r, &box);
         SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-        SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(type.name.size()) * 8.0f) / 2.0f, box.y + box.h / 2.0f - 4.0f, type.name.c_str());
+        SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(type.name.size()) * 8.0f) * 0.5f, box.y + box.h * 0.5f - 4.0f, type.name.c_str());
         if (!ok) {
             const char* why = DescribePlaceResult(p.status);
             SDL_SetRenderDrawColor(r, 255, 120, 120, 255);
@@ -284,8 +284,8 @@ namespace {
         const bool won = (g.result == MatchResult::Victory);
         const std::string title = won ? "VICTORY!" : "DEFEAT";
         const std::string hint = "R: play again    Esc: map menu";
-        const float cx = static_cast<float>(windowW) / 2.0f;
-        const float cy = static_cast<float>(windowH) / 2.0f;
+        const float cx = static_cast<float>(windowW) * 0.5f;
+        const float cy = static_cast<float>(windowH) * 0.5f;
         SDL_FRect banner = { cx - 190.0f, cy - 45.0f, 380.0f, 90.0f };
         SDL_SetRenderDrawColor(r, 0, 0, 0, 170);
         SDL_RenderFillRect(r, &banner);

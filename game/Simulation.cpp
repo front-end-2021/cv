@@ -82,7 +82,7 @@ namespace {
 }
 
 void StepSimulation(GameState& g, float dt) {
-    const float half = kSquareSize / 2.0f;
+    const float half = kSquareSize * 0.5f;
 
     // Ghi nhớ vị trí tick trước để nội suy khi vẽ.
     for (auto& u : g.units) u.SnapPrevToCurrent();

@@ -234,7 +234,7 @@ bool Unit::UpdateState(float dt, const Entity* target, bool targetInRange) {
 void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool debug, const Entity* attackTarget) const {
     if (IsGone()) return; // đã chết xong: không còn gì để vẽ
 
-    const float half = squareSize / 2.0f;
+    const float half = squareSize * 0.5f;
     // Vị trí đã nội suy giữa tick trước và tick hiện tại -> chuyển động mượt dù logic chỉ chạy 30 Hz.
     const float rx = RenderX(alpha);
     const float ry = RenderY(alpha);
@@ -262,7 +262,7 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         corpse.h = baseRect.h * (1.0f - 0.7f * t);
         corpse.y = baseRect.y + baseRect.h - corpse.h;      // neo ở chân
         corpse.w = baseRect.w * (1.0f + 0.3f * t);
-        corpse.x = baseRect.x - (corpse.w - baseRect.w) / 2.0f;
+        corpse.x = baseRect.x - (corpse.w - baseRect.w) * 0.5f;
         SDL_SetRenderDrawColor(r, teamR, teamG, teamB, static_cast<Uint8>(255.0f * (1.0f - t)));
         SDL_RenderFillRect(r, &corpse);
         return;
@@ -317,8 +317,8 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
     }
 
     // ---- "Mắt" chỉ hướng nhìn ----
-    const float cx = body.x + body.w / 2.0f;
-    const float cy = body.y + body.h / 2.0f;
+    const float cx = body.x + body.w * 0.5f;
+    const float cy = body.y + body.h * 0.5f;
     SDL_FRect eye = {
             cx + fx * (half - 8.0f) - 5.0f,
             cy + fy * (half - 8.0f) - 5.0f,

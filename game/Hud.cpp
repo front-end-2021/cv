@@ -365,7 +365,7 @@ namespace {
     }
 
     void TextCentered(SDL_Renderer* r, const SDL_FRect& rc, float y, const std::string& s, Color c) {
-        Text(r, rc.x + (rc.w - TextW(s)) / 2.0f, y, s, c);
+        Text(r, rc.x + (rc.w - TextW(s)) * 0.5f, y, s, c);
     }
 
     // Thanh nền tối + phần đầy theo tỉ lệ.
@@ -413,7 +413,7 @@ namespace {
         const Unit* u = g.FindUnit(b.id);
         Fill(r, b.rect, kPlayerBody);
         Frame(r, b.rect, hover ? Color{ 255, 255, 255, 255 } : Color{ 90, 70, 20, 255 });
-        Text(r, b.rect.x + (b.rect.w - kCharW) / 2.0f, b.rect.y + 5.0f, b.label, { 40, 30, 10, 255 });
+        Text(r, b.rect.x + (b.rect.w - kCharW) * 0.5f, b.rect.y + 5.0f, b.label, { 40, 30, 10, 255 });
         if (u) {
             const float ratio = HpRatio(*u);
             Bar(r, { b.rect.x + 2.0f, b.rect.y + b.rect.h - 6.0f, b.rect.w - 4.0f, 4.0f }, ratio, HealthColor(ratio));
@@ -423,7 +423,7 @@ namespace {
     void DrawQueueIcon(SDL_Renderer* r, const Building& bd, const HudButton& b, bool hover) {
         Fill(r, b.rect, { 60, 90, 150, 255 });
         Frame(r, b.rect, hover ? Color{ 255, 255, 255, 255 } : Color{ 150, 190, 255, 255 });
-        Text(r, b.rect.x + (b.rect.w - kCharW) / 2.0f, b.rect.y + 6.0f, b.label, kWhite);
+        Text(r, b.rect.x + (b.rect.w - kCharW) * 0.5f, b.rect.y + 6.0f, b.label, kWhite);
         if (b.arg == 0 && static_cast<size_t>(b.arg) < bd.queue.size()) { // đơn vị đầu hàng: thanh tiến độ
             Bar(r, { b.rect.x + 2.0f, b.rect.y + b.rect.h - 7.0f, b.rect.w - 4.0f, 5.0f }, bd.queue[0].Ratio(), { 90, 200, 255, 255 });
         }
@@ -432,7 +432,7 @@ namespace {
     void DrawPortrait(SDL_Renderer* r, const SDL_FRect& rc, Color body, const std::string& letter, const Entity& e) {
         Fill(r, rc, body);
         Frame(r, rc, { 20, 20, 20, 255 });
-        Text(r, rc.x + (rc.w - kCharW) / 2.0f, rc.y + (rc.h - kCharW) / 2.0f, letter, { 30, 30, 30, 255 });
+        Text(r, rc.x + (rc.w - kCharW) * 0.5f, rc.y + (rc.h - kCharW) * 0.5f, letter, { 30, 30, 30, 255 });
         const float ratio = HpRatio(e);
         Bar(r, { rc.x, rc.y + rc.h + 4.0f, rc.w, 6.0f }, ratio, HealthColor(ratio));
     }
@@ -601,7 +601,7 @@ namespace {
         if (g.placement.active) { text = "BUILD  LMB: place  RMB/Esc: cancel"; color = { 160, 255, 170, 255 }; }
         else if (g.attackMoveArmed) { text = "ATTACK-MOVE  LMB: target  RMB/Esc: cancel"; color = { 255, 130, 110, 255 }; }
         if (text.empty()) return 0.0f;
-        const float centered = (static_cast<float>(windowW) - TextW(text)) / 2.0f;
+        const float centered = (static_cast<float>(windowW) - TextW(text)) * 0.5f;
         float x = centered;
         float y = 6.0f;
         if (L.hasTopBar) x = std::max(x, L.topBar.x + L.topBar.w + 12.0f);
@@ -618,7 +618,7 @@ namespace {
     // Dòng cảnh báo bị tấn công (game/Alerts.h) ở giữa phía trên, nền đỏ sẫm, chữ nháy đỏ / trắng. Xếp dưới dòng chế độ nếu có, và dưới dòng debug (y = 32..40).
     void DrawAlertBanner(SDL_Renderer* r, const GameState& g, int windowW, float modeBottom) {
         if (g.alertTextTimer <= 0.0f || g.alertText.empty()) return;
-        const float x = std::max(8.0f, (static_cast<float>(windowW) - TextW(g.alertText)) / 2.0f);
+        const float x = std::max(8.0f, (static_cast<float>(windowW) - TextW(g.alertText)) * 0.5f);
         const float y = std::max(44.0f, modeBottom + 4.0f);
         const bool flash = static_cast<int>(g.alertTextTimer * 4.0f) % 2 == 0;
         Fill(r, { x - 8.0f, y, TextW(g.alertText) + 16.0f, 20.0f }, { 90, 10, 10, 200 });
@@ -629,7 +629,7 @@ namespace {
     // Thông báo ngắn (hết tiền, hết slot...) ngay phía trên bảng đáy.
     void DrawNotice(SDL_Renderer* r, const GameState& g, const HudLayout& L, int windowW) {
         if (g.noticeTimer <= 0.0f || g.notice.empty()) return;
-        const float centered = (static_cast<float>(windowW) - TextW(g.notice)) / 2.0f;
+        const float centered = (static_cast<float>(windowW) - TextW(g.notice)) * 0.5f;
         float x = centered;
         float y = L.panel.y - kGroupH - 4.0f;
         if (L.hasGroupBar) {

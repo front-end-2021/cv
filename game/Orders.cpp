@@ -13,7 +13,7 @@
 #include "game/Work.h"
 
 bool PointHitsEntity(const Entity& e, float wx, float wy) {
-    const float reach = e.squareSize / 2.0f + 4.0f;
+    const float reach = e.squareSize * 0.5f + 4.0f;
     return std::abs(wx - e.x) <= reach && std::abs(wy - e.y) <= reach;
 }
 
@@ -84,7 +84,7 @@ namespace {
         if (selectedUnits.empty()) return;
         for (Unit* u : selectedUnits) u->CancelJob(); // lệnh của người chơi thay cho việc thợ đang làm
 
-        const float half = kSquareSize / 2.0f;
+        const float half = kSquareSize * 0.5f;
         const std::vector<Waypoint> slots = ComputeFormationSlots(
             static_cast<int>(selectedUnits.size()), targetWorldX, targetWorldY, kSquareSize + 6.0f,
             half, half, g.map.WorldW() - half, g.map.WorldH() - half);

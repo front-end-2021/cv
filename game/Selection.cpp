@@ -52,7 +52,7 @@ namespace {
         };
 
         // Chỉ chọn được lính phe ta còn sống.
-        const float half = kSquareSize / 2.0f;
+        const float half = kSquareSize * 0.5f;
         bool anyUnit = false;
         for (auto& u : g.units) {
             SDL_FRect unitRect = { u.x - half, u.y - half, kSquareSize, kSquareSize };
@@ -128,7 +128,7 @@ int SelectSameTypeOnScreen(GameState& g, float screenX, float screenY, int windo
     const SDL_FRect probe = { screenX + g.camera.x, screenY + g.camera.y, 3.0f, 3.0f };
     const float probeX = probe.x + probe.w * 0.5f;
     const float probeY = probe.y + probe.h * 0.5f;
-    const float half = kSquareSize / 2.0f;
+    const float half = kSquareSize * 0.5f;
     auto unitRect = [&](const Unit& u) { return SDL_FRect{ u.x - half, u.y - half, kSquareSize, kSquareSize }; };
     auto buildingRect = [](const Building& b) { return SDL_FRect{ b.fp.left, b.fp.top, b.fp.right - b.fp.left, b.fp.bottom - b.fp.top }; };
 

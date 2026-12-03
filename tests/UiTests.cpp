@@ -110,7 +110,7 @@ namespace {
     }
     void Drag(GameState& g, float x1, float y1, float x2, float y2, bool shift) {
         BeginSelection(g, x1, y1, shift);
-        UpdateSelection(g, (x1 + x2) / 2.0f, (y1 + y2) / 2.0f);
+        UpdateSelection(g, (x1 + x2) * 0.5f, (y1 + y2) * 0.5f);
         UpdateSelection(g, x2, y2);
         EndSelection(g);
     }
@@ -124,7 +124,7 @@ namespace {
         const HudLayout L = BuildHudLayout(g, w, h);
         for (const auto& b : L.buttons) {
             if (b.action == action && (arg < 0 || b.arg == arg)) {
-                return HandleHudClick(g, w, h, b.rect.x + b.rect.w / 2.0f, b.rect.y + b.rect.h / 2.0f, shift);
+                return HandleHudClick(g, w, h, b.rect.x + b.rect.w * 0.5f, b.rect.y + b.rect.h * 0.5f, shift);
             }
         }
         EXPECT_TRUE(false) << "no HUD button for action " << static_cast<int>(action) << " arg " << arg;
@@ -134,7 +134,7 @@ namespace {
         const HudLayout L = BuildHudLayout(g, kW, kH);
         for (const auto& b : L.buttons) {
             if (b.action == HudAction::SelectUnit && b.id == id) {
-                return HandleHudClick(g, kW, kH, b.rect.x + b.rect.w / 2.0f, b.rect.y + b.rect.h / 2.0f, shift);
+                return HandleHudClick(g, kW, kH, b.rect.x + b.rect.w * 0.5f, b.rect.y + b.rect.h * 0.5f, shift);
             }
         }
         EXPECT_TRUE(false) << "no unit icon for id " << id;
@@ -1064,8 +1064,8 @@ TEST(HudCamera, FocusCentersInTheVisiblePartAboveTheHud) {
     const EntityId a = SpawnAt(g, 700, 600);
     SelectOnly(g, { a });
     FocusCameraOnSelection(g, kW, kH);
-    EXPECT_NEAR(g.camera.x, 700.0f - kW / 2.0f > 0 ? 700.0f - kW / 2.0f : 0.0f, 0.01);
-    EXPECT_NEAR(g.camera.y, 600.0f - (kH - kHudPanelHeight) / 2.0f, 0.01);
+    EXPECT_NEAR(g.camera.x, 700.0f - kW * 0.5f > 0 ? 700.0f - kW * 0.5f : 0.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 600.0f - (kH - kHudPanelHeight) * 0.5f, 0.01);
 }
 
 // ===========================================================================
@@ -1086,16 +1086,16 @@ namespace {
         keys[SDL_SCANCODE_SPACE] = space;
         Input in;
         in.keys = keys;
-        in.mouseX = static_cast<float>(w) / 2.0f;
-        in.mouseY = static_cast<float>(h) / 2.0f;
+        in.mouseX = static_cast<float>(w) * 0.5f;
+        in.mouseY = static_cast<float>(h) * 0.5f;
         UpdateGameFrame(g, in, 0.0f, w, h);
     }
 
     // Camera mong đợi khi căn giữa điểm (x, y) trong phần cửa sổ phía trên bảng HUD, kẹp trong bản đồ.
     void ExpectCameraCenteredOn(const GameState& g, float x, float y, int w = kW, int h = kH) {
         const float visibleH = static_cast<float>(h) - kHudPanelHeight;
-        const float wantX = std::clamp(x - static_cast<float>(w) / 2.0f, 0.0f, std::max(0.0f, g.map.WorldW() - static_cast<float>(w)));
-        const float wantY = std::clamp(y - visibleH / 2.0f, 0.0f, std::max(0.0f, g.map.WorldH() - visibleH));
+        const float wantX = std::clamp(x - static_cast<float>(w) * 0.5f, 0.0f, std::max(0.0f, g.map.WorldW() - static_cast<float>(w)));
+        const float wantY = std::clamp(y - visibleH * 0.5f, 0.0f, std::max(0.0f, g.map.WorldH() - visibleH));
         EXPECT_NEAR(g.camera.x, wantX, 0.01);
         EXPECT_NEAR(g.camera.y, wantY, 0.01);
     }
@@ -1277,7 +1277,7 @@ TEST(HomeKey, TheCameraJumpsBackFromFarAwayAndHonoursTheHudStrip) {
     g.camera.y = 10.0f;
     EXPECT_TRUE(HandleHomeKey(g, kW, kH));
     // Giữa phần nhìn thấy được, tức cao 720 - 132 chứ không phải 720.
-    EXPECT_NEAR(g.camera.y, 1376.0f - (static_cast<float>(kH) - kHudPanelHeight) / 2.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 1376.0f - (static_cast<float>(kH) - kHudPanelHeight) * 0.5f, 0.01);
     ExpectCameraCenteredOn(g, 2016, 1376);
 }
 
@@ -2023,7 +2023,7 @@ TEST(UiStress, RandomSelectionGroupsAndHudClicks) {
                 const HudLayout L = BuildHudLayout(g, w, h);
                 if (!L.buttons.empty()) {
                     const HudButton& b = L.buttons[static_cast<size_t>(rng.Int(0, static_cast<int>(L.buttons.size()) - 1))];
-                    if (HandleHudClick(g, w, h, b.rect.x + b.rect.w / 2.0f, b.rect.y + b.rect.h / 2.0f, shift)) ++hudConsumed;
+                    if (HandleHudClick(g, w, h, b.rect.x + b.rect.w * 0.5f, b.rect.y + b.rect.h * 0.5f, shift)) ++hudConsumed;
                 }
                 break;
             }
@@ -2407,8 +2407,8 @@ TEST(MinimapCoords, WorldRectsAreClippedToTheFrame) {
     const SDL_FRect whole = WorldRectToMinimap(v, -500, -500, 5000, 5000);
     EXPECT_TRUE(SameRect(whole, v.rect));
     const SDL_FRect half = WorldRectToMinimap(v, 768, 0, 5000, 5000);   // từ giữa bản đồ trở ra ngoài
-    EXPECT_NEAR(half.x, v.rect.x + v.rect.w / 2.0f, 0.01);
-    EXPECT_NEAR(half.w, v.rect.w / 2.0f, 0.01);
+    EXPECT_NEAR(half.x, v.rect.x + v.rect.w * 0.5f, 0.01);
+    EXPECT_NEAR(half.w, v.rect.w * 0.5f, 0.01);
     EXPECT_NEAR(half.h, v.rect.h, 0.01);
     const SDL_FRect none = WorldRectToMinimap(v, 3000, 3000, 100, 100);
     EXPECT_EQ(Area(none), 0.0f);
@@ -2438,7 +2438,7 @@ TEST(MinimapCoords, CenterCameraOnCentersInTheVisiblePartAndClampsToTheMap) {
     GameState g = ViewGame();
     CenterCameraOn(g, 800, 500, kW, kH);
     EXPECT_NEAR(g.camera.x, 800.0f - 640.0f, 0.01);
-    EXPECT_NEAR(g.camera.y, 500.0f - (720.0f - kHudPanelHeight) / 2.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 500.0f - (720.0f - kHudPanelHeight) * 0.5f, 0.01);
     CenterCameraOn(g, 0, 0, kW, kH);
     EXPECT_NEAR(g.camera.x, 0.0f, 0.01);
     EXPECT_NEAR(g.camera.y, 0.0f, 0.01);
@@ -2560,7 +2560,7 @@ TEST(MinimapMouse, LeftClickCentersTheCameraAndStartsADrag) {
     const SDL_FPoint p = OnMinimap(MinimapOf(g), 800, 500);
     EXPECT_TRUE(HandleHudClick(g, kW, kH, p.x, p.y, false));              // HUD nhận cú bấm
     EXPECT_NEAR(g.camera.x, 800.0f - 640.0f, 0.5);
-    EXPECT_NEAR(g.camera.y, 500.0f - (720.0f - kHudPanelHeight) / 2.0f, 0.5);
+    EXPECT_NEAR(g.camera.y, 500.0f - (720.0f - kHudPanelHeight) * 0.5f, 0.5);
     EXPECT_TRUE(g.minimapDragging);
     EXPECT_FALSE(g.selection.active);                                     // không bắt đầu kéo khung chọn quân
 }

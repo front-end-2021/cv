@@ -270,7 +270,7 @@ TEST(AlertFocus, CentersOnTheLastAttackWithinTheMapAndAboveTheHud) {
     RegisterAttackAlert(g, 1000.0f, 600.0f, false);
     ASSERT_TRUE(FocusCameraOnLastAlert(g, kW, kH));
     EXPECT_NEAR(g.camera.x, 256.0f, 1e-3f);                                       // 1000 - 640 = 360, kẹp ở 1536 - 1280
-    EXPECT_NEAR(g.camera.y, 600.0f - (kH - kHudPanelHeight) / 2.0f, 1e-3f);       // 306
+    EXPECT_NEAR(g.camera.y, 600.0f - (kH - kHudPanelHeight) * 0.5f, 1e-3f);       // 306
 }
 
 TEST(AlertFocus, ClampsAtTheMapCorner) {
@@ -336,7 +336,7 @@ TEST(AlertMarker, ViewEdgesAreHalfOpen) {
 }
 
 TEST(AlertMarker, ArrowSitsOnTheInsetEdgeFacingTheAlert) {
-    const float cx = kViewW / 2.0f, cy = kViewH / 2.0f;
+    const float cx = kViewW * 0.5f, cy = kViewH * 0.5f;
     {
         const AlertMarker m = ComputeAlertMarker(At(3000.0f, cy), 0.0f, 0.0f, kViewW, kViewH, kMargin);   // bên phải
         EXPECT_FALSE(m.onScreen);
@@ -402,7 +402,7 @@ TEST(AlertMarker, RandomOffscreenAlertsAlwaysLandOnTheInsetBorderOnTheRightRay) 
         ASSERT_EQ(m.onScreen, inside);
         if (inside) continue;
 
-        const float cx = vw / 2.0f, cy = vh / 2.0f;
+        const float cx = vw * 0.5f, cy = vh * 0.5f;
         EXPECT_NEAR(std::hypot(m.dirX, m.dirY), 1.0f, 1e-4f);
         EXPECT_GE(m.x, kMargin - 1e-2f);
         EXPECT_LE(m.x, vw - kMargin + 1e-2f);

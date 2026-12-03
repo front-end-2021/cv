@@ -39,7 +39,7 @@ void ResourceNode::RenderGoldMine(SDL_Renderer* r, const SDL_FRect& box, float r
     char text[24];
     std::snprintf(text, sizeof(text), "%d", amount);
     SDL_SetRenderDrawColor(r, 255, 235, 120, 255);
-    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) / 2.0f, box.y - 12.0f, text);
+    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) * 0.5f, box.y - 12.0f, text);
 }
 
 // Cây lấy gỗ: thân nâu + tán lá xanh sẫm (hai tầng). Bị chặt dần thì tán lá nhỏ lại, còn thân giữ nguyên.
@@ -117,7 +117,7 @@ void ResourceNode::RenderCarcass(SDL_Renderer* r, const SDL_FRect& box, float ra
     char text[24];
     std::snprintf(text, sizeof(text), "%d", amount);
     SDL_SetRenderDrawColor(r, 255, 170, 150, 255);
-    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) / 2.0f, meat.y - 12.0f, text);
+    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) * 0.5f, meat.y - 12.0f, text);
 }
 
 void ResourceNode::Render(SDL_Renderer* r, float camX, float camY, bool debug) const {

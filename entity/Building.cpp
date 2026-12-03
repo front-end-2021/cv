@@ -70,7 +70,7 @@ void Building::Render(SDL_Renderer* r, float camX, float camY, bool debug) const
         SDL_RenderFillRect(r, &body);
         SDL_SetRenderDrawColor(r, 230, 230, 230, 200);
         SDL_RenderRect(r, &body);
-        SDL_FRect back = { body.x + 8.0f, body.y + body.h / 2.0f - 5.0f, body.w - 16.0f, 10.0f };
+        SDL_FRect back = { body.x + 8.0f, body.y + body.h * 0.5f - 5.0f, body.w - 16.0f, 10.0f };
         SDL_FRect fill = { back.x, back.y, back.w * progress, back.h };
         SDL_SetRenderDrawColor(r, 20, 20, 20, 220);
         SDL_RenderFillRect(r, &back);
@@ -80,7 +80,7 @@ void Building::Render(SDL_Renderer* r, float camX, float camY, bool debug) const
 
     // Tên loại (font gỡ lỗi rộng 8px mỗi ký tự).
     SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(label.size()) * 8.0f) / 2.0f, box.y + 8.0f, label.c_str());
+    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(label.size()) * 8.0f) * 0.5f, box.y + 8.0f, label.c_str());
 
     // Đang huấn luyện: thanh tiến độ ở đáy công trình.
     if (complete && !queue.empty()) {

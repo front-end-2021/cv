@@ -7,13 +7,13 @@
 namespace {
     SDL_FRect GetMapRowRect(int index, int windowW) {
         const float width = std::min(620.0f, static_cast<float>(windowW) - 60.0f);
-        const float x = (windowW - width) / 2.0f;
+        const float x = (windowW - width) * 0.5f;
         return { x, 170.0f + index * 52.0f, width, 42.0f };
     }
 
     SDL_FRect GetStartButtonRect(int windowW, int windowH) {
         const float width = 220.0f;
-        return { (windowW - width) / 2.0f, static_cast<float>(windowH) - 105.0f, width, 54.0f };
+        return { (windowW - width) * 0.5f, static_cast<float>(windowH) - 105.0f, width, 54.0f };
     }
 }
 
@@ -92,7 +92,7 @@ void DrawMenu(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) 
     SDL_RenderClear(r);
 
     SDL_SetRenderDrawColor(r, 35, 48, 58, 255);
-    SDL_FRect panel{ (windowW - 760.0f) / 2.0f, 35.0f, 760.0f,
+    SDL_FRect panel{ (windowW - 760.0f) * 0.5f, 35.0f, 760.0f,
         static_cast<float>(windowH) - 70.0f };
     if (panel.x < 10.0f) panel.x = 10.0f;
     panel.w = std::min(760.0f, static_cast<float>(windowW) - 20.0f);

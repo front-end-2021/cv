@@ -15,6 +15,11 @@ public:
     int amount = 0;      // còn lại
     int maxAmount = 0;   // lúc đầu
 
+    // ---- Xác thú hoang (game/Wildlife.h): nguồn thức ăn 1x1 ô, chặn đường như cây nhưng không che tầm nhìn, hao dần theo thời gian ----
+    bool carcass = false;
+    float decayPerSec = 0.0f;  // thức ăn mất đi mỗi giây
+    float decayAccum = 0.0f;   // phần lẻ chưa đủ 1 đơn vị
+
     // Kích thước (số ô) do `resourceKind` quyết định: ResourceTiles(resourceKind).
     ResourceNode(int row, int col, int initialAmount, float tileSize, ResourceKind resourceKind = ResourceKind::Gold);
 
@@ -26,4 +31,5 @@ private:
     void RenderGoldMine(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;
     void RenderTree(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;       // cây lấy gỗ
     void RenderFruitTree(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;  // cây lấy quả
+    void RenderCarcass(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;    // xác thú
 };

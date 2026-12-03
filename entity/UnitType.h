@@ -1,9 +1,17 @@
 #pragma once
+#include <cstdint>
 #include <iosfwd>
 #include <string>
 #include <vector>
 #include "Team.h"
 #include "Animation.h"
+
+// Tính khí của đơn vị khi bị đánh / gặp kẻ địch (khóa `temper` trong Data/units.txt). Lính thường để Normal.
+enum class Temper : std::uint8_t {
+    Normal,  // như lính: tự đánh kẻ địch trong AggroRange (> 0), bị đánh thì đánh trả
+    Flee,    // không bao giờ đánh: bị đánh thì bỏ chạy ra xa kẻ đánh (thú hiền: Deer)
+    Defend   // không tự gây sự (dù AggroRange = 0) nhưng bị đánh thì đánh trả và đuổi xa (kDefendLeash): Elephant
+};
 
 // Chỉ số của một LOẠI đơn vị. Đọc từ Data/units.txt, không nằm trong code.
 struct UnitType {
@@ -17,6 +25,9 @@ struct UnitType {
     float moveSpeed = 300.0f;  // pixel/giây
     float aggroRange = 192.0f; // bán kính tự động phát hiện kẻ địch khi đứng yên (pixel)
     float vision = 320.0f;     // tầm nhìn (pixel)
+    // Tốc độ bay của đạn (pixel/giây). 0 = đánh GẦN: sát thương vào ngay ở khung trúng đòn.
+    // > 0 = đánh XA: khung trúng đòn bắn ra một viên đạn đuổi theo mục tiêu, sát thương khi đạn tới nơi (game/Projectile.h).
+    float projectileSpeed = 0.0f;
 
     // ---- Kinh tế (bước 4) ----
     int   cost = 0;            // vàng phải trả khi đưa vào hàng đợi sản xuất
@@ -24,6 +35,13 @@ struct UnitType {
     float trainTime = 10.0f;   // giây để công trình huấn luyện xong một đơn vị loại này
     int   buildSpeed = 0;      // tốc độ làm việc theo %, 100 = bình thường. > 0 nghĩa là đây là THỢ (đào được, xây được); 0 = không làm việc
     int   carry = 10;          // lượng tài nguyên mang được mỗi chuyến (chỉ thợ dùng)
+
+    // ---- Thú hoang (game/Wildlife.h) ----
+    int   food = 0;            // > 0: chết thì để lại xác chứa chừng này thức ăn cho thợ lấy
+    float foodDecay = 0.0f;    // thức ăn trong xác mất đi mỗi giây (thịt thối dần), dù có ai lấy hay không
+    Temper temper = Temper::Normal;
+    bool  hasColor = false;    // có ghi `color`: màu thân riêng (thú hoang); không ghi thì vẽ theo màu phe
+    std::uint8_t colorR = 0, colorG = 0, colorB = 0;
 
     // ---- Animation ----
     ClipSet clips;             // số khung, fps, khung trúng đòn của từng trạng thái (mặc định: xem ClipSet trong Animation.h)
@@ -40,7 +58,7 @@ inline const char* DefaultTypeName(Team t) {
 //   # ghi chú
 //   [TênLoại]            <- mở một loại mới (không chứa khoảng trắng, không trùng nhau)
 //   hp = 100             <- khóa = giá trị; các khóa: hp armor shield damage cooldown range speed aggro vision
-//                           cost supply traintime buildspeed carry
+//                           cost supply traintime buildspeed carry projectile food decay temper color
 //   walk.fps = 12        <- clip animation: <idle|walk|attack|dead>.frames (số nguyên 1..kMaxClipFrames) và
 //                           <idle|walk|attack|dead>.fps (số > 0 và <= kMaxClipFps); riêng đòn đánh có thêm
 //                           attack.hit = khung gây sát thương (từ 0, phải < attack.frames)

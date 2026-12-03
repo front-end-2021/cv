@@ -20,6 +20,7 @@ namespace {
     constexpr Color kPlayerUnit{ 240, 215, 70, 255 };
     constexpr Color kSelectedUnit{ 130, 255, 130, 255 };
     constexpr Color kEnemyUnit{ 245, 60, 55, 255 };
+    constexpr Color kAnimalUnit{ 175, 125, 70, 255 };   // thú hoang (phe Neutral)
     constexpr Color kCameraFrame{ 255, 255, 255, 255 };
     constexpr Color kFogUnexplored{ 0, 0, 0, 255 };
     constexpr Color kFogExplored{ 0, 0, 0, 115 };           // cùng độ mờ với lớp sương mù trên màn hình (game/Render.cpp)
@@ -79,7 +80,7 @@ namespace {
             if (u.team != team || !u.IsAlive()) continue;
             if (team == Team::Player && u.selected != selectedPass) continue;
             if (!IsUnitVisibleToPlayer(g, u)) continue;   // địch ngoài tầm nhìn không hiện trên minimap
-            Fill(r, DotAt(v, u.x, u.y), team == Team::Enemy ? kEnemyUnit : (selectedPass ? kSelectedUnit : kPlayerUnit));
+            Fill(r, DotAt(v, u.x, u.y), team == Team::Enemy ? kEnemyUnit : team == Team::Neutral ? kAnimalUnit : (selectedPass ? kSelectedUnit : kPlayerUnit));
         }
     }
 
@@ -275,7 +276,8 @@ void DrawMinimap(SDL_Renderer* r, const GameState& g, const MinimapView& v, int 
         else if (rc.w >= 5.0f && rc.h >= 5.0f) Frame(r, rc, kBuildingOutline);   // công trình nhỏ hơn 5px thì cả hình sẽ thành viền: bỏ
     }
 
-    // Địch vẽ trước, rồi lính phe ta, lính đang chọn vẽ sau cùng để luôn thấy được.
+    // Thú hoang và địch vẽ trước, rồi lính phe ta, lính đang chọn vẽ sau cùng để luôn thấy được.
+    DrawUnits(r, g, v, Team::Neutral, false);
     DrawUnits(r, g, v, Team::Enemy, false);
     DrawUnits(r, g, v, Team::Player, false);
     DrawUnits(r, g, v, Team::Player, true);

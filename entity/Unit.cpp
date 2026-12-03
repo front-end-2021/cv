@@ -28,6 +28,12 @@ namespace {
         if (frame > clip.hitFrame) return 18.0f;
         return 0.0f;
     }
+
+    // Đánh xa: không lao tới mà đứng giương cung, giật lùi nhẹ đúng khung bắn rồi thu về.
+    float RecoilOffset(int frame, const AnimClip& clip) {
+        if (clip.hitFrame < 0 || frame < clip.hitFrame) return 0.0f;
+        return frame == clip.hitFrame ? -4.0f : -2.0f;
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -49,6 +55,12 @@ void Unit::ApplyType(const UnitType& type, int typeIndex) {
     Supply = type.supply;
     BuildSpeed = type.buildSpeed;
     carryCapacity = type.carry;
+    projectileSpeed = type.projectileSpeed;
+    foodYield = type.food;
+    foodDecay = type.foodDecay;
+    temper = type.temper;
+    hasBodyColor = type.hasColor;
+    bodyR = type.colorR; bodyG = type.colorG; bodyB = type.colorB;
     clips = type.clips;
 }
 
@@ -56,6 +68,7 @@ void Unit::ClearTarget() {
     attackTargetId = kNoEntity;
     autoTarget = false;
     calledToHelp = false;
+    kiting = false;
     path.clear();
     hasMoveGoal = false;
     unstickCount = 0;
@@ -72,6 +85,7 @@ void Unit::OrderStop() {
 void Unit::OrderHold() {
     CancelJob();
     path.clear();
+    kiting = false;
     hasMoveGoal = false;
     unstickCount = 0;
     CancelPathRequest();
@@ -114,7 +128,8 @@ void Unit::OrderAttack(EntityId target, bool automatic) {
     if (!automatic) ResetCombatMode(); // lệnh đánh của người chơi thay cho Hold / AttackMove (đánh tự chọn thì giữ nguyên chế độ)
     attackTargetId = target;
     autoTarget = automatic;
-    path.clear();      // đường đi sẽ được xin khi cần (xem UpdateUnit trong game/Simulation.cpp)
+    path.clear();
+    kiting = false;      // đường đi sẽ được xin khi cần (xem UpdateUnit trong game/Simulation.cpp)
     hasMoveGoal = false;
     unstickCount = 0;
     CancelPathRequest();
@@ -152,6 +167,7 @@ bool Unit::UpdateState(float dt, const Entity* target, bool targetInRange) {
     // 0. Hết máu -> chết. Từ đây không còn lệnh, không còn được chọn, chỉ chạy animation chết.
     if (state != UnitState::Dead && !IsAlive()) {
         path.clear();
+        kiting = false;
         hasMoveGoal = false;
         CancelPathRequest();
         attackTargetId = kNoEntity;
@@ -228,11 +244,11 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
             ry - half - camY,
             squareSize, squareSize };
 
-    // Màu thân theo phe (chỗ DUY NHẤT hai phe khác nhau khi vẽ).
+    // Màu thân theo phe (chỗ DUY NHẤT hai phe khác nhau khi vẽ); loại có màu riêng (thú hoang) thì dùng màu đó.
     const bool isEnemy = (team == Team::Enemy);
-    const Uint8 teamR = isEnemy ? 205 : 230;
-    const Uint8 teamG = isEnemy ? 60 : 200;
-    const Uint8 teamB = 60;
+    const Uint8 teamR = hasBodyColor ? bodyR : (isEnemy ? 205 : 230);
+    const Uint8 teamG = hasBodyColor ? bodyG : (isEnemy ? 60 : 200);
+    const Uint8 teamB = hasBodyColor ? bodyB : 60;
 
     float fx = 0.0f, fy = 1.0f;
     FacingVector(facing, fx, fy);
@@ -260,28 +276,28 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
     // ---- Thân: mỗi trạng thái một kiểu chuyển động ----
     SDL_FRect body = baseRect;
     switch (state) {
-        case UnitState::Idle: {
-            // "Thở": thân cao lên 0-2px, chân giữ nguyên.
-            static const float kBreath[4] = { 0.0f, 1.0f, 2.0f, 1.0f };
-            const float b = kBreath[std::clamp(frame * 4 / std::max(clip.frameCount, 1), 0, 3)]; // dàn đều 4 tư thế lên toàn clip
-            body.y -= b;
-            body.h += b;
-            break;
-        }
-        case UnitState::Walk: {
-            // Nhún theo bước chân: 2 bước mỗi vòng lặp.
-            const float t = (static_cast<float>(frame) + 0.5f) / static_cast<float>(clip.frameCount);
-            body.y -= 5.0f * std::abs(std::sin(t * 6.2831853f));
-            break;
-        }
-        case UnitState::Attack: {
-            // Lùi lại lấy đà -> lao tới ở khung trúng đòn -> thu về.
-            const float l = LungeOffset(frame, clip);
-            body.x += fx * l;
-            body.y += fy * l;
-            break;
-        }
-        default: break;
+    case UnitState::Idle: {
+        // "Thở": thân cao lên 0-2px, chân giữ nguyên.
+        static const float kBreath[4] = { 0.0f, 1.0f, 2.0f, 1.0f };
+        const float b = kBreath[std::clamp(frame * 4 / std::max(clip.frameCount, 1), 0, 3)]; // dàn đều 4 tư thế lên toàn clip
+        body.y -= b;
+        body.h += b;
+        break;
+    }
+    case UnitState::Walk: {
+        // Nhún theo bước chân: 2 bước mỗi vòng lặp.
+        const float t = (static_cast<float>(frame) + 0.5f) / static_cast<float>(clip.frameCount);
+        body.y -= 5.0f * std::abs(std::sin(t * 6.2831853f));
+        break;
+    }
+    case UnitState::Attack: {
+        // Đánh gần: lùi lại lấy đà -> lao tới ở khung trúng đòn -> thu về. Đánh xa: giật lùi nhẹ khi bắn.
+        const float l = IsRanged() ? RecoilOffset(frame, clip) : LungeOffset(frame, clip);
+        body.x += fx * l;
+        body.y += fy * l;
+        break;
+    }
+    default: break;
     }
 
     // ---- Màu thân ----
@@ -295,6 +311,10 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         SDL_SetRenderDrawColor(r, teamR, teamG, teamB, 255);
     }
     SDL_RenderFillRect(r, &body);
+    if (IsAnimal()) { // thú hoang: viền sẫm để không lẫn với lính
+        SDL_SetRenderDrawColor(r, 45, 30, 20, 255);
+        SDL_RenderRect(r, &body);
+    }
 
     // ---- "Mắt" chỉ hướng nhìn ----
     const float cx = body.x + body.w / 2.0f;
@@ -306,8 +326,25 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
     SDL_SetRenderDrawColor(r, 40, 40, 40, 255);
     SDL_RenderFillRect(r, &eye);
 
-    // ---- Vệt chém (từ khung ngay trước khung trúng đòn) ----
-    const float len = state == UnitState::Attack ? SlashLength(frame, clip) : 0.0f;
+    // ---- Cây cung (chỉ đơn vị đánh xa): thanh gỗ vuông góc với hướng nhìn ở mép trước, để nhận ra giữa đám đông.
+    //      Lúc giương cung (khung trước khung bắn) có thêm mũi tên đặt trên dây. ----
+    if (IsRanged()) {
+        const float px = -fy, py = fx;
+        const float bx = cx + fx * (half + 3.0f);
+        const float by = cy + fy * (half + 3.0f);
+        SDL_SetRenderDrawColor(r, 110, 70, 30, 255);
+        for (int k = 0; k <= 1; ++k) {
+            const float o = static_cast<float>(k);
+            SDL_RenderLine(r, bx - px * 13.0f + fx * o, by - py * 13.0f + fy * o, bx + px * 13.0f + fx * o, by + py * 13.0f + fy * o);
+        }
+        if (state == UnitState::Attack && clip.hitFrame >= 0 && frame < clip.hitFrame) {
+            SDL_SetRenderDrawColor(r, 240, 235, 220, 255);
+            SDL_RenderLine(r, cx, cy, bx + fx * 8.0f, by + fy * 8.0f);
+        }
+    }
+
+    // ---- Vệt chém (từ khung ngay trước khung trúng đòn; đơn vị đánh xa không có) ----
+    const float len = (state == UnitState::Attack && !IsRanged()) ? SlashLength(frame, clip) : 0.0f;
     if (len > 0.0f) {
         const float px = -fy, py = fx; // vuông góc với hướng nhìn
         const float sx = cx + fx * (half + 2.0f);

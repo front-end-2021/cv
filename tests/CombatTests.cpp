@@ -7,7 +7,8 @@
 //   - kịch bản mô phỏng: Stop giữa đường / lúc đào mỏ, Hold không đuổi theo, Attack-move đánh dọc đường rồi tới đích
 //     (kể cả khi gặp địch không với tới được), nhóm nhỏ và nhóm dùng FlowField
 //   - stress ngẫu nhiên: lệnh bừa trên bản đồ bừa, kiểm các bất biến (không ai trong tường, lính Hold không bao giờ tự đi...)
-//   - kẻ địch gọi đồng bọn khi bị đánh (CallForHelp) và đường nhìn của kẻ địch bị tường che, chạy bằng mô phỏng thật (cuối file)
+//   - kẻ địch gọi đồng bọn khi bị đánh (CallForHelp) và đường nhìn của kẻ địch bị tường che, chạy bằng mô phỏng thật
+//   - đơn vị đánh xa (Archer, khóa projectile): bắn đạn bay, sát thương khi đạn tới, đạn rơi khi mục tiêu chết, lùi lại giữ khoảng cách khi bị áp sát (cuối file)
 // Chạy: CombatTests (thêm --gtest_filter=... để chọn). Số ván stress: biến môi trường COMBAT_STRESS_SCENARIOS (mặc định 40).
 #include <gtest/gtest.h>
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <cstdlib>
 #include <functional>
 #include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -1351,4 +1353,272 @@ TEST(EnemySightInPlay, TheSameGruntWithoutTheWallAttacksAtOnce) {
     const EntityId soldier = Spawn(g, Team::Player, Center(8, 11), "Soldier");
     const float t = RunUntil(g, 3.0f, [&] { return U(g, grunt).attackTargetId == soldier; });
     EXPECT_GE(t, 0.0f);
+}
+
+// ===========================================================================
+// Đơn vị đánh xa (Archer): khóa `projectile`, đạn bay (game/Projectile.h)
+// ===========================================================================
+namespace {
+    // Grunt giữ vị trí: không đuổi theo ai, chỉ làm bia.
+    EntityId Dummy(GameState& g, Waypoint p) {
+        const EntityId id = Spawn(g, Team::Enemy, p, "Grunt");
+        U(g, id).OrderHold();
+        return id;
+    }
+    // Khoảng hở giữa hai cạnh hitbox (cùng công thức với Unit::InAttackRange).
+    float Gap(const Unit& a, const Unit& b) { return Dist(a, b) - (a.squareSize + b.squareSize) * 0.5f; }
+}
+
+TEST(RangedData, ProjectileKeyParsesDefaultsToMeleeAndRejectsNegative) {
+    std::istringstream in("[Bow]\nprojectile = 450\nrange = 150\n[Club]\n");
+    UnitTypeTable t;
+    std::string err;
+    ASSERT_TRUE(t.LoadFromStream(in, &err)) << err;
+    EXPECT_FLOAT_EQ(t.Get(t.IndexOf("Bow")).projectileSpeed, 450.0f);
+    EXPECT_FLOAT_EQ(t.Get(t.IndexOf("Club")).projectileSpeed, 0.0f);
+    for (const char* bad : { "[A]\nprojectile = -1\n", "[A]\nprojectile = fast\n" }) {
+        std::istringstream b(bad);
+        EXPECT_FALSE(t.LoadFromStream(b, &err)) << bad;
+    }
+}
+
+TEST(RangedData, ArcherIsRangedAndTrainedAtBarracks) {
+    GameState g = OpenGame();
+    const EntityId a = Spawn(g, Team::Player, Center(2, 2), "Archer");
+    const EntityId s = Spawn(g, Team::Player, Center(4, 4), "Soldier");
+    EXPECT_TRUE(U(g, a).IsRanged());
+    EXPECT_FALSE(U(g, s).IsRanged());
+    EXPECT_GE(U(g, a).Range, 100.0f);
+    EXPECT_GE(U(g, a).AggroRange, U(g, a).Range) << "tầm phát hiện phải >= tầm bắn, không thì đứng nhìn kẻ địch trong tầm";
+    const auto& produces = g.buildingTypes.Get(BuildIdx(g, "Barracks")).produces;
+    EXPECT_NE(std::find(produces.begin(), produces.end(), std::string("Archer")), produces.end());
+}
+
+TEST(RangedCombat, DamageLandsOnlyWhenTheArrowArrives) {
+    GameState g = OpenGame();
+    const EntityId target = Dummy(g, Center(8, 14));
+    const EntityId archer = Spawn(g, Team::Player, Center(8, 11), "Archer"); // cách 192 px: hở 152 px, trong tầm bắn
+    ASSERT_TRUE(U(g, archer).InAttackRange(U(g, target)));
+    U(g, archer).OrderAttack(target, false);
+    const float fired = RunUntil(g, 3.0f, [&] { return !g.projectiles.empty(); });
+    ASSERT_GE(fired, 0.0f) << "the archer should have shot";
+    EXPECT_TRUE(Untouched(g, target)) << "an arrow in flight must not hurt yet";
+    EXPECT_EQ(g.projectiles.front().shooterId, archer);
+    EXPECT_NEAR(U(g, archer).x, Center(8, 11).x, 0.5f) << "the archer shoots from where it stands";
+    const float landed = RunUntil(g, 1.0f, [&] { return g.projectiles.empty(); });
+    ASSERT_GE(landed, 0.0f);
+    EXPECT_GT(landed, 0.1f) << "a ~130 px flight at 520 px/s takes a few ticks";
+    const Unit& t = U(g, target);
+    EXPECT_EQ(t.HpValue, t.HpMax - (U(g, archer).Damage - t.Armor));
+    EXPECT_EQ(t.lastAttackerId, archer) << "the victim knows whom to strike back";
+}
+
+TEST(RangedCombat, ChasesOnlyUntilInRangeThenStopsFarAway) {
+    GameState g = OpenGame(16, 30);
+    const EntityId target = Dummy(g, Center(8, 24));
+    const EntityId archer = Spawn(g, Team::Player, Center(8, 3), "Archer");
+    U(g, archer).OrderAttack(target, false);
+    const float t = RunUntil(g, 10.0f, [&] { return U(g, target).HpValue < U(g, target).HpMax; });
+    ASSERT_GE(t, 0.0f);
+    const float gap = Gap(U(g, archer), U(g, target));
+    EXPECT_LE(gap, U(g, archer).Range + 1.0f);
+    EXPECT_GT(gap, U(g, archer).Range - 40.0f) << "the archer should stop near the edge of its range, not walk up to melee";
+}
+
+TEST(RangedCombat, AnArrowWhoseTargetDiedFallsWithoutHittingAnyoneElse) {
+    GameState g = OpenGame();
+    const EntityId target = Dummy(g, Center(8, 14));
+    const EntityId bystander = Dummy(g, Center(9, 14));   // ngay cạnh mục tiêu
+    const EntityId archer = Spawn(g, Team::Player, Center(8, 11), "Archer");
+    U(g, archer).OrderAttack(target, false);
+    ASSERT_GE(RunUntil(g, 3.0f, [&] { return !g.projectiles.empty(); }), 0.0f);
+    U(g, target).HpValue = 0;                              // chết (vì lý do khác) trước khi tên tới
+    U(g, archer).OrderStop();                              // không bắn thêm mũi nào
+    ASSERT_GE(RunUntil(g, kProjectileMaxLife + 0.5f, [&] { return g.projectiles.empty(); }), 0.0f);
+    EXPECT_TRUE(Untouched(g, bystander));
+}
+
+TEST(RangedCombat, ArrowsKeepFlyingAfterTheShooterDies) {
+    GameState g = OpenGame();
+    const EntityId target = Dummy(g, Center(8, 14));
+    const EntityId archer = Spawn(g, Team::Player, Center(8, 11), "Archer");
+    U(g, archer).OrderAttack(target, false);
+    ASSERT_GE(RunUntil(g, 3.0f, [&] { return !g.projectiles.empty(); }), 0.0f);
+    U(g, archer).HpValue = 0;
+    ASSERT_GE(RunUntil(g, 1.0f, [&] { return g.projectiles.empty(); }), 0.0f);
+    EXPECT_LT(U(g, target).HpValue, U(g, target).HpMax);
+}
+
+TEST(RangedCombat, AnIdleArcherShootsAnEnemyInsideItsAggroRangeWithoutMoving) {
+    GameState g = OpenGame();
+    const EntityId target = Dummy(g, Center(8, 14));
+    const Waypoint spot = Center(8, 11);
+    const EntityId archer = Spawn(g, Team::Player, spot, "Archer");
+    ASSERT_GE(RunUntil(g, 4.0f, [&] { return U(g, target).HpValue < U(g, target).HpMax; }), 0.0f);
+    EXPECT_LT(DistToId(g, archer, spot), 2.0f);
+}
+
+TEST(RangedCombat, AHoldingArcherShootsButDoesNotChase) {
+    GameState g = OpenGame(16, 30);
+    const EntityId target = Dummy(g, Center(8, 13));
+    const Waypoint spot = Center(8, 11);
+    const EntityId archer = Spawn(g, Team::Player, spot, "Archer");
+    U(g, archer).OrderHold();
+    ASSERT_GE(RunUntil(g, 4.0f, [&] { return U(g, target).HpValue < U(g, target).HpMax; }), 0.0f) << "in range: shoots";
+    U(g, target).x = Center(8, 24).x;                      // dịch ra ngoài tầm bắn
+    U(g, target).SnapPrevToCurrent();
+    RunSeconds(g, 3.0f);
+    EXPECT_LT(DistToId(g, archer, spot), 2.0f);
+}
+
+TEST(RangedCombat, EnemyArchersShootAndAlertThePlayer) {
+    GameState g = OpenGame();
+    const EntityId enemyArcher = Spawn(g, Team::Enemy, Center(8, 14), "Archer");
+    U(g, enemyArcher).OrderHold();
+    const EntityId soldier = Spawn(g, Team::Player, Center(8, 11), "Soldier");
+    U(g, soldier).OrderHold();                              // đứng ngoài tầm đánh gần, chỉ làm bia
+    ASSERT_GE(RunUntil(g, 4.0f, [&] { return U(g, soldier).HpValue < U(g, soldier).HpMax; }), 0.0f);
+    EXPECT_TRUE(g.hasLastAlert) << "being shot counts as being attacked";
+}
+
+TEST(RangedCombat, MeleeStillHitsInstantlyWithoutProjectiles) {
+    GameState g = OpenGame();
+    const EntityId target = Dummy(g, Center(8, 12));
+    const EntityId soldier = Spawn(g, Team::Player, Center(8, 11), "Soldier");
+    U(g, soldier).OrderAttack(target, false);
+    for (int i = 0; i < 2 * kTickRate && Untouched(g, target); ++i) {
+        StepSimulation(g, kTickDt);
+        ASSERT_TRUE(g.projectiles.empty());
+    }
+    EXPECT_FALSE(Untouched(g, target));
+}
+
+TEST(RangedCombat, NewGameClearsArrowsInFlight) {
+    GameState g = OpenGame();
+    const EntityId target = Dummy(g, Center(8, 14));
+    const EntityId archer = Spawn(g, Team::Player, Center(8, 11), "Archer");
+    U(g, archer).OrderAttack(target, false);
+    ASSERT_GE(RunUntil(g, 3.0f, [&] { return !g.projectiles.empty(); }), 0.0f);
+    InitializeWorld(g);
+    EXPECT_TRUE(g.projectiles.empty());
+}
+
+// ===========================================================================
+// Lính đánh xa lùi lại giữ khoảng cách (UpdateKiting, game/Ai.h)
+// ===========================================================================
+namespace {
+    // Grunt lao vào đánh `victim` (lệnh của AI: đuổi tới cùng trong giới hạn leash).
+    EntityId Charger(GameState& g, Waypoint p, EntityId victim) {
+        const EntityId id = Spawn(g, Team::Enemy, p, "Grunt");
+        U(g, id).OrderAttack(victim, true);
+        return id;
+    }
+}
+
+TEST(RangedKiting, AnArcherStepsBackWhenAMeleeFoeClosesInAndKeepsShooting) {
+    GameState g = OpenGame(16, 40);
+    const EntityId archer = Spawn(g, Team::Player, Center(8, 20), "Archer");
+    const EntityId grunt = Charger(g, Center(8, 23), archer);
+    U(g, archer).OrderAttack(grunt, false);
+    // Grunt áp sát (trong tầm đánh gần của nó)...
+    ASSERT_GE(RunUntil(g, 4.0f, [&] { return Gap(U(g, archer), U(g, grunt)) < kKiteTriggerGap; }), 0.0f);
+    // ...thì cung thủ lùi ra: khoảng hở lại vượt ngưỡng, và nó lùi về phía ngược với Grunt.
+    ASSERT_GE(RunUntil(g, 2.0f, [&] { return U(g, archer).kiting; }), 0.0f);
+    ASSERT_GE(RunUntil(g, 2.0f, [&] { return Gap(U(g, archer), U(g, grunt)) > kKiteTriggerGap; }), 0.0f);
+    EXPECT_LT(U(g, archer).x, Center(8, 20).x);
+    EXPECT_EQ(U(g, archer).attackTargetId, grunt) << "lùi lại không bỏ mục tiêu";
+    const int hpBefore = U(g, grunt).HpValue;
+    RunSeconds(g, 4.0f);
+    ASSERT_TRUE(g.FindUnit(grunt));
+    EXPECT_LT(U(g, grunt).HpValue, hpBefore) << "vừa lùi vừa bắn tiếp";
+}
+
+TEST(RangedKiting, AFasterArcherBeatsALoneGruntOnOpenGround) {
+    // Archer (270 px/s) nhanh hơn Grunt (220 px/s): thả diều trên đất trống thì hạ được nó mà không chết.
+    GameState g = OpenGame(40, 40);
+    const EntityId archer = Spawn(g, Team::Player, Center(20, 20), "Archer");
+    const EntityId grunt = Charger(g, Center(20, 23), archer);
+    U(g, archer).OrderAttack(grunt, false);
+    ASSERT_GE(RunUntil(g, 40.0f, [&] { return !Alive(g, grunt) || !Alive(g, archer); }), 0.0f);
+    EXPECT_FALSE(Alive(g, grunt));
+    EXPECT_TRUE(Alive(g, archer));
+    EXPECT_EQ(UnitsInsideWalls(g), 0);
+}
+
+TEST(RangedKiting, WithoutKitingTheSameDuelIsLost) {
+    // Đối chứng cho test trên: cung thủ giữ vị trí (không lùi) thì thua Grunt áp sát.
+    GameState g = OpenGame(40, 40);
+    const EntityId archer = Spawn(g, Team::Player, Center(20, 20), "Archer");
+    const EntityId grunt = Charger(g, Center(20, 22), archer);
+    U(g, archer).OrderHold();
+    ASSERT_GE(RunUntil(g, 40.0f, [&] { return !Alive(g, grunt) || !Alive(g, archer); }), 0.0f);
+    EXPECT_FALSE(Alive(g, archer));
+}
+
+TEST(RangedKiting, AHoldingArcherNeverStepsBack) {
+    GameState g = OpenGame();
+    const Waypoint spot = Center(8, 10);
+    const EntityId archer = Spawn(g, Team::Player, spot, "Archer");
+    Charger(g, Center(8, 12), archer);
+    U(g, archer).OrderHold();
+    for (int t = 0; t < 3 * kTickRate && Alive(g, archer); ++t) {
+        StepSimulation(g, kTickDt);
+        ASSERT_FALSE(U(g, archer).kiting) << "tick " << t;
+    }
+    EXPECT_LT(DistToId(g, archer, spot), 12.0f) << "chỉ bị va chạm đẩy nhẹ, không tự đi";
+}
+
+TEST(RangedKiting, ACorneredArcherStandsAndShoots) {
+    // Cung thủ trong hốc đá chỉ mở về phía Grunt: không lùi được đi đâu, vẫn đứng bắn.
+    GameState g = MakeGame(MakeMap([] {
+        auto rows = Blank(16, 24);
+        for (int c = 8; c <= 10; ++c) { rows[7][static_cast<size_t>(c)] = '#'; rows[9][static_cast<size_t>(c)] = '#'; }
+        rows[8][8] = '#';
+        return rows;
+    }()));
+    const Waypoint spot = Center(8, 9);
+    const EntityId archer = Spawn(g, Team::Player, spot, "Archer");
+    const EntityId grunt = Charger(g, Center(8, 12), archer);
+    U(g, archer).OrderAttack(grunt, false);
+    RunSeconds(g, 4.0f);
+    ASSERT_TRUE(g.FindUnit(grunt));
+    EXPECT_LT(U(g, grunt).HpValue, U(g, grunt).HpMax);
+    EXPECT_LT(DistToId(g, archer, spot), 24.0f);
+    EXPECT_EQ(UnitsInsideWalls(g), 0);
+}
+
+TEST(RangedKiting, MeleeUnitsNeverKite) {
+    GameState g = OpenGame();
+    const EntityId soldier = Spawn(g, Team::Player, Center(8, 10), "Soldier");
+    const EntityId grunt = Charger(g, Center(8, 12), soldier);
+    U(g, soldier).OrderAttack(grunt, false);
+    for (int t = 0; t < 3 * kTickRate && Alive(g, soldier) && Alive(g, grunt); ++t) {
+        StepSimulation(g, kTickDt);
+        ASSERT_FALSE(U(g, soldier).kiting) << "tick " << t;
+    }
+}
+
+TEST(RangedKiting, AMoveOrderCancelsTheStepBack) {
+    GameState g = OpenGame(16, 40);
+    const EntityId archer = Spawn(g, Team::Player, Center(8, 20), "Archer");
+    const EntityId grunt = Charger(g, Center(8, 23), archer);
+    U(g, archer).OrderAttack(grunt, false);
+    ASSERT_GE(RunUntil(g, 6.0f, [&] { return U(g, archer).kiting; }), 0.0f);
+    U(g, archer).StartMoveOrder(Center(8, 30).x, Center(8, 30).y);
+    EXPECT_FALSE(U(g, archer).kiting);
+    EXPECT_FALSE(U(g, archer).HasTarget());
+}
+
+TEST(RangedKiting, AMeleeSwingMissesATargetThatSteppedOutOfReach) {
+    // Đòn đánh gần chỉ trúng nếu ở khung trúng đòn mục tiêu còn trong tầm (+ chút dư): lùi kịp thì né được.
+    GameState g = OpenGame();
+    const EntityId target = Spawn(g, Team::Enemy, Center(8, 12), "Grunt");
+    U(g, target).OrderHold();
+    const EntityId soldier = Spawn(g, Team::Player, Center(8, 11), "Soldier");
+    U(g, soldier).OrderAttack(target, false);
+    ASSERT_GE(RunUntil(g, 2.0f, [&] { return U(g, soldier).state == UnitState::Attack; }), 0.0f);
+    U(g, target).x = Center(8, 15).x;                      // nhảy ra xa trước khung trúng đòn
+    U(g, target).SnapPrevToCurrent();
+    RunSeconds(g, 0.5f);
+    EXPECT_TRUE(Untouched(g, target));
 }

@@ -10,29 +10,29 @@
 // Việc thợ đang làm (xem game/Work.cpp). Lệnh của người chơi (đi, đánh) xóa việc này; lệnh đi do chính việc
 // này phát ra (đi tới mỏ, kho, công trình) thì không.
 enum class JobKind : std::uint8_t {
-    None,    // rảnh
-    Gather,  // đào mỏ rồi mang về kho, lặp mãi tới khi hết mỏ quanh đó
-    Build    // đi tới công trình đang xây dở rồi xây
+	None,    // rảnh
+	Gather,  // đào mỏ rồi mang về kho, lặp mãi tới khi hết mỏ quanh đó
+	Build    // đi tới công trình đang xây dở rồi xây
 };
 
 // Chế độ chiến đấu do người chơi đặt bằng các lệnh D (Hold) / A + click (xem game/Orders.h). Chỉ ảnh hưởng cách lính tự chọn
 // mục tiêu và có đuổi theo hay không (xem AutoAcquireTarget trong game/Ai.cpp). Mọi lệnh đi hoặc đánh MỚI của người chơi,
 // và lệnh Stop, đưa lính về Normal.
 enum class CombatMode : std::uint8_t {
-    Normal,      // mặc định: theo lệnh đi; đứng yên thì tự vệ trong tầm phát hiện (AggroRange)
-    Hold,        // giữ vị trí: không bao giờ rời chỗ để đuổi theo ai, chỉ đánh kẻ lọt vào tầm đánh (Range)
-    AttackMove   // đi tới attackMoveGoal; gặp kẻ địch trong tầm phát hiện thì dừng lại đánh, xong thì đi tiếp
+	Normal,      // mặc định: theo lệnh đi; đứng yên thì tự vệ trong tầm phát hiện (AggroRange)
+	Hold,        // giữ vị trí: không bao giờ rời chỗ để đuổi theo ai, chỉ đánh kẻ lọt vào tầm đánh (Range)
+	AttackMove   // đi tới attackMoveGoal; gặp kẻ địch trong tầm phát hiện thì dừng lại đánh, xong thì đi tiếp
 };
 
 struct WorkJob {
-    JobKind kind = JobKind::None;
-    EntityId target = kNoEntity;   // Gather: mỏ đang đào; Build: công trình đang xây
-    EntityId depot = kNoEntity;    // Gather: kho đang đi tới để nộp hàng
-    bool returning = false;        // Gather: đang mang hàng về kho (false: đang đi đào / đang đào)
-    ResourceKind resource = ResourceKind::Gold; // Gather: loại tài nguyên đang đào (nhớ lại để mỏ/cây cạn rồi vẫn biết tìm tiếp đúng loại)
-    bool moveIssued = false;       // đã ra lệnh đi tới chỗ làm việc mà chưa thấy tới nơi
-    int failures = 0;              // số lần đi mà không tới được chỗ làm việc; đủ kJobMaxFailures thì bỏ việc
-    float retryTimer = 0.0f;       // giây phải chờ trước khi thử đi lại
+	JobKind kind = JobKind::None;
+	EntityId target = kNoEntity;   // Gather: mỏ đang đào; Build: công trình đang xây
+	EntityId depot = kNoEntity;    // Gather: kho đang đi tới để nộp hàng
+	bool returning = false;        // Gather: đang mang hàng về kho (false: đang đi đào / đang đào)
+	ResourceKind resource = ResourceKind::Gold; // Gather: loại tài nguyên đang đào (nhớ lại để mỏ/cây cạn rồi vẫn biết tìm tiếp đúng loại)
+	bool moveIssued = false;       // đã ra lệnh đi tới chỗ làm việc mà chưa thấy tới nơi
+	int failures = 0;              // số lần đi mà không tới được chỗ làm việc; đủ kJobMaxFailures thì bỏ việc
+	float retryTimer = 0.0f;       // giây phải chờ trước khi thử đi lại
 };
 
 // Một Unit dùng cho CẢ HAI PHE. Kẻ địch chính là Unit có team = Team::Enemy:
@@ -55,6 +55,9 @@ public:
 	float unreachableTimer = 0.0f;            // giây còn lại của khoảng "bỏ qua" đó
 
 	// ---- Được đồng bọn gọi tới giúp (xem game/Ai.h, CallForHelp) ----
+	// ---- Lùi lại giữ khoảng cách (chỉ lính đánh xa; xem UpdateKiting trong game/Ai.h) ----
+	bool kiting = false;         // `path` hiện tại là bước lùi tránh kẻ địch áp sát, không phải đường đuổi theo mục tiêu
+
 	bool calledToHelp = false;   // đang đuổi theo mục tiêu do được gọi tới giúp: được phép chạy xa hơn bình thường (kCalledLeash). ClearTarget() xóa cờ này
 
 	// ---- Phát hiện kẹt (xem game/Movement.cpp) ----
@@ -67,6 +70,17 @@ public:
 	int blockedTicks = 0;        // số tick liên tiếp bị TƯỜNG chặn không bước được
 
 	int typeId = -1;             // chỉ số trong UnitTypeTable (-1 = chưa gán)
+	// ---- Thú hoang (game/Wildlife.h); chép từ UnitType ----
+	int foodYield = 0;            // > 0: chết thì để lại xác chứa chừng này thức ăn
+	float foodDecay = 0.0f;       // thức ăn của xác mất đi mỗi giây
+	Temper temper = Temper::Normal;
+	bool hasBodyColor = false;    // màu thân riêng của loại (thay cho màu phe khi vẽ)
+	Uint8 bodyR = 0, bodyG = 0, bodyB = 0;
+	bool carcassSpawned = false;  // đã để lại xác (mỗi con chỉ một lần)
+	EntityId killerId = kNoEntity;// kẻ ra đòn kết liễu (ApplyHit ghi); thợ giết thú thì tự đi lấy thịt
+	bool killedByMilitary = false; // kẻ kết liễu là QUÂN (không phải thợ, không phải thú): thú chết kiểu này thì xác thối luôn, không để lại thức ăn
+
+	float projectileSpeed = 0.0f; // > 0: đánh XA, khung trúng đòn bắn đạn bay với tốc độ này (pixel/giây; xem game/Projectile.h). 0: đánh gần
 
 	// ---- Thợ (xem game/Work.h). Chỉ đơn vị có BuildSpeed > 0 mới làm việc được ----
 	WorkJob job;                 // việc đang làm
@@ -128,7 +142,15 @@ public:
 	void ResetProgressMonitor() { stuckTimer = 0.0f; stuckRefX = x; stuckRefY = y; hardStuckWindows = 0; poorWindows = 0; blockedTicks = 0; }
 	bool HasTarget() const { return attackTargetId != kNoEntity; }
 	bool IsWorker() const { return BuildSpeed > 0; }
+	bool IsRanged() const { return projectileSpeed > 0.0f; }
+	bool IsAnimal() const { return team == Team::Neutral; }
+	// Thú hiền (Flee / Defend): không ai TỰ chọn đánh nó; chỉ đánh khi được người chơi ra lệnh (hoặc khi nó đánh mình trước).
+	bool IsPassiveAnimal() const { return IsAnimal() && temper != Temper::Normal; }
 	void CancelJob() { job = WorkJob{}; gatherAccum = 0.0f; }
+
+	// Đã ra đòn xong (qua khung trúng đòn) mà animation đánh còn chạy nốt: bỏ phần thu đòn, về Idle để đi được ngay.
+	// Không làm gì nếu chưa tới khung trúng đòn. Dùng cho lính đánh xa lùi lại sau khi nhả tên (game/Ai.h, UpdateKiting).
+	void CancelAttackRecovery() { if (state == UnitState::Attack && hitDone) EnterState(UnitState::Idle); }
 
 	bool InAttackRange(const Entity& t) const;
 	// Đã chết và animation chết đã xong: không cần vẽ / xét nữa.

@@ -666,6 +666,31 @@ TEST(WorldInit, ClassicMapsHaveNoEconomy) {
     }
 }
 
+TEST(WorldInit, EveryShippedMapHasTwoEnemyArchersAtTheirOwnSpots) {
+    const char* names[] = { "Default.txt", "Map01.txt", "Map02.txt", "Map03.txt", "Map04.txt" };
+    for (const char* name : names) {
+        const std::string path = FindDataFile(std::string("Maps/") + name);
+        if (path.empty()) { std::printf("      (skip: Maps/%s not found)\n", name); continue; }
+        GameState g;
+        g.unitTypes.LoadBuiltInDefaults();
+        g.buildingTypes.LoadBuiltInDefaults();
+        ASSERT_TRUE(LoadTileMap(path, g.map)) << name;
+        InitializeWorld(g);
+        int archers = 0;
+        for (const auto& sp : g.map.enemySpawns) {
+            if (sp.unitType != "Archer") continue;
+            ++archers;
+            bool placed = false; // đứng đúng điểm ghi trong map (không bị dời vì đè nước / đá / vật khác)
+            for (const auto& u : g.units) {
+                placed = placed || (u.team == Team::Enemy && u.IsRanged() && std::hypot(u.x - sp.pos.x, u.y - sp.pos.y) < 1.0f);
+            }
+            EXPECT_TRUE(placed) << name << " archer at " << sp.pos.x << "," << sp.pos.y;
+        }
+        EXPECT_EQ(archers, 2) << name;
+        EXPECT_EQ(UnitsInsideWalls(g), 0) << name;
+    }
+}
+
 TEST(WorldInit, Map03IsPlayable) {
     const std::string path = FindDataFile("Maps/Map03.txt");
     if (path.empty()) { std::printf("      (skip: Maps/Map03.txt not found)\n"); return; }
@@ -682,7 +707,10 @@ TEST(WorldInit, Map03IsPlayable) {
     for (const auto& u : g.units) if (u.team == Team::Player) (u.IsWorker() ? workers : soldiers)++;
     EXPECT_EQ(workers, 4);
     EXPECT_EQ(soldiers, 4);
-    EXPECT_EQ(g.CountUnits(Team::Enemy, true), 3);
+    EXPECT_EQ(g.CountUnits(Team::Enemy, true), 5);   // 3 Grunt + 2 Archer
+    int archers = 0;
+    for (const auto& u : g.units) if (u.team == Team::Enemy && u.IsRanged()) ++archers;
+    EXPECT_EQ(archers, 2);
     EXPECT_EQ(UnitsInsideWalls(g), 0);
     EXPECT_TRUE(OccupancyConsistent(g));
     EXPECT_LE(SupplyUsed(g, Team::Player), SupplyCap(g, Team::Player)); // còn chỗ huấn luyện thêm

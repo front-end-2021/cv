@@ -43,6 +43,7 @@ struct TileMap {
 
     std::vector<SpawnPoint> spawns;       // điểm xuất phát của lính phe ta
     std::vector<SpawnPoint> enemySpawns;  // điểm xuất phát của từng kẻ địch
+    std::vector<SpawnPoint> animalSpawns; // thú hoang ("@animal <cột> <hàng> <Loại>", phe Neutral: game/Wildlife.h)
     std::vector<MineSpawn> mines;         // mỏ tài nguyên (vàng)
     std::vector<PlantSpawn> plants;       // cây lấy gỗ và cây lấy quả
     std::vector<BuildingSpawn> buildings; // công trình dựng sẵn

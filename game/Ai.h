@@ -34,3 +34,18 @@ Unit* FindFoeInReach(GameState& g, const Unit& self, EntityId ignore = kNoEntity
 int CallForHelp(GameState& g, const Unit& victim, EntityId attackerId);
 
 void AutoAcquireTarget(GameState& g, Unit& u, float dt);
+
+// ---- Lính đánh xa lùi lại giữ khoảng cách ("thả diều") ----
+constexpr float kKiteTriggerGap = 100.0f;   // kẻ địch áp sát tới khoảng hở (cạnh - cạnh hitbox) dưới mức này thì lùi
+constexpr float kKiteStep = 96.0f;         // mỗi lần lùi bao xa (pixel, 1,5 ô)
+constexpr float kKiteMinCooldown = 0.3f;   // chỉ lùi khi còn ít nhất chừng này giây hồi chiêu (sắp bắn được thì đứng lại bắn)
+
+// Gọi mỗi tick cho mỗi lính, TRƯỚC phần đuổi theo mục tiêu (game/Simulation.cpp). `target` là mục tiêu đang đánh (có thể nullptr).
+// Lính đánh xa (Unit::IsRanged) đang có mục tiêu, không giữ vị trí, không theo lệnh đi, không đang giương cung (đã nhả tên thì
+// bỏ phần thu đòn còn lại để lùi ngay: Unit::CancelAttackRecovery), vừa bắn xong (còn
+// >= kKiteMinCooldown giây hồi chiêu) mà có kẻ địch còn sống áp sát (khoảng hở < kKiteTriggerGap) thì lùi thẳng ra xa kẻ đó
+// kKiteStep pixel (thử lệch hướng tới ±70° nếu bị tường / mép bản đồ / công trình chặn), miễn chỗ mới vẫn bắn tới mục tiêu.
+// Bước lùi là đường đi một mốc trong Unit::path với Unit::kiting = true: không xin đường, không bỏ mục tiêu, hồi chiêu xong
+// mà mục tiêu còn trong tầm thì đứng lại bắn ngay. Bị dồn vào góc (không hướng nào lùi được) thì đứng bắn tại chỗ.
+// Mục tiêu ra khỏi tầm trong lúc lùi thì thôi lùi để phần đuổi theo làm việc.
+void UpdateKiting(GameState& g, Unit& u, const Unit* target);

@@ -61,6 +61,7 @@ void InitializeWorld(GameState& g) {
 
     // Dựng lại toàn bộ danh sách. nextEntityId KHÔNG đặt lại: ID cũ không bao giờ trùng ID mới.
     g.units.clear();
+    g.projectiles.clear();
     g.pathQueue.clear();
     g.buildings.clear();
     g.resources.clear();
@@ -99,7 +100,7 @@ void InitializeWorld(GameState& g) {
             return;
         }
         g.AddResource(row, col, amount, kind);
-    };
+        };
     for (const auto& m : g.map.mines) placeResource(ResourceKind::Gold, m.row, m.col, m.amount, "mine");
     for (const auto& pl : g.map.plants) placeResource(pl.kind, pl.row, pl.col, pl.amount, pl.kind == ResourceKind::Wood ? "tree" : "fruit");
     g.Gold(Team::Player) = g.map.startGold;
@@ -112,7 +113,7 @@ void InitializeWorld(GameState& g) {
             playerSpawns.push_back({ { g.map.tileSize * 1.5f, g.map.tileSize * 1.5f }, "" });
         }
     }
-    g.units.reserve(playerSpawns.size() + g.map.enemySpawns.size());
+    g.units.reserve(playerSpawns.size() + g.map.enemySpawns.size() + g.map.animalSpawns.size());
 
     std::vector<Waypoint> placed;
     auto spawnUnit = [&](const SpawnPoint& sp, Team team) {
@@ -122,14 +123,22 @@ void InitializeWorld(GameState& g) {
         }
         placed.push_back(pos);
         Unit& u = g.AddUnit(pos.x, pos.y, team, ResolveTypeIndex(g, sp.unitType, team));
-        if (team == Team::Enemy) { // kẻ địch có chỗ để quay về
+        if (team != Team::Player) { // kẻ địch và thú hoang có chỗ để quay về
             u.hasHome = true;
             u.home = pos;
         }
-    };
+        };
 
     for (const auto& sp : playerSpawns) spawnUnit(sp, Team::Player);
     for (const auto& sp : g.map.enemySpawns) spawnUnit(sp, Team::Enemy);
+    // Thú hoang: loại phải có thật (không có loại mặc định cho thú).
+    for (const auto& sp : g.map.animalSpawns) {
+        if (g.unitTypes.IndexOf(sp.unitType) < 0) {
+            SDL_Log("@animal: khong co loai '%s' trong Data/units.txt, bo qua.", sp.unitType.c_str());
+            continue;
+        }
+        spawnUnit(sp, Team::Neutral);
+    }
 
     g.startCount[static_cast<int>(Team::Player)] = g.CountUnits(Team::Player, false);
     g.startCount[static_cast<int>(Team::Enemy)] = g.CountUnits(Team::Enemy, false);

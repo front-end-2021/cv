@@ -82,6 +82,7 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
     std::vector<Tile> loadedMap;
     std::vector<SpawnPoint> spawnTiles; // toạ độ ô; đổi sang pixel khi đã biết kích thước map
     std::vector<SpawnPoint> enemyTiles;
+    std::vector<SpawnPoint> animalTiles;
     std::vector<MineSpawn> loadedMines;
     std::vector<PlantSpawn> loadedPlants;
     std::vector<BuildingSpawn> loadedBuildings;
@@ -103,7 +104,7 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
             auto bad = [&](const char* why) {
                 SDL_Log("Dong lenh trong map khong hop le (%s): %s", why, line.c_str());
                 return false;
-            };
+                };
             if (name.empty()) return bad("thieu ten lenh");
 
             if (name == "spawn" || name == "enemy" || name == "target") {
@@ -113,6 +114,12 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
                 if (args.size() > 3) return bad("co tham so thua");
                 const std::string unitType = args.size() == 3 ? args[2] : std::string();
                 (name == "spawn" ? spawnTiles : enemyTiles).push_back({ { a, b }, unitType });
+            }
+            else if (name == "animal") {
+                // @animal <cột> <hàng> <Loại>: thú hoang (Deer, Lion, Elephant... trong Data/units.txt); bắt buộc ghi loại
+                float a = 0.0f, b = 0.0f;
+                if (args.size() != 3 || !dataparse::ParseFloat(args[0], a) || !dataparse::ParseFloat(args[1], b)) return bad("can <cot> <hang> <LoaiThu>");
+                animalTiles.push_back({ { a, b }, args[2] });
             }
             else if (name == "gold") {
                 // @gold <số>: vàng ban đầu
@@ -203,15 +210,17 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
             result.push_back({ { s.pos.x * ts, s.pos.y * ts }, s.unitType });
         }
         return result;
-    };
+        };
     std::vector<SpawnPoint> spawns = convert(spawnTiles, "spawn");
     std::vector<SpawnPoint> enemies = convert(enemyTiles, "enemy");
+    std::vector<SpawnPoint> animals = convert(animalTiles, "animal");
 
     out.rows = rows;
     out.cols = cols;
     out.data = std::move(loadedMap);
     out.spawns = std::move(spawns);
     out.enemySpawns = std::move(enemies);
+    out.animalSpawns = std::move(animals);
 
     // Mỏ và công trình: chỉ cần ô góc trên-trái nằm trong bản đồ ở đây; kích thước và địa hình được kiểm tra khi dựng ván (game/World.cpp) vì cần bảng loại công trình.
     auto insideMap = [&](int r, int c) { return r >= 0 && c >= 0 && r < rows && c < cols; };

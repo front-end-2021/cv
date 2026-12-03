@@ -21,6 +21,14 @@
 @enemy 26.5 9.5 Grunt
 @enemy 27.5 10.5 Grunt
 @enemy 26.5 11.5 Grunt
+@enemy 29.5 9.5 Archer
+@enemy 29.5 11.5 Archer
+# Thu hoang: @animal <cot> <hang> <Loai> (Deer / Lion / Elephant), chet de lai xac la nguon thuc an.
+@animal 12.5 3.5 Deer
+@animal 13.5 4.5 Deer
+@animal 4.5 13.5 Deer
+@animal 20.5 2.5 Lion
+@animal 21.5 19.5 Elephant
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0

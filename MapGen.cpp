@@ -164,7 +164,7 @@ namespace {
         std::vector<char> unassigned(total, 1);   // ô còn là cỏ trống chưa được gán loại nào
         auto assign = [&](const std::vector<std::size_t>& picked, Tile t) {
             for (std::size_t i : picked) { data[i] = t; unassigned[i] = 0; }
-        };
+            };
 
         // Mỗi loại dùng một trường nhiễu riêng (kích thước mảng khác nhau) nên vị trí không phụ thuộc nhau.
         assign(PickByKey(MakeKeys(rows, cols, std::max(4, side / 3), Hash3(p.seed, 1U, 0U)), unassigned, countOf(p.water), true), Tile::Water);
@@ -320,7 +320,7 @@ namespace {
     // ---------------------------------------------------------------------------------------------------------
     class Builder {
     public:
-        Builder(TileMap& map, Rng& rng) : m_(map), rng_(rng), reserved_(static_cast<std::size_t>(map.rows) * static_cast<std::size_t>(map.cols), 0) {}
+        Builder(TileMap& map, Rng& rng) : m_(map), rng_(rng), reserved_(static_cast<std::size_t>(map.rows)* static_cast<std::size_t>(map.cols), 0) {}
 
         // Cấm đặt cây / mỏ trong hình vuông (2*half+1) ô quanh (cr, cc): chỗ để công trình và lính xuất phát.
         void Reserve(int cr, int cc, int half) {
@@ -496,7 +496,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
         usedSpawn[Idx(base.pr + 3, base.pc - 2 + k, cols)] = 1;
     }
 
-    // Kẻ địch: 3-8 con tuỳ cỡ bản đồ, đứng rải trong khu đất trống của chúng.
+    // Kẻ địch: 3-8 con tuỳ cỡ bản đồ (1/3 là Archer), đứng rải trong khu đất trống của chúng.
     {
         std::vector<std::pair<int, int>> cells;
         for (int r = base.er - 2; r <= base.er + 2; ++r) {
@@ -507,7 +507,8 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
         rng.Shuffle(cells);
         const std::size_t want = static_cast<std::size_t>(std::clamp(3 + static_cast<int>(total) / 600, 3, 8));
         for (std::size_t i = 0; i < cells.size() && i < want; ++i) {
-            result.enemySpawns.push_back(MakeSpawn(cells[i].first, cells[i].second, m.tileSize, "Grunt"));
+            // Cứ 3 kẻ địch thì 1 là cung thủ (đánh xa), còn lại là Grunt (đánh gần).
+            result.enemySpawns.push_back(MakeSpawn(cells[i].first, cells[i].second, m.tileSize, i % 3 == 2 ? "Archer" : "Grunt"));
         }
     }
 
@@ -518,14 +519,14 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
     auto addMine = [&](int r, int c, int amount) {
         result.mines.push_back({ r, c, amount });
         minePos.emplace_back(r, c);
-    };
+        };
     const int nearMines = std::min(p.mines, 2);
     for (int i = 0; i < nearMines; ++i) {
         int r = 0, c = 0;
         auto spaced = [&](int rr, int cc) {
             for (const auto& mp : minePos) { if (std::max(std::abs(rr - mp.first), std::abs(cc - mp.second)) < 3) return false; }
             return landOk(rr, cc) && landOk(rr + 1, cc + 1);
-        };
+            };
         if (b.PlaceNear(kMineTiles, kMineTiles, base.pr, base.pc, 4, 9, spaced, r, c)) addMine(r, c, kDefaultMineAmount);
     }
     for (int i = nearMines; i < p.mines; ++i) {
@@ -533,14 +534,14 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
         auto spaced = [&](int rr, int cc) {
             for (const auto& mp : minePos) { if (std::max(std::abs(rr - mp.first), std::abs(cc - mp.second)) < 6) return false; }
             return landOk(rr, cc) && landOk(rr + 1, cc + 1);
-        };
+            };
         if (b.PlaceNear(kMineTiles, kMineTiles, rows / 2, cols / 2, 0, std::max(rows, cols), spaced, r, c)) addMine(r, c, rng.Int(4, 8) * 250);
     }
 
     // Cây lấy quả: tối đa 4 cây ở vườn gần căn cứ, còn lại ưu tiên chỗ gần nước (ốc đảo, bờ hồ).
     auto addPlant = [&](ResourceKind kind, int r, int c) {
         result.plants.push_back({ kind, r, c, DefaultResourceAmount(kind) });
-    };
+        };
     const int nearFruit = std::min(p.fruitTrees, 4);
     for (int i = 0; i < nearFruit; ++i) {
         int r = 0, c = 0;
@@ -562,7 +563,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
         auto treeOk = [&](int r, int c) {
             const Tile t = b.TileAt(r, c);
             return t == Tile::Grass || t == Tile::Dirt || (t == Tile::Desert && b.WaterNear(r, c, 2));
-        };
+            };
         for (int pass = 0; pass < 3 && placed < target; ++pass) {
             const int clusters = std::max(2, (target - placed) / 18);
             const int perCluster = (target - placed + clusters - 1) / clusters;
@@ -586,6 +587,31 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
                 }
             }
         }
+    }
+
+    // Thú hoang (game/Wildlife.h): vài con nai cách căn cứ 5-12 ô (nguồn thức ăn đầu ván), sư tử và voi ở xa hơn (cách >= nửa cạnh ngắn của map, ít nhất 6 ô).
+    // Chỉ là điểm xuất phát của đơn vị (không chiếm ô), đứng trên ô đi được, không trùng nhau, không sát căn cứ địch.
+    {
+        auto farFrom = [](int r, int c, int br, int bc) { return std::max(std::abs(r - br), std::abs(c - bc)); };
+        auto addAnimal = [&](const char* type, int minBase, int maxBase) {
+            for (int attempt = 0; attempt < 300; ++attempt) {
+                const int r = rng.Int(0, rows - 1), c = rng.Int(0, cols - 1);
+                const int d = farFrom(r, c, base.pr, base.pc);
+                if (d < minBase || d > maxBase || farFrom(r, c, base.er, base.ec) < 5) continue;
+                if (!b.Walk(r, c) || usedSpawn[Idx(r, c, cols)]) continue;
+                usedSpawn[Idx(r, c, cols)] = 1;
+                result.animalSpawns.push_back(MakeSpawn(r, c, m.tileSize, type));
+                return;
+            }
+            };
+        const int far = std::max(rows, cols);
+        const int deer = std::clamp(static_cast<int>(total) / 400, 2, 6);
+        const int lions = std::clamp(static_cast<int>(total) / 1200, 1, 3);
+        const int elephants = std::clamp(static_cast<int>(total) / 1500, 1, 2);
+        const int wildMin = std::max(6, std::min(rows, cols) / 2);
+        for (int i = 0; i < deer; ++i) addAnimal("Deer", 5, 12);
+        for (int i = 0; i < lions; ++i) addAnimal("Lion", wildMin, far);
+        for (int i = 0; i < elephants; ++i) addAnimal("Elephant", wildMin, far);
     }
 
     // 4. Kiểm lần cuối (chỉ để chắc ăn: các bước trên đã giữ liên thông). Có vật chiếm ô lúc này, đúng như trong game.

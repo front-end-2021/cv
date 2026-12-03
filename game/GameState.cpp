@@ -52,9 +52,24 @@ bool GameState::RemoveBuilding(EntityId id) {
     return true;
 }
 
+ResourceNode& GameState::AddCarcass(int row, int col, int amount, float decayPerSec) {
+    resources.emplace_back(row, col, amount, map.tileSize, ResourceKind::Food);
+    ResourceNode& n = resources.back();
+    n.id = nextEntityId++;
+    n.carcass = true;
+    n.decayPerSec = decayPerSec;
+    map.SetFootprintOccupied(n.fp.row, n.fp.col, n.fp.w, n.fp.h, true); // chặn đường, không xây đè được; không che tầm nhìn (nằm bẹp trên đất)
+    return n;
+}
+
 bool GameState::RemoveResource(EntityId id) {
     auto it = std::lower_bound(resources.begin(), resources.end(), id, [](const ResourceNode& n, EntityId vl) { return n.id < vl; });
     if (it == resources.end() || it->id != id) return false;
+    if (it->carcass) { // xác chỉ chiếm ô, không che tầm nhìn
+        map.SetFootprintOccupied(it->fp.row, it->fp.col, it->fp.w, it->fp.h, false);
+        resources.erase(it);
+        return true;
+    }
     map.SetFootprintOccupied(it->fp.row, it->fp.col, it->fp.w, it->fp.h, false);
     if (ResourceBlocksSight(it->kind)) map.SetFootprintBlocksSight(it->fp.row, it->fp.col, it->fp.w, it->fp.h, false);
     resources.erase(it);

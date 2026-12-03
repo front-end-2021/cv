@@ -24,7 +24,7 @@ namespace {
             }
             field = v;
             return "";
-        };
+            };
         constexpr int kBig = 2000000000;
         if (key == "width")  return setInt(t.width, 1, kMaxFootprint);
         if (key == "height") return setInt(t.height, 1, kMaxFootprint);
@@ -72,7 +72,7 @@ bool BuildingTypeTable::LoadFromStream(std::istream& in, std::string* error) {
     auto fail = [&](const std::string& why) {
         if (error) *error = "dong " + std::to_string(lineNo) + ": " + why;
         return false;
-    };
+        };
 
     while (std::getline(in, line)) {
         ++lineNo;
@@ -158,7 +158,7 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     barracks.hpMax = 500;
     barracks.cost = 150;
     barracks.buildTime = 30.0f;
-    barracks.produces = { "Soldier" };
+    barracks.produces = { "Soldier", "Archer" };
     types_.push_back(barracks);
 }
 

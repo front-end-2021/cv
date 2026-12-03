@@ -116,6 +116,27 @@ namespace {
         }
     }
 
+    // Đạn đang bay: mũi tên ngắn dọc theo hướng bay (đuôi sẫm, đầu sáng). Đạn nằm trong vùng sương mù không nhìn thấy thì không vẽ.
+    void RenderProjectiles(SDL_Renderer* r, const GameState& g, float camX, float camY) {
+        const float alpha = g.renderAlpha;
+        for (const auto& p : g.projectiles) {
+            const float px = p.RenderX(alpha);
+            const float py = p.RenderY(alpha);
+            if (!IsPointVisible(g, px, py)) continue;
+            float dx = p.aimX - p.x, dy = p.aimY - p.y;
+            const float d = std::hypot(dx, dy);
+            if (d > 0.001f) { dx /= d; dy /= d; }
+            else { dx = 1.0f; dy = 0.0f; }
+            const float hx = px - camX, hy = py - camY;          // đầu mũi tên
+            const float tx = hx - dx * 16.0f, ty = hy - dy * 16.0f; // đuôi
+            SDL_SetRenderDrawColor(r, 70, 45, 20, 255);
+            SDL_RenderLine(r, tx, ty, hx, hy);
+            SDL_RenderLine(r, tx - dy, ty + dx, hx - dy, hy + dx); // dày 2px
+            SDL_SetRenderDrawColor(r, 235, 235, 235, 255);
+            SDL_RenderLine(r, hx - dx * 4.0f, hy - dy * 4.0f, hx, hy);
+        }
+    }
+
     // Mỏ và công trình (vẽ trước lính: lính không bao giờ đứng lên các ô của chúng).
     void RenderResources(SDL_Renderer* r, const GameState& g, float camX, float camY) {
         for (const auto& n : g.resources) n.Render(r, camX, camY, g.debugMode);
@@ -316,6 +337,7 @@ void RenderGame(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     RenderBuildings(r, g, camX, camY);
     RenderPaths(r, g, camX, camY);
     RenderUnits(r, g, camX, camY);
+    RenderProjectiles(r, g, camX, camY);
     RenderFog(r, g, camX, camY, windowW, windowH);        // phủ lên mọi thứ của thế giới; các lớp giao diện bên dưới vẽ sau nên không bị che
     RenderMoveMarkers(r, g, camX, camY);
     RenderRallyPoints(r, g, camX, camY);

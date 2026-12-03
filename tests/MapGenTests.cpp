@@ -367,7 +367,8 @@ TEST(Connectivity, EverythingTheGeneratorPlacedSurvivesWorldInit) {
             // World.cpp bỏ qua vật đặt sai chỗ: nếu bộ sinh đặt đúng thì không có gì bị bỏ.
             EXPECT_EQ(g.resources.size(), m.mines.size() + m.plants.size());
             EXPECT_EQ(g.buildings.size(), m.buildings.size());
-            EXPECT_EQ(g.units.size(), m.spawns.size() + m.enemySpawns.size());
+            EXPECT_EQ(g.units.size(), m.spawns.size() + m.enemySpawns.size() + m.animalSpawns.size());
+            EXPECT_GE(m.animalSpawns.size(), 3u) << "nai + su tu + voi";
             EXPECT_EQ(UnitsInsideWalls(g), 0);
             for (const auto& u : g.units) {
                 EXPECT_TRUE(g.map.IsWalkableTile(static_cast<int>(u.y / 64.0f), static_cast<int>(u.x / 64.0f)));

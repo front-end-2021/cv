@@ -7,11 +7,16 @@
 #include "game/Fog.h"
 #include "game/Movement.h"
 #include "game/PathService.h"
+#include "game/Projectile.h"
 #include "game/Production.h"
+#include "game/Wildlife.h"
 #include "game/Work.h"
 #include "game/World.h"
 
 namespace {
+    // Đòn đánh gần trúng nếu ở khung trúng đòn mục tiêu còn cách (cạnh - cạnh) không quá Range + chừng này; chạy xa hơn thì trượt.
+    constexpr float kMeleeDodgeSlack = 24.0f;
+
     // Một tick logic cho một Unit (cả hai phe): lệnh tấn công -> di chuyển -> state machine.
     // Con trỏ `target` tra từ ID chỉ sống trong hàm này (vector units không đổi kích thước giữa chừng).
     void UpdateUnit(GameState& g, Unit& u, float dt) {
@@ -33,6 +38,9 @@ namespace {
             u.ClearTarget();
             target = nullptr;
         }
+        // 1b. Lính đánh xa bị áp sát: lùi lại giữ khoảng cách (game/Ai.h).
+        UpdateKiting(g, u, target);
+
         if (target && u.state != UnitState::Attack && !u.InAttackRange(*target)) {
             u.repathTimer -= dt;
             // Xin đường khi chưa có đường (và chưa xin), hoặc khi mục tiêu đã chạy đi chỗ khác.
@@ -57,22 +65,18 @@ namespace {
         bool inRange = false;
         if (target && target->IsAlive()) {
             inRange = u.InAttackRange(*target);
-            if (inRange) {
+            if (inRange && !u.kiting) { // đang lùi giữ khoảng cách thì cứ lùi nốt (vẫn bắn được vì mục tiêu trong tầm)
                 u.path.clear();
                 u.CancelPathRequest(); // yêu cầu đuổi theo đang chờ (nếu có) không còn cần nữa
             }
         }
 
-        // 4. State machine; trả về true ở khung trúng đòn -> gây sát thương.
+        // 4. State machine; trả về true ở khung trúng đòn -> đánh gần: gây sát thương ngay; đánh xa: bắn đạn (sát thương khi đạn tới, game/Projectile.h).
         if (u.UpdateState(dt, target, inRange) && target) {
-            const bool wasAlive = target->IsAlive();
-            target->TakeDamage(u.Damage, u.id); // truyền ID kẻ đánh để nạn nhân biết đường đánh trả
-            if (wasAlive && u.Damage > 0 && target->team == Team::Player && u.team != Team::Player) {
-                RegisterAttackAlert(g, target->x, target->y, false); // phe ta bị đánh trúng: báo cho người chơi (game/Alerts.h), kể cả khi đòn này giết chết nạn nhân
-            }
-            if (wasAlive && !target->IsAlive()) {
-                SDL_Log("%s bi ha guc.", target->team == Team::Enemy ? "Linh dich" : "Linh phe ta");
-            }
+            if (u.IsRanged()) FireProjectile(g, u, *target);
+            else if (u.DistanceTo(*target) - (u.squareSize + target->squareSize) * 0.5f <= u.Range + kMeleeDodgeSlack) {
+                ApplyHit(g, u.id, u.team, u.Damage, *target);
+            } // mục tiêu đã chạy ra khỏi tầm trong lúc vung đòn: đòn đánh gần trượt
         }
     }
 }
@@ -92,6 +96,13 @@ void StepSimulation(GameState& g, float dt) {
         UpdateWorkerJob(g, u, dt);
         UpdateUnit(g, u, dt);
     }
+
+    // 1b. Đạn đang bay (kể cả đạn vừa bắn ở bước 1): bay, trúng thì gây sát thương
+    UpdateProjectiles(g, dt);
+
+    // 1c. Thú hoang vừa chết thì để lại xác (nguồn thức ăn); xác hao dần theo thời gian (game/Wildlife.h)
+    SpawnCarcasses(g);
+    UpdateCarcassDecay(g, dt);
 
     // 2. Tách va chạm để các ô không đè lên nhau, kể cả khi cùng đang đi (xem game/Movement.cpp)
     ResolveUnitCollisions(g);

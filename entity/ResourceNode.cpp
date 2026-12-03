@@ -5,7 +5,7 @@
 #include <cstring>
 
 ResourceNode::ResourceNode(int row, int col, int initialAmount, float tileSize, ResourceKind resourceKind)
-    : Entity(0.0f, 0.0f, tileSize * static_cast<float>(ResourceTiles(resourceKind))), kind(resourceKind) {
+    : Entity(0.0f, 0.0f, tileSize* static_cast<float>(ResourceTiles(resourceKind))), kind(resourceKind) {
     const int tiles = ResourceTiles(resourceKind);
     fp = Footprint::Make(row, col, tiles, tiles, tileSize);
     x = fp.CenterX();
@@ -97,11 +97,35 @@ void ResourceNode::RenderFruitTree(SDL_Renderer* r, const SDL_FRect& box, float 
     }
 }
 
+// Xác thú: khối thịt đỏ sẫm nằm bẹp trên đất, nhỏ dần khi bị lấy / thối; số thức ăn còn lại hiện phía trên (để thấy nó đang hao).
+void ResourceNode::RenderCarcass(SDL_Renderer* r, const SDL_FRect& box, float ratio) const {
+    const float scale = 0.45f + 0.55f * ratio;
+    const float w = (box.w - 16.0f) * scale;
+    const float h = (box.h * 0.42f) * scale;
+    const SDL_FRect meat = { box.x + (box.w - w) * 0.5f, box.y + box.h * 0.62f - h * 0.5f, w, h };
+    SDL_FRect shadow = { meat.x + 2.0f, meat.y + meat.h - 2.0f, meat.w, 5.0f };
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 70);
+    SDL_RenderFillRect(r, &shadow);
+    SDL_SetRenderDrawColor(r, 150, 45, 40, 255);
+    SDL_RenderFillRect(r, &meat);
+    const SDL_FRect bone = { meat.x + meat.w * 0.2f, meat.y + meat.h * 0.35f, meat.w * 0.6f, std::max(2.0f, meat.h * 0.2f) };
+    SDL_SetRenderDrawColor(r, 235, 225, 200, 255);
+    SDL_RenderFillRect(r, &bone);
+    SDL_SetRenderDrawColor(r, 70, 20, 20, 255);
+    SDL_RenderRect(r, &meat);
+
+    char text[24];
+    std::snprintf(text, sizeof(text), "%d", amount);
+    SDL_SetRenderDrawColor(r, 255, 170, 150, 255);
+    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) / 2.0f, meat.y - 12.0f, text);
+}
+
 void ResourceNode::Render(SDL_Renderer* r, float camX, float camY, bool debug) const {
     const SDL_FRect box = { fp.left - camX, fp.top - camY, fp.right - fp.left, fp.bottom - fp.top };
     const float ratio = maxAmount > 0 ? std::clamp(static_cast<float>(amount) / static_cast<float>(maxAmount), 0.0f, 1.0f) : 0.0f;
 
-    switch (kind) {
+    if (carcass) { RenderCarcass(r, box, ratio); }
+    else switch (kind) {
     case ResourceKind::Wood: RenderTree(r, box, ratio); break;
     case ResourceKind::Food: RenderFruitTree(r, box, ratio); break;
     case ResourceKind::Gold:

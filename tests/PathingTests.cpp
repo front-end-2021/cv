@@ -784,7 +784,7 @@ TEST(PathingTest, Map02) {
     g.unitTypes.LoadBuiltInDefaults();
     if (!LoadMapFile("Map02.txt", g.map)) { std::printf("      (skip: not found Maps/Map02.txt)\n"); return; }//bỏ qua: không tìm thấy
     InitializeWorld(g);
-    CHECK(g.CountUnits(Team::Player, true) == 6 && g.CountUnits(Team::Enemy, true) == 3);
+    CHECK(g.CountUnits(Team::Player, true) == 6 && g.CountUnits(Team::Enemy, true) == 5); // 3 Grunt + 2 Archer
     // Cả đội đi tới cửa khu địch phía đông: phải qua sông (bãi cạn rộng hoặc cầu hẹp), vòng qua sống đá và bậc thang đá chéo.
     for (auto& u : g.units) u.selected = (u.team == Team::Player);
     const float doorX = 19.5f * 64.0f, doorY = 13.5f * 64.0f;

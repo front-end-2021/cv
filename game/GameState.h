@@ -13,6 +13,7 @@
 #include "game/Alerts.h"
 #include "game/Fog.h"
 #include "game/PathRequest.h"
+#include "game/Projectile.h"
 #include "TileMap.h"
 
 enum class MatchResult { Playing, Victory, Defeat };
@@ -84,6 +85,9 @@ struct GameState {
     std::vector<Building> buildings;
     std::vector<ResourceNode> resources;
 
+    // Đạn đang bay của lính đánh xa (game/Projectile.h). Không có ID, không chọn được; chỉ tham chiếu kẻ bắn / mục tiêu bằng ID.
+    std::vector<Projectile> projectiles;
+
     // ---- Kinh tế (game/Economy.h) ----
     int gold[static_cast<int>(Team::Count)] = { 0, 0 };
     int wood[static_cast<int>(Team::Count)] = { 0, 0 };   // gỗ: thợ chặt cây (@tree) nộp vào kho
@@ -128,6 +132,9 @@ struct GameState {
     Building& AddBuilding(int typeIndex, int row, int col, Team team, bool complete);
     // Thêm nguồn tài nguyên (đánh dấu các ô nó chiếm): mỏ vàng 2x2 ô (mặc định), hoặc cây lấy gỗ / cây lấy quả 1x1 ô tùy `kind`.
     ResourceNode& AddResource(int row, int col, int amount, ResourceKind kind = ResourceKind::Gold);
+    // Thêm xác thú (nguồn thức ăn 1x1 ô, hao `decayPerSec` mỗi giây: game/Wildlife.h). Chiếm ô như cây (chặn đường, không xây đè được)
+    // nhưng KHÔNG che tầm nhìn. Không kiểm tra gì: chọn ô bằng SpawnCarcasses.
+    ResourceNode& AddCarcass(int row, int col, int amount, float decayPerSec);
     // Gỡ công trình / mỏ và trả các ô nó chiếm về cho bản đồ. Không hoàn tiền (xem DestroyBuilding trong game/Construction.h).
     bool RemoveBuilding(EntityId id);
     bool RemoveResource(EntityId id);

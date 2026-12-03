@@ -41,6 +41,8 @@ set(MINIRTS_CORE_SOURCES
     game/PathRequest.h
     game/PathService.h game/PathService.cpp
     game/Movement.h game/Movement.cpp
+    game/Projectile.h game/Projectile.cpp
+    game/Wildlife.h game/Wildlife.cpp
     game/World.h game/World.cpp
     game/Formation.h game/Formation.cpp
     game/Orders.h game/Orders.cpp
@@ -147,6 +149,9 @@ if(MINIRTS_BUILD_TESTS)
 
     # 11. Target SightTests: đường nhìn bị công trình / cây / đá che (bước 5; dùng cho sương mù và AI địch)
     add_minirts_test(SightTests tests/SightTests.cpp GTest::gtest_main)
+
+    # 12. Target WildlifeTests: thú hoang (nai, sư tử, voi), xác là nguồn thức ăn hao dần theo thời gian
+    add_minirts_test(WildlifeTests tests/WildlifeTests.cpp GTest::gtest_main)
 endif()
 
 # ==============================================================================

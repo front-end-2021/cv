@@ -16,9 +16,16 @@
 //   Build:   đi tới công trình xây dở --(tới nơi)--> xây, tiến độ tăng theo BuildSpeed. Xong (hoặc công trình biến mất)
 //            thì rảnh.
 //
-// "Tới nơi" nghĩa là khoảng hở giữa hitbox thợ và mép công trình/mỏ <= kWorkReach. Đi mà không tới được (không có đường,
-// bị chặn...) kJobMaxFailures lần liên tiếp thì thợ bỏ việc.
+// "Tới nơi" nghĩa là khoảng hở giữa HIT BOX của thợ (hình vuông nhỏ hơn ô vẽ, neo sát chân: Entity::GetHitBox) và mép
+// công trình/mỏ/cây <= WorkReach(thợ). Đi mà không tới được (không có đường, bị chặn...) kJobMaxFailures lần liên tiếp
+// thì thợ bỏ việc.
 // ===========================================================================
+
+// Tầm với của thợ: khoảng hở tối đa (px) giữa hit box của thợ và mép công trình / mỏ / cây để được coi là "tới nơi".
+// Ô vẽ không được đè lên công trình / mỏ / cây (va chạm với tường dùng ô vẽ), mà hit box nằm ở ĐÁY ô vẽ: thợ đứng phía dưới
+// (vật cần làm nằm trên đầu) bị chừa lại một khoảng trống (ô vẽ - hit box) phía trên hit box. Tầm với = khoảng trống đó + kWorkReachSlack
+// (Economy.h), nên thợ tới được từ mọi phía dù hit box to hay nhỏ, và vẫn phải đứng sát hơn nhiều so với khi đo bằng cả ô vẽ.
+float WorkReach(const Unit& u);
 
 // Giao việc. Hủy việc cũ, bỏ lệnh đi / đánh đang có. Chỉ có tác dụng với thợ (BuildSpeed > 0); trả về false nếu không phải thợ.
 bool OrderGather(Unit& u, EntityId mineId);
@@ -30,7 +37,8 @@ bool OrderReturnCargo(Unit& u, EntityId depotId);
 void UpdateWorkerJob(GameState& g, Unit& u, float dt);
 
 // Ô đi được kề cạnh (không tính góc) hình chữ nhật `fp`, chọn ô gần `u` nhất và tránh ô đang đông lính đứng
-// (để nhiều thợ cùng đào một mỏ không chen vào một ô). Điểm trả về là tâm ô.
+// (để nhiều thợ cùng đào một mỏ không chen vào một ô). Điểm trả về là tâm ô, xích thêm kApproachNudge về phía hình chữ nhật nếu chỗ đó
+// vẫn đứng được (để thợ đứng sát cây / mỏ).
 bool FindApproachPoint(const GameState& g, const Unit& u, const Footprint& fp, Waypoint& out);
 
 // Kho chứa của phe `team` gần (x, y) nhất (đã xây xong). nullptr nếu không có.

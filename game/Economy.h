@@ -14,7 +14,8 @@
 constexpr float kGatherPerSecond = 3.0f;   // vàng/giây một thợ đào được khi buildspeed = 100
 constexpr float kWoodPerSecond = 2.0f;     // gỗ/giây một thợ chặt được khi buildspeed = 100 (chậm hơn đào vàng)
 constexpr float kFoodPerSecond = 4.0f;     // thức ăn/giây một thợ hái được khi buildspeed = 100 (nhanh hơn đào vàng)
-constexpr float kWorkReach = 30.0f;        // thợ được coi là "tới nơi làm việc" khi khoảng hở giữa hitbox và mép công trình/mỏ <= ngần này (px)
+constexpr float kWorkReachSlack = 10.0f;   // dung sai (px) cộng vào tầm với của thợ: xem WorkReach() trong game/Work.h
+constexpr float kApproachNudge = 8.0f;     // điểm thợ đứng làm việc được xích sát vào công trình/mỏ thêm ngần này so với tâm ô kề (px); xem FindApproachPoint
 constexpr float kAutoMineRadius = 8.0f * 64.0f; // mỏ đang đào cạn thì thợ tự tìm mỏ khác trong bán kính này (px)
 constexpr float kCancelRefundRatio = 0.5f;// hủy công trình xây dở: hoàn lại ngần này giá 0.75 thi` cao qua'
 constexpr int kMaxQueueLength = 5;         // số đơn vị tối đa trong hàng đợi của một công trình

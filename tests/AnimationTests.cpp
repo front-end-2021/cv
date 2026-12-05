@@ -341,11 +341,12 @@ TEST(ClipSimulation, DamageLandsAtEachTypesOwnHitFrame) {
     const auto add = [&](const char* type, Team team, float x, float y) {
         return g.AddUnit(x, y, team, g.unitTypes.IndexOf(type)).id;
     };
-    // Hai cặp đánh nhau song song, cách nhau 55 px: trong tầm đánh (khoảng hở 15 px <= range 20).
+    // Hai cặp đánh nhau song song, cách nhau 40 px: trong tầm đánh (khoảng hở giữa hai hit box 40 - 24 = 16 px <= range 20),
+    // nên không ai phải đi tới gần hơn trước khi vung đòn.
     const EntityId quick = add("Quick", Team::Player, 200.0f, 200.0f);
-    const EntityId dummyQ = add("Dummy", Team::Enemy, 255.0f, 200.0f);
+    const EntityId dummyQ = add("Dummy", Team::Enemy, 240.0f, 200.0f);
     const EntityId slow = add("Slow", Team::Player, 200.0f, 500.0f);
-    const EntityId dummyS = add("Dummy", Team::Enemy, 255.0f, 500.0f);
+    const EntityId dummyS = add("Dummy", Team::Enemy, 240.0f, 500.0f);
     g.FindUnit(quick)->OrderAttack(dummyQ);
     g.FindUnit(slow)->OrderAttack(dummyS);
 

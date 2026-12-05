@@ -20,7 +20,7 @@ struct Projectile {
     float speed = 0.0f;                // pixel/giây
     float x = 0.0f, y = 0.0f;          // vị trí hiện tại
     float prevX = 0.0f, prevY = 0.0f;  // vị trí tick trước (nội suy khi vẽ)
-    float aimX = 0.0f, aimY = 0.0f;    // chỗ đang bay tới: vị trí mục tiêu ở tick gần nhất còn thấy nó
+    float aimX = 0.0f, aimY = 0.0f;    // chỗ đang bay tới: tâm HIT BOX của mục tiêu ở tick gần nhất còn thấy nó
     float life = 0.0f;                 // giây đã bay; quá kProjectileMaxLife thì tự rơi
     bool done = false;                 // đã trúng / đã rơi: xóa cuối tick
 

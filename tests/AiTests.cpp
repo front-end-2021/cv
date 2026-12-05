@@ -618,8 +618,9 @@ TEST(AutoAcquireTargetTest, EnemyGivesUpChase_ThenHeadsHome) {
 // FindFoeInReach: chỉ xét kẻ thù mà lính đánh tới được mà không phải di chuyển (dùng cho Hold position)
 // ===========================================================================
 namespace {
-    // Hai lính cùng cỡ hitbox: đánh tới được khi tâm cách nhau tối đa Range + kSquareSize.
-    float ReachCenters(const GameState& g, EntityId id) { return g.FindUnit(id)->Range + kSquareSize; }
+    // Hai lính cùng cỡ hit box (nhỏ hơn ô vẽ, neo sát chân): đánh tới được khi tâm hit box cách nhau tối đa Range + kHitBoxSize.
+    // Hai lính cùng hàng (cùng y) thì khoảng cách tâm hit box cũng bằng khoảng cách giữa hai tâm ô vẽ.
+    float ReachCenters(const GameState& g, EntityId id) { return g.FindUnit(id)->Range + kHitBoxSize; }
 }
 
 TEST(FindFoeInReachTest, NoFoes_ReturnsNull) {
@@ -674,8 +675,8 @@ TEST(FindFoeInReachTest, IgnoresSameTeamAndDeadFoes) {
 TEST(FindFoeInReachTest, PicksNearestOfSeveralInReach) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    Add(g, Team::Enemy, 55, 0);
-    const EntityId nearest = Add(g, Team::Enemy, 0, 45);
+    Add(g, Team::Enemy, ReachCenters(g, self) - 4.0f, 0);
+    const EntityId nearest = Add(g, Team::Enemy, 0, ReachCenters(g, self) - 12.0f);
     Add(g, Team::Enemy, 500, 0);                         // ngoài tầm: không được xét
     const Unit* r = FindFoeInReach(g, U(g, self));
     ASSERT_NE(r, nullptr);
@@ -685,8 +686,8 @@ TEST(FindFoeInReachTest, PicksNearestOfSeveralInReach) {
 TEST(FindFoeInReachTest, IgnoreParam_SkipsThatFoe) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    const EntityId nearest = Add(g, Team::Enemy, 45, 0);
-    const EntityId second = Add(g, Team::Enemy, 0, 55);
+    const EntityId nearest = Add(g, Team::Enemy, ReachCenters(g, self) - 12.0f, 0);
+    const EntityId second = Add(g, Team::Enemy, 0, ReachCenters(g, self) - 4.0f);
     const Unit* r = FindFoeInReach(g, U(g, self), nearest);
     ASSERT_NE(r, nullptr);
     EXPECT_EQ(r->id, second);
@@ -696,9 +697,9 @@ TEST(FindFoeInReachTest, IgnoreParam_SkipsThatFoe) {
 TEST(FindFoeInReachTest, LongerRangeReachesFurther) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    const EntityId foe = Add(g, Team::Enemy, 150, 0);
+    const EntityId foe = Add(g, Team::Enemy, 140, 0);
     EXPECT_EQ(FindFoeInReach(g, U(g, self)), nullptr);   // Range mặc định 20
-    U(g, self).Range = 120.0f;                           // như lính bắn cung: 120 + 40 = 160 >= 150
+    U(g, self).Range = 120.0f;                           // như lính bắn cung: 120 + 24 (hit box) = 144 >= 140
     const Unit* r = FindFoeInReach(g, U(g, self));
     ASSERT_NE(r, nullptr);
     EXPECT_EQ(r->id, foe);
@@ -721,7 +722,7 @@ TEST(AutoAcquireHoldTest, FoeInAggroButOutOfReach_IsIgnored) {
 TEST(AutoAcquireHoldTest, FoeInReach_IsAttacked) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    const EntityId foe = Add(g, Team::Enemy, 50, 0);
+    const EntityId foe = Add(g, Team::Enemy, ReachCenters(g, self) - 4.0f, 0);
     U(g, self).OrderHold();
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_EQ(U(g, self).attackTargetId, foe);
@@ -733,7 +734,7 @@ TEST(AutoAcquireHoldTest, FoeInReach_IsAttacked) {
 TEST(AutoAcquireHoldTest, TargetThatLeftReach_IsDroppedWithoutChasing) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    const EntityId foe = Add(g, Team::Enemy, 50, 0);
+    const EntityId foe = Add(g, Team::Enemy, ReachCenters(g, self) - 4.0f, 0);
     U(g, self).OrderHold();
     AutoAcquireTarget(g, U(g, self), kDt);
     ASSERT_EQ(U(g, self).attackTargetId, foe);
@@ -750,7 +751,7 @@ TEST(AutoAcquireHoldTest, TargetThatLeftReach_IsDroppedWithoutChasing) {
 TEST(AutoAcquireHoldTest, TargetOutOfReachDuringSwing_IsKeptUntilSwingEnds) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    const EntityId foe = Add(g, Team::Enemy, 50, 0);
+    const EntityId foe = Add(g, Team::Enemy, ReachCenters(g, self) - 4.0f, 0);
     U(g, self).OrderHold();
     U(g, self).OrderAttack(foe, true);
     U(g, self).state = UnitState::Attack;         // đang vung đòn: bỏ mục tiêu lúc này sẽ làm mất sát thương
@@ -766,7 +767,7 @@ TEST(AutoAcquireHoldTest, TargetOutOfReachDuringSwing_IsKeptUntilSwingEnds) {
 TEST(AutoAcquireHoldTest, TargetInReach_IsKept) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    const EntityId foe = Add(g, Team::Enemy, 50, 0);
+    const EntityId foe = Add(g, Team::Enemy, ReachCenters(g, self) - 4.0f, 0);
     U(g, self).OrderHold();
     U(g, self).OrderAttack(foe, true);
     U(g, self).scanTimer = 10.0f;
@@ -790,7 +791,7 @@ TEST(AutoAcquireHoldTest, Retaliates_OnlyAgainstAttackerInReach) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
     Add(g, Team::Enemy, 30, 0);                   // kẻ gần hơn
-    const EntityId attacker = Add(g, Team::Enemy, 0, 55);
+    const EntityId attacker = Add(g, Team::Enemy, 0, ReachCenters(g, self) - 2.0f);
     U(g, self).OrderHold();
     U(g, self).lastAttackerId = attacker;
     AutoAcquireTarget(g, U(g, self), kDt);
@@ -823,8 +824,8 @@ TEST(AutoAcquireHoldTest, ZeroAggroUnit_NeverAutoAttacks) {
 TEST(AutoAcquireHoldTest, ScanSkipsUnreachableFoe) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    const EntityId nearest = Add(g, Team::Enemy, 45, 0);
-    const EntityId other = Add(g, Team::Enemy, 0, 55);
+    const EntityId nearest = Add(g, Team::Enemy, ReachCenters(g, self) - 6.0f, 0);
+    const EntityId other = Add(g, Team::Enemy, 0, ReachCenters(g, self) - 2.0f);
     U(g, self).OrderHold();
     U(g, self).unreachableTargetId = nearest;
     U(g, self).unreachableTimer = 4.0f;

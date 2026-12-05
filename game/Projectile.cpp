@@ -31,15 +31,17 @@ void FireProjectile(GameState& g, const Unit& shooter, const Unit& target) {
     p.targetId = target.id;
     p.damage = shooter.Damage;
     p.speed = shooter.projectileSpeed;
-    // Đạn rời tay ở mép hitbox phía mục tiêu (không phải từ tâm), để đạn bắn sát mặt vẫn thấy được đường bay.
-    const float dx = target.x - shooter.x;
-    const float dy = target.y - shooter.y;
+    // Đạn bay giữa các HIT BOX (tâm hit box nằm sát chân), không phải giữa các ô vẽ.
+    // Đạn rời tay ở mép hit box phía mục tiêu (không phải từ tâm), để đạn bắn sát mặt vẫn thấy được đường bay.
+    const float sx = shooter.HitCenterX(), sy = shooter.HitCenterY();
+    const float dx = target.HitCenterX() - sx;
+    const float dy = target.HitCenterY() - sy;
     const float d = std::hypot(dx, dy);
-    const float off = d > 0.001f ? std::min(shooter.squareSize * 0.5f, d) / d : 0.0f;
-    p.x = p.prevX = shooter.x + dx * off;
-    p.y = p.prevY = shooter.y + dy * off;
-    p.aimX = target.x;
-    p.aimY = target.y;
+    const float off = d > 0.001f ? std::min(shooter.hitSize * 0.5f, d) / d : 0.0f;
+    p.x = p.prevX = sx + dx * off;
+    p.y = p.prevY = sy + dy * off;
+    p.aimX = target.HitCenterX();
+    p.aimY = target.HitCenterY();
     g.projectiles.push_back(p);
 }
 
@@ -51,14 +53,14 @@ void UpdateProjectiles(GameState& g, float dt) {
 
         Unit* target = g.FindUnit(p.targetId);
         const bool targetAlive = target && target->IsAlive();
-        if (targetAlive) { p.aimX = target->x; p.aimY = target->y; }
+        if (targetAlive) { p.aimX = target->HitCenterX(); p.aimY = target->HitCenterY(); }
 
         const float dx = p.aimX - p.x;
         const float dy = p.aimY - p.y;
         const float dist = std::hypot(dx, dy);
         const float step = p.speed * dt;
-        // Tới nơi khi bước này vượt qua tâm mục tiêu hoặc đã chạm hitbox của nó.
-        const float reach = targetAlive ? target->squareSize * 0.5f : 0.0f;
+        // Tới nơi khi bước này vượt qua tâm hit box mục tiêu hoặc đã chạm hit box của nó.
+        const float reach = targetAlive ? target->hitSize * 0.5f : 0.0f;
         if (dist <= step + reach) {
             p.x = p.aimX;
             p.y = p.aimY;

@@ -535,7 +535,7 @@ TEST(PathingTest, WallCrossing) {
     int arrived = 0;
     for (const auto& u : g.units) if (u.x > 19.0f * 64.0f && std::hypot(u.x - 21.5f * 64.0f, u.y - 7.0f * 64.0f) < 4.0f * 64.0f) ++arrived;
     CHECK_MSG(arrived == 8, "%d/8 units arrived", arrived); // CHECK_MSG(arrived == 8, "%d/8 lính tới nơi", arrived);
-    CHECK(MinPairDistance(g) > kSquareSize * 0.8f); // no significant overlap remains at the end // CHECK(MinPairDistance(g) > kSquareSize * 0.8f); // cuối cùng không còn chồng nhau đáng kể
+    CHECK(MinPairDistance(g) > kHitBoxSize * 0.8f); // no significant overlap remains at the end (units push each other by HIT BOX, not by the draw cell) // cuối cùng không còn chồng nhau đáng kể (lính đẩy nhau bằng hit box)
     CHECK(g.pathQueue.empty());
 }
 
@@ -568,9 +568,9 @@ static void SimulateOpposingGroups(float* outMinDist = nullptr, std::vector<Wayp
     CHECK_MSG(stillMoving == 0, "%d units haven't stopped yet", stillMoving);// lính chưa dừng
     CHECK_MSG(leftArrived == 10 && rightArrived == 10, "tới nơi: %d + %d / 20", leftArrived, rightArrived);
     // Bản cũ cho hai lính cùng đi xuyên qua nhau hoàn toàn (khoảng cách ~0). Giờ không được chồng quá nửa hitbox.
-    CHECK_MSG(minDist > kSquareSize * 0.45f, "2 units positioned right up against each other, with a gap of just %.1f px", minDist);//hai lính từng chồng sát tới
+    CHECK_MSG(minDist > kHitBoxSize * 0.45f, "2 units positioned right up against each other, with a gap of just %.1f px", minDist);//hai lính từng chồng sát tới
     CHECK_MSG(UnitsInsideWalls(g) == 0, "any unit over the wall");//có lính đè lên tường
-    std::printf("      (the closest distance between two units as they pass each other: %.1f px, hitbox %.0f px)\n", minDist, kSquareSize);//khoảng cách gần nhất giữa hai lính trong lúc đi qua nhau
+    std::printf("      (the closest distance between two units as they pass each other: %.1f px, hitbox %.0f px)\n", minDist, kHitBoxSize);//khoảng cách gần nhất giữa hai lính trong lúc đi qua nhau
 }
 TEST(PathingTest, OpposingGroups) { SimulateOpposingGroups(); }
 TEST(PathingTest, Determinism) {
@@ -816,8 +816,23 @@ TEST(PathingTest, FightRegression) {
     for (const auto& u : g.units) if (u.team == Team::Enemy) { foe = &u; break; }
     CHECK(foe != nullptr);
     IssueAttackOrder(g, foe->id);
+    // Hạ xong kẻ đầu tiên thì lính đứng ngay chỗ đó (đánh nhau sát hơn nên không bị kéo theo xa); cung thủ địch về chỗ cũ có thể nằm
+    // ngoài tầm phát hiện của lính đứng yên (aggro 192 < ~240 px), hai bên nhìn nhau mãi. Muốn thắng hẳn thì phải tiến quân:
+    // ngay khi kẻ đầu tiên chết, cả đội tấn công-di chuyển (A + click) tới giữa chỗ đóng quân của địch.
+    float campX = 0.0f, campY = 0.0f; int campN = 0;
+    for (const auto& u : g.units) if (u.team == Team::Enemy) { campX += u.x; campY += u.y; ++campN; }
+    campX /= static_cast<float>(campN); campY /= static_cast<float>(campN);
+    const EntityId firstFoe = foe->id;
+    bool advanced = false;
     int ticks = 0;
-    while (g.result == MatchResult::Playing && ticks < 60 * kTickRate) { StepSimulation(g, kTickDt); ++ticks; }
+    while (g.result == MatchResult::Playing && ticks < 60 * kTickRate) {
+        StepSimulation(g, kTickDt);
+        ++ticks;
+        if (!advanced && (!g.FindUnit(firstFoe) || !g.FindUnit(firstFoe)->IsAlive())) {
+            advanced = true;
+            IssueAttackMoveOrder(g, campX, campY);
+        }
+    }
     const int alive = g.CountUnits(Team::Player, true);
     CHECK_MSG(g.result == MatchResult::Victory, "result %d after %.1f seconds", static_cast<int>(g.result), static_cast<float>(ticks) * kTickDt);//kết quả %d sau %.1f giây
     CHECK_MSG(alive >= 4, "have %d/6 soldiers remaining", alive);//chỉ còn %d/6 lính
@@ -958,7 +973,7 @@ TEST(PathingTest, NoDriftFromPushing) {
     for (const auto& u : g.units) { nx += u.x; ny += u.y; }
     nx /= 12; ny /= 12;
     CHECK_MSG(std::abs(nx - cx) < 8.0f && std::abs(ny - cy) < 8.0f, "center of mass drifted by (%.1f, %.1f)", nx - cx, ny - cy); // CHECK_MSG(std::abs(nx - cx) < 8.0f && std::abs(ny - cy) < 8.0f, "trọng tâm trôi (%.1f, %.1f)", nx - cx, ny - cy);
-    CHECK_MSG(MinPairDistance(g) > kSquareSize - 2.0f, "units are still overlapping: %.1f px", MinPairDistance(g)); // CHECK_MSG(MinPairDistance(g) > kSquareSize - 2.0f, "vẫn còn chồng nhau: %.1f px", MinPairDistance(g));
+    CHECK_MSG(MinPairDistance(g) > kHitBoxSize - 2.0f, "units are still overlapping: %.1f px", MinPairDistance(g)); // CHECK_MSG(MinPairDistance(g) > kHitBoxSize - 2.0f, "vẫn còn chồng nhau: %.1f px", MinPairDistance(g));
 }
 
 // --- Số liệu hiệu năng (chỉ in khi --bench) --------------------------------

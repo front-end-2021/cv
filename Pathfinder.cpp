@@ -71,7 +71,7 @@ namespace {
 }
 
 bool Pathfinder::HasLineOfSight(const TileMap& map, float x0, float y0, float x1, float y1) {
-    // Lấy mẫu mỗi 1/16 ô (4px với ô 64px): đủ dày để hitbox không "lọt" qua góc tường giữa hai mẫu.
+    // Lấy mẫu mỗi 1/16 ô (4px với ô 64px): đủ dày để ô vẽ không "lọt" qua góc tường giữa hai mẫu.
     const float step = std::max(2.0f, map.tileSize / 16.0f);
     const float dx = x1 - x0;
     const float dy = y1 - y0;

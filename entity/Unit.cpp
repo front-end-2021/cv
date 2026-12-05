@@ -51,6 +51,7 @@ void Unit::ApplyType(const UnitType& type, int typeIndex) {
     MoveSpeed = type.moveSpeed;
     AggroRange = type.aggroRange;
     Vision = type.vision;
+    hitSize = std::min(type.hitSize, squareSize); // hit box không bao giờ lớn hơn ô vẽ
     Cost = type.cost;
     Supply = type.supply;
     BuildSpeed = type.buildSpeed;
@@ -140,9 +141,8 @@ void Unit::OrderAttack(EntityId target, bool automatic) {
 bool Unit::IsGone() const { return state == UnitState::Dead && anim.Finished(clips[UnitState::Dead]); }
 
 bool Unit::InAttackRange(const Entity& t) const {
-    // Xem mỗi đơn vị như một vòng tròn bán kính = nửa cạnh hitbox.
-    const float gap = DistanceTo(t) - (squareSize + t.squareSize) * 0.5f;
-    return gap <= Range;
+    // Đo bằng HIT BOX (nhỏ hơn ô vẽ, neo sát chân), không phải ô vẽ: xem Entity::HitGapTo.
+    return HitGapTo(t) <= Range;
 }
 
 // ---------------------------------------------------------------------------
@@ -386,10 +386,21 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
         SDL_RenderDebugText(r, baseRect.x, baseRect.y - 24.0f, label);
 
+        // Hit box (nhỏ hơn ô vẽ, neo sát chân): ô viền xanh lơ + chấm ở tâm. Đây là chỗ lính "chạm" vật thể khác khi đánh / chặt / đào.
+        const float hitHalf = hitSize * 0.5f;
+        const float hitCx = rx - camX;
+        const float hitCy = ry + (squareSize - hitSize) * 0.5f - camY; // cùng công thức với Entity::HitCenterY, nhưng dùng vị trí đã nội suy
+        const SDL_FRect hitRect = { hitCx - hitHalf, hitCy - hitHalf, hitSize, hitSize };
+        SDL_SetRenderDrawColor(r, 80, 230, 255, 255);
+        SDL_RenderRect(r, &hitRect);
+        const SDL_FRect hitDot = { hitCx - 1.0f, hitCy - 1.0f, 3.0f, 3.0f };
+        SDL_RenderFillRect(r, &hitDot);
+
         if (attackTarget && attackTarget->IsAlive()) {
             SDL_SetRenderDrawColor(r, 255, 80, 80, 160);
-            SDL_RenderLine(r, baseRect.x + half, baseRect.y + half,
-                attackTarget->RenderX(alpha) - camX, attackTarget->RenderY(alpha) - camY);
+            SDL_RenderLine(r, hitCx, hitCy, // nhắm từ tâm hit box tới tâm hit box mục tiêu
+                attackTarget->RenderX(alpha) - camX,
+                attackTarget->RenderY(alpha) + (attackTarget->squareSize - attackTarget->hitSize) * 0.5f - camY);
         }
     }
 }

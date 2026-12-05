@@ -24,7 +24,7 @@ constexpr float kCalledLeash = kCallForHelpRadius * kLeashFactor; // lính đư�
 // Kẻ thù còn sống gần nhất trong bán kính `radius` (tính theo khoảng cách tâm), bỏ qua `ignore` nếu có. Lính phe ta không thấy kẻ đang khuất trong sương mù (game/Fog.h); lính địch không thấy kẻ bị công trình / cây / đá che (Sight.h). Con trỏ chỉ dùng tạm.
 Unit* FindNearestFoe(GameState& g, const Unit& self, float radius, EntityId ignore = kNoEntity);
 
-// Kẻ thù còn sống gần nhất (theo khoảng cách tâm) mà `self` đánh tới được mà KHÔNG phải di chuyển (Unit::InAttackRange), bỏ qua `ignore` nếu có. Dành cho lính đang giữ vị trí. Cũng bỏ qua kẻ đang khuất như trên. Con trỏ chỉ dùng tạm.
+// Kẻ thù còn sống gần nhất (theo khoảng cách tâm) mà `self` đánh tới được mà KHÔNG phải di chuyển (Unit::InAttackRange, đo bằng hit box), bỏ qua `ignore` nếu có. Dành cho lính đang giữ vị trí. Cũng bỏ qua kẻ đang khuất như trên. Con trỏ chỉ dùng tạm.
 Unit* FindFoeInReach(GameState& g, const Unit& self, EntityId ignore = kNoEntity);
 
 // Lính địch `victim` vừa bị `attackerId` (lính phe khác, còn sống) đánh: mọi đồng bọn còn sống, không đang có mục tiêu hay giữ vị trí, biết đánh (AggroRange > 0), cách `victim` không quá
@@ -36,7 +36,7 @@ int CallForHelp(GameState& g, const Unit& victim, EntityId attackerId);
 void AutoAcquireTarget(GameState& g, Unit& u, float dt);
 
 // ---- Lính đánh xa lùi lại giữ khoảng cách ("thả diều") ----
-constexpr float kKiteTriggerGap = 100.0f;   // kẻ địch áp sát tới khoảng hở (cạnh - cạnh hitbox) dưới mức này thì lùi
+constexpr float kKiteTriggerGap = 100.0f;   // kẻ địch áp sát tới khoảng hở (cạnh - cạnh hit box) dưới mức này thì lùi
 constexpr float kKiteStep = 96.0f;         // mỗi lần lùi bao xa (pixel, 1,5 ô)
 constexpr float kKiteMinCooldown = 0.3f;   // chỉ lùi khi còn ít nhất chừng này giây hồi chiêu (sắp bắn được thì đứng lại bắn)
 

@@ -14,7 +14,7 @@
 #include "game/World.h"
 
 namespace {
-    // Đòn đánh gần trúng nếu ở khung trúng đòn mục tiêu còn cách (cạnh - cạnh) không quá Range + chừng này; chạy xa hơn thì trượt.
+    // Đòn đánh gần trúng nếu ở khung trúng đòn mục tiêu còn cách (cạnh - cạnh hit box) không quá Range + chừng này; chạy xa hơn thì trượt.
     constexpr float kMeleeDodgeSlack = 24.0f;
 
     // Một tick logic cho một Unit (cả hai phe): lệnh tấn công -> di chuyển -> state machine.
@@ -74,7 +74,7 @@ namespace {
         // 4. State machine; trả về true ở khung trúng đòn -> đánh gần: gây sát thương ngay; đánh xa: bắn đạn (sát thương khi đạn tới, game/Projectile.h).
         if (u.UpdateState(dt, target, inRange) && target) {
             if (u.IsRanged()) FireProjectile(g, u, *target);
-            else if (u.DistanceTo(*target) - (u.squareSize + target->squareSize) * 0.5f <= u.Range + kMeleeDodgeSlack) {
+            else if (u.HitGapTo(*target) <= u.Range + kMeleeDodgeSlack) { // khoảng hở giữa hai HIT BOX
                 ApplyHit(g, u.id, u.team, u.Damage, *target);
             } // mục tiêu đã chạy ra khỏi tầm trong lúc vung đòn: đòn đánh gần trượt
         }

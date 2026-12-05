@@ -8,7 +8,8 @@
 //  - Tới hết đường đi thì xóa lệnh đi (u.hasMoveGoal = false).
 void MoveUnitAlongPath(GameState& g, Unit& u, float dt);
 
-// Tách các Unit đang đè lên nhau (gọi sau khi mọi Unit đã di chuyển).
+// Tách các Unit đang đè lên nhau (gọi sau khi mọi Unit đã di chuyển). "Đè lên nhau" nghĩa là HIT BOX chồng nhau (nhỏ hơn ô vẽ, neo
+// sát chân: Entity::GetHitBox), không phải ô vẽ; chỉ va chạm với tường mới dùng ô vẽ.
 //  - Lính đứng yên bị lính đang đi đẩy ra (như trước). Lính đang giữ vị trí (Hold) được tính như lính đang đi:
 //    chỉ nhường một nửa chứ không bị đẩy lệch hẳn khỏi chỗ.
 //  - Hai lính cùng đứng yên: mỗi bên nhường một nửa.

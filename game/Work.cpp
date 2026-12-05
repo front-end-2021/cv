@@ -16,8 +16,9 @@ namespace {
         u.CancelPathRequest();
     }
 
+    // Thợ đã đủ gần: hit box của thợ (neo sát chân) cách mép hình chữ nhật của công trình/mỏ/cây không quá tầm với.
     bool WithinReach(const Unit& u, const Footprint& fp) {
-        return fp.DistanceToPoint(u.x, u.y) - kSquareSize * 0.5f <= kWorkReach;
+        return u.HitGapToRect(fp.left, fp.top, fp.right, fp.bottom) <= WorkReach(u);
     }
 
     // Đổi chặng (đang đi mỏ -> đi kho, đổi mỏ, đổi kho...): bỏ chuyến đi dở và quên các lần thất bại của chặng cũ.
@@ -155,6 +156,10 @@ namespace {
     }
 }
 
+float WorkReach(const Unit& u) {
+    return std::max(0.0f, u.squareSize - u.hitSize) + kWorkReachSlack;
+}
+
 bool OrderGather(Unit& u, EntityId mineId) {
     if (!u.IsWorker()) return false;
     HaltForNewJob(u);
@@ -202,7 +207,9 @@ bool FindApproachPoint(const GameState& g, const Unit& u, const Footprint& fp, W
     const float ts = g.map.tileSize;
     float best = 1e30f;
     bool found = false;
-    auto consider = [&](int r, int c) {
+    // (sx, sy): hướng từ ô kề về phía hình chữ nhật (-1, 0 hoặc 1 mỗi trục). Điểm đứng được xích thêm kApproachNudge về phía đó để thợ
+    // đứng sát cây / mỏ (hit box neo sát chân nên đứng sát mới "chạm" được); nếu chỗ xích vào không đứng được thì dùng tâm ô.
+    auto consider = [&](int r, int c, float sx, float sy) {
         if (!g.map.IsWalkableTile(r, c)) return;
         const Waypoint p = { (static_cast<float>(c) + 0.5f) * ts, (static_cast<float>(r) + 0.5f) * ts };
         // Mỗi lính khác (còn sống, không phải thợ này) đang đứng quanh ô cộng thêm "phí chen chúc".
@@ -211,10 +218,16 @@ bool FindApproachPoint(const GameState& g, const Unit& u, const Footprint& fp, W
             if (o.id != u.id && o.IsAlive() && std::hypot(o.x - p.x, o.y - p.y) < ts * 0.5f) crowd += 1.0f;
         }
         const float score = std::hypot(p.x - u.x, p.y - u.y) + crowd * ts * 0.7f;
-        if (score < best) { best = score; out = p; found = true; }
+        if (score < best) {
+            best = score;
+            out = p;
+            found = true;
+            const Waypoint q = { p.x + sx * kApproachNudge, p.y + sy * kApproachNudge };
+            if (g.map.CanBoxStandAt(q.x, q.y, kPathClearance)) out = q;
+        }
     };
-    for (int c = fp.col; c < fp.col + fp.w; ++c) { consider(fp.row - 1, c); consider(fp.row + fp.h, c); }
-    for (int r = fp.row; r < fp.row + fp.h; ++r) { consider(r, fp.col - 1); consider(r, fp.col + fp.w); }
+    for (int c = fp.col; c < fp.col + fp.w; ++c) { consider(fp.row - 1, c, 0.0f, 1.0f); consider(fp.row + fp.h, c, 0.0f, -1.0f); }
+    for (int r = fp.row; r < fp.row + fp.h; ++r) { consider(r, fp.col - 1, 1.0f, 0.0f); consider(r, fp.col + fp.w, -1.0f, 0.0f); }
     return found;
 }
 

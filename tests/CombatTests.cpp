@@ -754,13 +754,15 @@ TEST(StopHoldKeys, RestartResetsArmedMode) {
 // 5. Va chạm: lính giữ vị trí không bị đẩy lệch hẳn như lính đứng yên thường
 // ===========================================================================
 namespace {
-    // Hai lính chồng lên nhau 10px theo trục x: a ở (500,500), b ở (530,500).
+    // Hai lính chồng lên nhau 10px theo trục x (lính đẩy nhau bằng HIT BOX, nên "chồng" nghĩa là hit box chồng nhau):
+    // a ở (500,500), b ở (500 + kHitBoxSize - 10, 500).
+    constexpr float kRigBx = 500.0f + kHitBoxSize - 10.0f;
     struct CollisionRig {
         GameState g = OpenGame();
         EntityId a = kNoEntity, b = kNoEntity;
         CollisionRig() {
             a = Spawn(g, Team::Player, { 500.0f, 500.0f }, "Soldier");
-            b = Spawn(g, Team::Player, { 530.0f, 500.0f }, "Soldier");
+            b = Spawn(g, Team::Player, { kRigBx, 500.0f }, "Soldier");
         }
         void MakeMoving(EntityId id) { U(g, id).path.assign({ Waypoint{ 800.0f, 500.0f } }); } // đang đi ra xa
     };
@@ -771,7 +773,7 @@ TEST(HoldCollisions, IdleUnitStillYieldsEntirelyToMover_Control) {
     r.MakeMoving(r.b);
     ResolveUnitCollisions(r.g);
     EXPECT_NEAR(U(r.g, r.a).x, 490.0f, 0.01f);
-    EXPECT_NEAR(U(r.g, r.b).x, 530.0f, 0.01f);
+    EXPECT_NEAR(U(r.g, r.b).x, kRigBx, 0.01f);
 }
 
 TEST(HoldCollisions, HeldUnitIsNotShovedEntirelyByAMover) {
@@ -780,7 +782,7 @@ TEST(HoldCollisions, HeldUnitIsNotShovedEntirelyByAMover) {
     r.MakeMoving(r.b);
     ResolveUnitCollisions(r.g);
     EXPECT_NEAR(U(r.g, r.a).x, 495.0f, 0.01f);     // chỉ nhường một nửa
-    EXPECT_NEAR(U(r.g, r.b).x, 535.0f, 0.01f);
+    EXPECT_NEAR(U(r.g, r.b).x, kRigBx + 5.0f, 0.01f);
     EXPECT_NEAR(U(r.g, r.a).y, 500.0f, 0.01f);
     EXPECT_NEAR(U(r.g, r.b).y, 500.0f, 0.01f);
 }
@@ -790,7 +792,7 @@ TEST(HoldCollisions, IdleUnitYieldsEntirelyToHeldUnit) {
     U(r.g, r.a).OrderHold();
     ResolveUnitCollisions(r.g);
     EXPECT_NEAR(U(r.g, r.a).x, 500.0f, 0.01f);
-    EXPECT_NEAR(U(r.g, r.b).x, 540.0f, 0.01f);
+    EXPECT_NEAR(U(r.g, r.b).x, kRigBx + 10.0f, 0.01f);
 }
 
 TEST(HoldCollisions, TwoHeldUnitsSplitTheOverlap) {
@@ -799,7 +801,7 @@ TEST(HoldCollisions, TwoHeldUnitsSplitTheOverlap) {
     U(r.g, r.b).OrderHold();
     ResolveUnitCollisions(r.g);
     EXPECT_NEAR(U(r.g, r.a).x, 495.0f, 0.01f);
-    EXPECT_NEAR(U(r.g, r.b).x, 535.0f, 0.01f);
+    EXPECT_NEAR(U(r.g, r.b).x, kRigBx + 5.0f, 0.01f);
 }
 
 TEST(HoldCollisions, HeldUnitNeverPushedIntoWalls) {
@@ -930,7 +932,7 @@ TEST(HoldSim, FightsFoeInReachWithoutMoving) {
     GameState g = OpenGame();
     const Waypoint post = Center(8, 5);
     const EntityId id = SpawnSelected(g, post);
-    const EntityId foe = Spawn(g, Team::Enemy, { post.x + 55.0f, post.y }, "Worker");   // trong tầm đánh (tâm cách <= 60)
+    const EntityId foe = Spawn(g, Team::Enemy, { post.x + 40.0f, post.y }, "Worker");   // trong tầm đánh (tâm hit box cách <= Range + kHitBoxSize = 44)
     IssueHoldOrder(g);
     const float t = RunUntil(g, 20.0f, [&] { return !Alive(g, foe); });
     EXPECT_GE(t, 0.0f) << "foe in reach was never killed";
@@ -955,7 +957,7 @@ TEST(HoldSim, FoeStepsOutOfReach_SoldierDoesNotFollow) {
     GameState g = OpenGame();
     const Waypoint post = Center(8, 5);
     const EntityId id = SpawnSelected(g, post);
-    const EntityId foe = Spawn(g, Team::Enemy, { post.x + 55.0f, post.y }, "Worker");
+    const EntityId foe = Spawn(g, Team::Enemy, { post.x + 40.0f, post.y }, "Worker");
     IssueHoldOrder(g);
     ::RunSeconds(g, 0.5f);
     ASSERT_TRUE(U(g, id).HasTarget());
@@ -1018,7 +1020,9 @@ TEST(AttackMoveSim, KillsSeveralFoesInTurnThenContinues) {
     GameState g = OpenGame(16, 26);
     const EntityId p = SpawnSelected(g, Center(8, 1));
     std::vector<EntityId> foes;
-    for (const Waypoint& w : { Center(6, 6), Center(10, 11), Center(7, 16) }) foes.push_back(Spawn(g, Team::Enemy, w, "Worker"));
+    // Mỗi kẻ địch nằm trong tầm phát hiện (192 px) của lính khi đi dọc đường thẳng tới đích, với dư địa (lính đánh nhau ở tầm gần hơn nên
+    // dừng lại ở chỗ khác một chút, đường tới đích lệch theo): kẻ thứ hai ở hàng 9 chứ không phải hàng 10 (cách đường đi ~198 px, sát ranh).
+    for (const Waypoint& w : { Center(6, 6), Center(9, 11), Center(7, 16) }) foes.push_back(Spawn(g, Team::Enemy, w, "Worker"));
     IssueAttackMoveOrder(g, Center(8, 24).x, Center(8, 24).y);
     const Waypoint goal = U(g, p).attackMoveGoal;
     const float t = RunUntil(g, 120.0f, [&] {
@@ -1365,8 +1369,10 @@ namespace {
         U(g, id).OrderHold();
         return id;
     }
-    // Khoảng hở giữa hai cạnh hitbox (cùng công thức với Unit::InAttackRange).
-    float Gap(const Unit& a, const Unit& b) { return Dist(a, b) - (a.squareSize + b.squareSize) * 0.5f; }
+    // Khoảng hở giữa hai cạnh hit box (cùng công thức với Unit::InAttackRange).
+    float Gap(const Unit& a, const Unit& b) { return a.HitGapTo(b); }
+    // Chỗ cách `from` đúng 176 px theo trục x: hở giữa hai hit box 152 px, nằm trong tầm bắn mặc định của Archer (160 px).
+    Waypoint InArcherRange(Waypoint from) { return { from.x + 176.0f, from.y }; }
 }
 
 TEST(RangedData, ProjectileKeyParsesDefaultsToMeleeAndRejectsNegative) {
@@ -1396,8 +1402,8 @@ TEST(RangedData, ArcherIsRangedAndTrainedAtBarracks) {
 
 TEST(RangedCombat, DamageLandsOnlyWhenTheArrowArrives) {
     GameState g = OpenGame();
-    const EntityId target = Dummy(g, Center(8, 14));
-    const EntityId archer = Spawn(g, Team::Player, Center(8, 11), "Archer"); // cách 192 px: hở 152 px, trong tầm bắn
+    const EntityId target = Dummy(g, { Center(8, 11).x + 176.0f, Center(8, 11).y });
+    const EntityId archer = Spawn(g, Team::Player, Center(8, 11), "Archer"); // cách 176 px: hở giữa hai hit box 152 px, trong tầm bắn
     ASSERT_TRUE(U(g, archer).InAttackRange(U(g, target)));
     U(g, archer).OrderAttack(target, false);
     const float fired = RunUntil(g, 3.0f, [&] { return !g.projectiles.empty(); });
@@ -1427,8 +1433,9 @@ TEST(RangedCombat, ChasesOnlyUntilInRangeThenStopsFarAway) {
 
 TEST(RangedCombat, AnArrowWhoseTargetDiedFallsWithoutHittingAnyoneElse) {
     GameState g = OpenGame();
-    const EntityId target = Dummy(g, Center(8, 14));
-    const EntityId bystander = Dummy(g, Center(9, 14));   // ngay cạnh mục tiêu
+    const Waypoint spot = InArcherRange(Center(8, 11));
+    const EntityId target = Dummy(g, spot);
+    const EntityId bystander = Dummy(g, { spot.x, spot.y + 64.0f });   // ngay cạnh mục tiêu
     const EntityId archer = Spawn(g, Team::Player, Center(8, 11), "Archer");
     U(g, archer).OrderAttack(target, false);
     ASSERT_GE(RunUntil(g, 3.0f, [&] { return !g.projectiles.empty(); }), 0.0f);
@@ -1440,7 +1447,7 @@ TEST(RangedCombat, AnArrowWhoseTargetDiedFallsWithoutHittingAnyoneElse) {
 
 TEST(RangedCombat, ArrowsKeepFlyingAfterTheShooterDies) {
     GameState g = OpenGame();
-    const EntityId target = Dummy(g, Center(8, 14));
+    const EntityId target = Dummy(g, InArcherRange(Center(8, 11)));
     const EntityId archer = Spawn(g, Team::Player, Center(8, 11), "Archer");
     U(g, archer).OrderAttack(target, false);
     ASSERT_GE(RunUntil(g, 3.0f, [&] { return !g.projectiles.empty(); }), 0.0f);
@@ -1451,7 +1458,7 @@ TEST(RangedCombat, ArrowsKeepFlyingAfterTheShooterDies) {
 
 TEST(RangedCombat, AnIdleArcherShootsAnEnemyInsideItsAggroRangeWithoutMoving) {
     GameState g = OpenGame();
-    const EntityId target = Dummy(g, Center(8, 14));
+    const EntityId target = Dummy(g, InArcherRange(Center(8, 11)));
     const Waypoint spot = Center(8, 11);
     const EntityId archer = Spawn(g, Team::Player, spot, "Archer");
     ASSERT_GE(RunUntil(g, 4.0f, [&] { return U(g, target).HpValue < U(g, target).HpMax; }), 0.0f);
@@ -1473,7 +1480,7 @@ TEST(RangedCombat, AHoldingArcherShootsButDoesNotChase) {
 
 TEST(RangedCombat, EnemyArchersShootAndAlertThePlayer) {
     GameState g = OpenGame();
-    const EntityId enemyArcher = Spawn(g, Team::Enemy, Center(8, 14), "Archer");
+    const EntityId enemyArcher = Spawn(g, Team::Enemy, InArcherRange(Center(8, 11)), "Archer");
     U(g, enemyArcher).OrderHold();
     const EntityId soldier = Spawn(g, Team::Player, Center(8, 11), "Soldier");
     U(g, soldier).OrderHold();                              // đứng ngoài tầm đánh gần, chỉ làm bia
@@ -1495,7 +1502,7 @@ TEST(RangedCombat, MeleeStillHitsInstantlyWithoutProjectiles) {
 
 TEST(RangedCombat, NewGameClearsArrowsInFlight) {
     GameState g = OpenGame();
-    const EntityId target = Dummy(g, Center(8, 14));
+    const EntityId target = Dummy(g, InArcherRange(Center(8, 11)));
     const EntityId archer = Spawn(g, Team::Player, Center(8, 11), "Archer");
     U(g, archer).OrderAttack(target, false);
     ASSERT_GE(RunUntil(g, 3.0f, [&] { return !g.projectiles.empty(); }), 0.0f);
@@ -1535,9 +1542,12 @@ TEST(RangedKiting, AnArcherStepsBackWhenAMeleeFoeClosesInAndKeepsShooting) {
 
 TEST(RangedKiting, AFasterArcherBeatsALoneGruntOnOpenGround) {
     // Archer (270 px/s) nhanh hơn Grunt (220 px/s): thả diều trên đất trống thì hạ được nó mà không chết.
-    GameState g = OpenGame(40, 40);
-    const EntityId archer = Spawn(g, Team::Player, Center(20, 20), "Archer");
-    const EntityId grunt = Charger(g, Center(20, 23), archer);
+    // Phải đủ chỗ để lùi: hạ Grunt (120 máu, mỗi mũi tên 8) mất chừng 20 giây vừa lùi vừa bắn, cung thủ chạy ~150 px/s, tức ~3000 px.
+    // (Bị dồn vào mép bản đồ thì cung thủ chỉ còn đứng bắn: xem ACorneredArcherStandsAndShoots.) Cho nên đấu trường dài 70 ô,
+    // cung thủ xuất phát ở đầu phía đông và lùi dần về phía tây.
+    GameState g = OpenGame(40, 70);
+    const EntityId archer = Spawn(g, Team::Player, Center(20, 62), "Archer");
+    const EntityId grunt = Charger(g, Center(20, 65), archer);
     U(g, archer).OrderAttack(grunt, false);
     ASSERT_GE(RunUntil(g, 40.0f, [&] { return !Alive(g, grunt) || !Alive(g, archer); }), 0.0f);
     EXPECT_FALSE(Alive(g, grunt));
@@ -1621,4 +1631,103 @@ TEST(RangedKiting, AMeleeSwingMissesATargetThatSteppedOutOfReach) {
     U(g, target).SnapPrevToCurrent();
     RunSeconds(g, 0.5f);
     EXPECT_TRUE(Untouched(g, target));
+}
+
+// ===========================================================================
+// Hit box: tương tác giữa các vật thể đo bằng hit box (hình vuông nhỏ hơn ô vẽ, neo sát chân), không phải ô vẽ
+// ===========================================================================
+TEST(HitBox, IsSmallerThanTheDrawCellAndAnchoredAtTheFeet) {
+    Unit u(100.0f, 200.0f, kSquareSize);
+    EXPECT_LT(u.hitSize, u.squareSize);
+    const HitBox b = u.GetHitBox();
+    EXPECT_NEAR(b.bottom, u.y + u.squareSize * 0.5f, 0.001f);   // cạnh dưới trùng cạnh dưới ô vẽ: sát chân
+    EXPECT_NEAR(b.right - b.left, u.hitSize, 0.001f);
+    EXPECT_NEAR(b.bottom - b.top, u.hitSize, 0.001f);
+    EXPECT_NEAR(b.CenterX(), u.x, 0.001f);                      // căn giữa theo chiều ngang
+    EXPECT_GT(b.CenterY(), u.y);                                // tâm hit box thấp hơn tâm ô vẽ
+    EXPECT_NEAR(u.HitCenterY(), b.CenterY(), 0.001f);
+    EXPECT_GE(b.top, u.y - u.squareSize * 0.5f);                // nằm gọn trong ô vẽ
+}
+
+TEST(HitBox, NeverLargerThanTheDrawCell) {
+    Unit tiny(0.0f, 0.0f, 10.0f);
+    EXPECT_LE(tiny.hitSize, tiny.squareSize);
+}
+
+TEST(HitBoxData, KeyParsesIsValidatedAndReachesTheUnit) {
+    UnitTypeTable t;
+    std::string err;
+    std::istringstream in("[Big]\nhitbox = 32\n[Plain]\n");
+    ASSERT_TRUE(t.LoadFromStream(in, &err)) << err;
+    EXPECT_FLOAT_EQ(t.Get(t.IndexOf("Big")).hitSize, 32.0f);
+    EXPECT_FLOAT_EQ(t.Get(t.IndexOf("Plain")).hitSize, kHitBoxSize);
+    Unit u(0.0f, 0.0f, kSquareSize);
+    u.ApplyType(t.Get(t.IndexOf("Big")), t.IndexOf("Big"));
+    EXPECT_FLOAT_EQ(u.hitSize, 32.0f);
+    for (const char* bad : { "[A]\nhitbox = 0\n", "[A]\nhitbox = -4\n", "[A]\nhitbox = 41\n", "[A]\nhitbox = wide\n" }) {
+        std::istringstream b(bad);
+        EXPECT_FALSE(t.LoadFromStream(b, &err)) << bad;   // phải > 0 và không lớn hơn ô vẽ
+    }
+}
+
+TEST(HitBox, AttackRangeIsMeasuredBetweenHitBoxesNotDrawCells) {
+    GameState g = OpenGame();
+    const Waypoint p = Center(5, 5);
+    const EntityId a = Spawn(g, Team::Player, p, "Soldier");
+    const float reach = U(g, a).Range + kHitBoxSize;                       // tâm hit box cách nhau tối đa chừng này
+    const EntityId in = Spawn(g, Team::Enemy, { p.x + reach - 0.5f, p.y }, "Grunt");
+    const EntityId out = Spawn(g, Team::Enemy, { p.x, p.y + reach + 0.5f }, "Grunt");
+    EXPECT_TRUE(U(g, a).InAttackRange(U(g, in)));
+    EXPECT_FALSE(U(g, a).InAttackRange(U(g, out)));
+    EXPECT_NEAR(U(g, a).HitGapTo(U(g, in)), U(g, a).Range - 0.5f, 0.01f);
+    // Với cách đo cũ (cả ô vẽ) thì kẻ ở xa `out` vẫn nằm trong tầm: Range + kSquareSize > reach + 0.5.
+    EXPECT_GT(U(g, a).Range + kSquareSize, reach + 0.5f);
+}
+
+TEST(HitBox, SoldiersFightCloserThanTheDrawCellsWouldAllow) {
+    GameState g = OpenGame();
+    const EntityId foe = Dummy(g, Center(8, 12));
+    const EntityId s = Spawn(g, Team::Player, Center(8, 8), "Soldier");
+    U(g, s).OrderAttack(foe, false);
+    ASSERT_GE(RunUntil(g, 10.0f, [&] { return U(g, s).state == UnitState::Attack; }), 0.0f);
+    const float d = Dist(U(g, s), U(g, foe));
+    EXPECT_LE(d, U(g, s).Range + kHitBoxSize + 2.0f) << "đứng sát: hit box cách nhau không quá tầm đánh";
+    EXPECT_LT(d, U(g, s).Range + kSquareSize - 10.0f) << "sát hơn hẳn khi còn đo bằng cả ô vẽ";
+}
+
+TEST(HitBox, WorkerHuntsADeerFromHitBoxReach) {
+    GameState g = OpenGame();
+    const EntityId deer = Spawn(g, Team::Neutral, Center(8, 12), "Deer");
+    U(g, deer).MoveSpeed = 0.0f;                                           // đứng yên cho dễ đo
+    const EntityId w = Spawn(g, Team::Player, Center(8, 8), "Worker");
+    U(g, w).OrderAttack(deer, false);
+    ASSERT_GE(RunUntil(g, 10.0f, [&] { return U(g, w).state == UnitState::Attack; }), 0.0f);
+    const float d = Dist(U(g, w), U(g, deer));
+    EXPECT_LE(d, U(g, w).Range + kHitBoxSize + 2.0f);
+    EXPECT_LT(d, U(g, w).Range + kSquareSize - 10.0f);
+    EXPECT_GE(RunUntil(g, 10.0f, [&] { return !Alive(g, deer) || U(g, deer).HpValue < U(g, deer).HpMax; }), 0.0f) << "đánh trúng từ tầm đó";
+}
+
+TEST(HitBox, UnitsPushEachOtherByHitBoxNotByDrawCell) {
+    GameState g = OpenGame();
+    const EntityId a = Spawn(g, Team::Player, { 500.0f, 500.0f }, "Soldier");
+    const EntityId b = Spawn(g, Team::Player, { 530.0f, 500.0f }, "Soldier");   // 30 px: ô vẽ chồng nhau (< 40) nhưng hit box (24) chưa chạm
+    ResolveUnitCollisions(g);
+    EXPECT_NEAR(Dist(U(g, a), U(g, b)), 30.0f, 0.01f) << "hit box chưa chạm thì không ai bị đẩy";
+    U(g, b).x = 510.0f;                                                         // hit box chồng nhau
+    for (int i = 0; i < 4; ++i) ResolveUnitCollisions(g);
+    EXPECT_NEAR(Dist(U(g, a), U(g, b)), kHitBoxSize, 1.0f) << "tách tới khi hit box vừa chạm nhau";
+    EXPECT_LT(Dist(U(g, a), U(g, b)), kSquareSize) << "ô vẽ vẫn được chồng lên nhau";
+}
+
+TEST(HitBox, ArrowsFlyBetweenHitBoxes) {
+    GameState g = OpenGame();
+    const EntityId target = Dummy(g, InArcherRange(Center(8, 11)));
+    const EntityId archer = Spawn(g, Team::Player, Center(8, 11), "Archer");
+    U(g, archer).OrderAttack(target, false);
+    ASSERT_GE(RunUntil(g, 3.0f, [&] { return !g.projectiles.empty(); }), 0.0f);
+    const Projectile& p = g.projectiles.front();
+    EXPECT_NEAR(p.aimX, U(g, target).HitCenterX(), 0.01f);
+    EXPECT_NEAR(p.aimY, U(g, target).HitCenterY(), 0.01f);
+    EXPECT_NEAR(p.y, U(g, archer).HitCenterY(), 1.0f) << "bay dọc hàng chân, không phải hàng tâm ô vẽ";
 }

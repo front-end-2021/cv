@@ -51,6 +51,7 @@ namespace {
         if (key == "speed")    return setFloat(t.moveSpeed, 0.0f, false);
         if (key == "aggro")    return setFloat(t.aggroRange, 0.0f, false);
         if (key == "vision")   return setFloat(t.vision, 0.0f, false);
+        if (key == "hitbox")   return setFloat(t.hitSize, 0.0f, true, kSquareSize); // > 0 và không lớn hơn ô vẽ
         if (key == "cost")       return setInt(t.cost, 0);
         if (key == "supply")     return setInt(t.supply, 0);
         if (key == "traintime")  return setFloat(t.trainTime, 0.0f, true);

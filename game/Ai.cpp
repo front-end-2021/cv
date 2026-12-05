@@ -45,7 +45,7 @@ namespace {
 }
 
 namespace {
-    // Đi thẳng từ (x0, y0) tới (x1, y1) mà hitbox không chạm tường / công trình / mép bản đồ (lấy mẫu mỗi 8 px).
+    // Đi thẳng từ (x0, y0) tới (x1, y1) mà ô vẽ không chạm tường / công trình / mép bản đồ (lấy mẫu mỗi 8 px).
     bool StraightLineWalkable(const TileMap& map, float x0, float y0, float x1, float y1) {
         const float len = std::hypot(x1 - x0, y1 - y0);
         const int steps = std::max(1, static_cast<int>(std::ceil(len / 8.0f)));
@@ -76,7 +76,7 @@ void UpdateKiting(GameState& g, Unit& u, const Unit* target) {
     float bestGap = kKiteTriggerGap;
     for (const auto& o : g.units) {
         if (o.team == u.team || !o.IsAlive() || o.state == UnitState::Dead) continue;
-        const float gap = u.DistanceTo(o) - (u.squareSize + o.squareSize) * 0.5f;
+        const float gap = u.HitGapTo(o); // khoảng hở giữa hai hit box
         if (gap < bestGap) { bestGap = gap; threat = &o; }
     }
     if (!threat) return;
@@ -90,12 +90,13 @@ void UpdateKiting(GameState& g, Unit& u, const Unit* target) {
     // Ưu tiên lùi thẳng (bước ngắn lại cho vừa tầm bắn) rồi mới tới lệch hướng.
     static const float kAngles[] = { 0.0f, 0.6f, -0.6f, 1.2f, -1.2f };   // radian: thẳng, lệch ~35°, ~70°
     static const float kSteps[] = { 1.0f, 0.66f, 0.4f };                  // phần của kKiteStep
-    const float reach = u.Range + (u.squareSize + target->squareSize) * 0.5f - 4.0f; // khoảng cách tâm tối đa còn bắn tới mục tiêu (chừa 4 px)
+    const float reach = u.Range + (u.hitSize + target->hitSize) * 0.5f - 4.0f; // khoảng cách tâm hit box tối đa còn bắn tới mục tiêu (chừa 4 px)
+    const float footDy = u.HitCenterY() - u.y;                                   // tâm hit box thấp hơn tâm ô vẽ chừng này (lùi tới (nx, ny) thì tâm hit box ở (nx, ny + footDy))
     for (float a : kAngles) for (float f : kSteps) {
         const float c = std::cos(a), s = std::sin(a);
         const float dx = ax * c - ay * s, dy = ax * s + ay * c;
         const float nx = u.x + dx * kKiteStep * f, ny = u.y + dy * kKiteStep * f;
-        if (std::hypot(target->x - nx, target->y - ny) > reach) continue; // lùi xong mà bắn không tới thì vô ích
+        if (std::hypot(target->HitCenterX() - nx, target->HitCenterY() - (ny + footDy)) > reach) continue; // lùi xong mà bắn không tới thì vô ích
         if (!StraightLineWalkable(g.map, u.x, u.y, nx, ny)) continue;
         u.CancelPathRequest();      // đường đuổi theo đang chờ (nếu có) không còn cần
         u.path.assign(std::vector<Waypoint>{ { nx, ny } });

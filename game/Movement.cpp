@@ -183,7 +183,9 @@ void MoveUnitAlongPath(GameState& g, Unit& u, float dt) {
 }
 
 void ResolveUnitCollisions(GameState& g) {
-    const float minDist = kSquareSize;
+    // Lính đẩy nhau bằng HIT BOX (nhỏ hơn ô vẽ, neo sát chân), không phải bằng ô vẽ: hai lính có thể đứng sát nhau tới khi hit box chạm nhau
+    // (ô vẽ chồng lên nhau một phần, lính đứng thấp hơn vẽ sau nên che lính phía trên: xem RenderUnits). Nhờ vậy lính đánh nhau thật sự đứng
+    // gần hơn, và tầm đánh (Unit::InAttackRange, cũng đo bằng hit box) với tới được mọi lính đang đứng sát.
     const std::size_t count = g.units.size();
 
     for (int iter = 0; iter < kCollisionIterations; ++iter) {
@@ -195,8 +197,9 @@ void ResolveUnitCollisions(GameState& g) {
                 Unit& b = g.units[j];
                 if (!b.IsAlive()) continue;
 
-                float dx = b.x - a.x;
-                float dy = b.y - a.y;
+                const float minDist = (a.hitSize + b.hitSize) * 0.5f; // hai hit box (xem như vòng tròn đường kính = cạnh) vừa chạm nhau
+                float dx = b.HitCenterX() - a.HitCenterX(); // véc-tơ giữa hai tâm hit box; đẩy lính đi một đoạn thì tâm hit box của lính đó cũng dịch đúng đoạn đó
+                float dy = b.HitCenterY() - a.HitCenterY();
                 if (std::abs(dx) >= minDist || std::abs(dy) >= minDist) continue; // xa nhau, khỏi tính căn
                 const float distSq = dx * dx + dy * dy;
                 if (distSq >= minDist * minDist) continue;

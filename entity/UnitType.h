@@ -3,6 +3,7 @@
 #include <iosfwd>
 #include <string>
 #include <vector>
+#include "../Common.h"
 #include "Team.h"
 #include "Animation.h"
 
@@ -21,10 +22,11 @@ struct UnitType {
     int   shield = 0;
     int   damage = 10;
     float cooldown = 1.0f;     // giây giữa hai đòn
-    float range = 20.0f;       // khoảng hở tối đa giữa hai cạnh hitbox khi đánh (pixel)
+    float range = 20.0f;       // khoảng hở tối đa giữa hai cạnh hit box khi đánh (pixel)
     float moveSpeed = 300.0f;  // pixel/giây
     float aggroRange = 192.0f; // bán kính tự động phát hiện kẻ địch khi đứng yên (pixel)
     float vision = 320.0f;     // tầm nhìn (pixel)
+    float hitSize = kHitBoxSize; // cạnh hit box (pixel): hình vuông NHỎ HƠN ô vẽ, neo sát chân, dùng cho mọi tương tác giữa các vật thể (xem Common.h, Entity::GetHitBox)
     // Tốc độ bay của đạn (pixel/giây). 0 = đánh GẦN: sát thương vào ngay ở khung trúng đòn.
     // > 0 = đánh XA: khung trúng đòn bắn ra một viên đạn đuổi theo mục tiêu, sát thương khi đạn tới nơi (game/Projectile.h).
     float projectileSpeed = 0.0f;
@@ -57,7 +59,7 @@ inline const char* DefaultTypeName(Team t) {
 // Định dạng file (xem Data/units.txt):
 //   # ghi chú
 //   [TênLoại]            <- mở một loại mới (không chứa khoảng trắng, không trùng nhau)
-//   hp = 100             <- khóa = giá trị; các khóa: hp armor shield damage cooldown range speed aggro vision
+//   hp = 100             <- khóa = giá trị; các khóa: hp armor shield damage cooldown range speed aggro vision hitbox
 //                           cost supply traintime buildspeed carry projectile food decay temper color
 //   walk.fps = 12        <- clip animation: <idle|walk|attack|dead>.frames (số nguyên 1..kMaxClipFrames) và
 //                           <idle|walk|attack|dead>.fps (số > 0 và <= kMaxClipFps); riêng đòn đánh có thêm

@@ -12,7 +12,21 @@ struct Waypoint {
 using EntityId = std::uint32_t;
 constexpr EntityId kNoEntity = 0;
 
-constexpr float kSquareSize = 40.0f; // kích thước hitbox của một đơn vị (pixel)
+constexpr float kSquareSize = 40.0f; // kích thước Ô VẼ của một đơn vị (pixel): dùng để vẽ, chọn bằng chuột và va chạm với tường / công trình
+
+// ---- Hit box tương tác của đơn vị ----
+// Ô vẽ (kSquareSize) chỉ là "hình dáng" nhìn thấy, chọn bằng chuột, và là khối va chạm với tường / công trình / mép bản đồ.
+// Mọi tương tác GIỮA CÁC VẬT THỂ (đánh nhau, chặt cây, đào mỏ, săn thú, xây, nộp kho, đẩy nhau giữa lính với nhau,
+// đạn trúng người) đo bằng HIT BOX: hình vuông NHỎ HƠN ô vẽ, neo SÁT CHÂN (cạnh dưới hit box trùng cạnh dưới ô vẽ, căn giữa
+// theo chiều ngang). Xem Entity::GetHitBox().
+//   ô vẽ 40x40         hit box 24x24 ở đáy, giữa
+//   +----------+
+//   |          |
+//   |  +----+  |       => hai lính đánh nhau chỉ cần hit box gần nhau (khoảng hở <= Range), nên đứng sát nhau
+//   |  |    |  |          hơn nhiều so với khi đo bằng cả ô vẽ; thợ phải tiến sát cây / mỏ mới làm việc được.
+//   +--+----+--+
+// Từng loại đơn vị có thể ghi đè bằng khóa `hitbox` trong Data/units.txt.
+constexpr float kHitBoxSize = 24.0f;    // cạnh hit box mặc định (pixel); không bao giờ lớn hơn ô vẽ
 
 // ---- Kinh tế & xây dựng ----
 constexpr int kMineTiles = 2;                // mỏ tài nguyên chiếm kMineTiles x kMineTiles ô
@@ -54,7 +68,7 @@ constexpr int   kMaxTicksPerFrame = 5;                          // chặn "vòng
 constexpr float kMaxFrameDt = 0.25f;                            // một khung hình dài hơn mức này bị cắt bớt
 
 // ---- Di chuyển & tìm đường ----
-// Hitbox "phình" thêm 10% dùng khi KIỂM TRA đường đi (làm mượt đường, chọn điểm đích): lính đi sát tường vẫn không bị vẽ đè lên tường. Vẫn đủ nhỏ để chui qua khe 1 ô và đứng được sát mép bản đồ.
+// Ô vẽ "phình" thêm 10% dùng khi KIỂM TRA đường đi (làm mượt đường, chọn điểm đích): lính đi sát tường vẫn không bị vẽ đè lên tường. Vẫn đủ nhỏ để chui qua khe 1 ô và đứng được sát mép bản đồ.
 constexpr float kPathClearance = kSquareSize * 1.1f;
 // Yêu cầu tìm đường được xếp hàng và phục vụ có ngân sách mỗi tick, để một lệnh cho cả đội quân đông trên bản đồ lớn không làm khựng một khung hình (xem game/PathService.h).
 constexpr int kMaxPathRequestsPerTick = 16;   // số yêu cầu tối đa phục vụ mỗi tick

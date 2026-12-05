@@ -151,7 +151,7 @@ void EvictTrappedUnits(GameState& g) {
 }
 
 void ReplanPathsCrossing(GameState& g, const Footprint& fp) {
-    // Lính đi sát công trình cũng phải tránh nó một khoảng bằng nửa hitbox phình dùng khi tìm đường.
+    // Lính đi sát công trình cũng phải tránh nó một khoảng bằng nửa ô vẽ phình dùng khi tìm đường.
     const float margin = kPathClearance * 0.5f + 2.0f;
     for (auto& u : g.units) {
         if (!u.IsAlive() || u.path.empty()) continue;

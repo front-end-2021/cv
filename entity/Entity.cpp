@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-Entity::Entity(float x, float y, float sz) : x(x), y(y), prevX(x), prevY(y), squareSize(sz) {}
+Entity::Entity(float x, float y, float sz) : x(x), y(y), prevX(x), prevY(y), squareSize(sz), hitSize(std::min(sz, kHitBoxSize)) {}
 
 void Entity::RenderSelectionOutline(SDL_Renderer* r, const SDL_FRect& rect) const {
     if (!selected) return;

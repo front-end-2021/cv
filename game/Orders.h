@@ -2,7 +2,7 @@
 #include <vector>
 #include "game/GameState.h"
 
-// Điểm (wx, wy) có nằm trong hitbox của đơn vị không (nới thêm vài pixel cho dễ bấm).
+// Điểm (wx, wy) có nằm trong Ô VẼ của đơn vị không (nới thêm vài pixel cho dễ bấm). Chọn bằng chuột dùng ô vẽ (cái nhìn thấy), không phải hit box tương tác.
 bool PointHitsEntity(const Entity& e, float wx, float wy);
 
 // Kẻ địch còn sống nằm dưới điểm (wx, wy) (nếu chồng nhau thì lấy kẻ gần tâm nhất). Kẻ đang khuất trong sương mù (game/Fog.h) không tính. Con trỏ chỉ dùng tạm.

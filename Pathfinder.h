@@ -25,10 +25,10 @@ public:
         return Find(map, startX, startY, goalX, goalY).points;
     }
 
-    // Bỏ các mốc thừa: từ chỗ đứng, đi thẳng tới mốc xa nhất còn "nhìn thấy" được, lặp lại. Mốc cuối cùng luôn được giữ. Mỗi đoạn thẳng đều đi được với hitbox kPathClearance.
+    // Bỏ các mốc thừa: từ chỗ đứng, đi thẳng tới mốc xa nhất còn "nhìn thấy" được, lặp lại. Mốc cuối cùng luôn được giữ. Mỗi đoạn thẳng đều đi được với ô vẽ phình kPathClearance.
     static void Smooth(const TileMap& map, float startX, float startY, std::vector<Waypoint>& points);
 
-    // Đoạn thẳng (x0,y0)->(x1,y1) có đi được không với hitbox kPathClearance (lấy mẫu dọc đoạn thẳng).
+    // Đoạn thẳng (x0,y0)->(x1,y1) có đi được không với ô vẽ phình kPathClearance (lấy mẫu dọc đoạn thẳng).
     static bool HasLineOfSight(const TileMap& map, float x0, float y0, float x1, float y1);
 
     // Ô đi được gần (x, y) nhất (đo tới tâm ô, không giới hạn bán kính). false nếu cả bản đồ không có ô nào đi được.

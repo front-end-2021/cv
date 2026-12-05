@@ -1075,3 +1075,58 @@ TEST(WorldInit, Map04HasForestFruitAndDesert) {
     EXPECT_EQ(g.Gold(Team::Player), goldBefore);
     EXPECT_EQ(UnitsInsideWalls(g), 0);
 }
+
+// ===========================================================================
+// Hit box: thợ làm việc bằng hit box (hình vuông nhỏ hơn ô vẽ, neo sát chân), không phải ô vẽ
+// ===========================================================================
+TEST(HitBoxWork, ReachIsTheHeadroomAboveTheHitBoxPlusSlack) {
+    GameState g = OpenGame();
+    Unit& w = AddUnit(g, Team::Player, Center(5, 5), "Worker");
+    EXPECT_NEAR(WorkReach(w), (kSquareSize - kHitBoxSize) + kWorkReachSlack, 0.001f);
+    w.hitSize = 16.0f;                                    // hit box nhỏ hơn: khoảng trống phía trên lớn hơn, tầm với lớn theo
+    EXPECT_NEAR(WorkReach(w), (kSquareSize - 16.0f) + kWorkReachSlack, 0.001f);
+}
+
+TEST(HitBoxWork, ApproachPointHugsTheResourceAndIsWithinReachOnEverySide) {
+    GameState g = OpenGame(12, 12, 0);
+    const ResourceNode tree = g.AddResource(5, 5, 100, ResourceKind::Wood);
+    struct Case { Waypoint from; Waypoint tile; float sx, sy; };   // (sx, sy): hướng từ ô kề về phía cây
+    const Case cases[] = {
+        { Center(1, 5), Center(4, 5), 0.0f, 1.0f },    // thợ ở phía bắc
+        { Center(9, 5), Center(6, 5), 0.0f, -1.0f },   // phía nam
+        { Center(5, 1), Center(5, 4), 1.0f, 0.0f },    // phía tây
+        { Center(5, 9), Center(5, 6), -1.0f, 0.0f },   // phía đông
+    };
+    for (const Case& c : cases) {
+        Unit w = Unit(c.from.x, c.from.y, kSquareSize);
+        w.ApplyType(g.unitTypes.Get(UnitIdx(g, "Worker")), UnitIdx(g, "Worker"));
+        Waypoint p;
+        ASSERT_TRUE(FindApproachPoint(g, w, tree.fp, p));
+        EXPECT_NEAR(p.x, c.tile.x + c.sx * kApproachNudge, 0.01f);
+        EXPECT_NEAR(p.y, c.tile.y + c.sy * kApproachNudge, 0.01f);
+        EXPECT_TRUE(g.map.CanBoxStandAt(p.x, p.y, kPathClearance));
+        w.x = p.x; w.y = p.y;                              // thợ đứng đúng chỗ đó thì đã "tới nơi" (kể cả phía nam, nơi hit box ở xa nhất)
+        EXPECT_LE(w.HitGapToRect(tree.fp.left, tree.fp.top, tree.fp.right, tree.fp.bottom), WorkReach(w));
+    }
+}
+
+TEST(HitBoxWork, WorkerChopsAndMinesFromEverySideWithoutGivingUp) {
+    struct Case { int row, col; };
+    const Case sides[] = { { 1, 5 }, { 9, 5 }, { 5, 1 }, { 5, 9 } };   // bắc, nam, tây, đông của cây ở (5,5)
+    for (const Case& s : sides) {
+        for (ResourceKind kind : { ResourceKind::Wood, ResourceKind::Gold }) {
+            GameState g = OpenGame(12, 12, 0);
+            const EntityId res = g.AddResource(5, 5, 100, kind).id;
+            const EntityId w = AddUnit(g, Team::Player, Center(s.row, s.col), "Worker").id;
+            OrderGather(*g.FindUnit(w), res);
+            const float t = RunUntil(g, 20.0f, [&] { return g.FindUnit(w)->carrying > 0; });
+            ASSERT_GE(t, 0.0f) << "worker from (" << s.row << "," << s.col << ") never started gathering";
+            const Unit& u = *g.FindUnit(w);
+            const ResourceNode* r = g.FindResource(res);
+            ASSERT_TRUE(r != nullptr);
+            EXPECT_EQ(u.job.kind, JobKind::Gather);
+            EXPECT_LE(u.HitGapToRect(r->fp.left, r->fp.top, r->fp.right, r->fp.bottom), WorkReach(u) + 0.01f);
+            EXPECT_EQ(UnitsInsideWalls(g), 0);
+        }
+    }
+}

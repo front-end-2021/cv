@@ -38,7 +38,7 @@ bool FleeFrom(GameState& g, Unit& u, const Unit& threat) {
 bool CanHoldCarcass(const GameState& g, int row, int col) {
     if (!g.map.IsWalkableTile(row, col)) return false; // ngoài map, nước / đá, hoặc đã có công trình / mỏ / cây / xác khác
 
-    // Không lính còn sống nào đè lên ô (hitbox chạm vào ô).
+    // Không lính còn sống nào đè lên ô (ô vẽ chạm vào ô: va chạm với tường / công trình luôn dùng ô vẽ, không phải hit box).
     const float ts = g.map.tileSize;
     const float cx = (static_cast<float>(col) + 0.5f) * ts, cy = (static_cast<float>(row) + 0.5f) * ts;
     for (const auto& u : g.units) {

@@ -64,7 +64,7 @@ bool TileMap::IsWalkableWorld(float worldX, float worldY) const {
 }
 
 bool TileMap::CanBoxStandAt(float worldX, float worldY, float boxSize) const {
-    // Thu nhỏ hitbox 1 chút (0.45 thay vì 0.5) để lính dễ lách qua khe hẹp
+    // Thu nhỏ ô vẽ 1 chút (0.45 thay vì 0.5) để lính dễ lách qua khe hẹp
     const float half = boxSize * 0.45f;
     return IsWalkableWorld(worldX - half, worldY - half) &&
         IsWalkableWorld(worldX + half, worldY - half) &&

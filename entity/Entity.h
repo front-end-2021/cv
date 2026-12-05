@@ -5,6 +5,13 @@
 #include "../Common.h"
 #include "Team.h"
 
+// Hình chữ nhật trong thế giới (pixel). Cạnh trái và trên thuộc hình, cạnh phải và dưới thì không (giống Footprint).
+struct HitBox {
+	float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
+	float CenterX() const { return (left + right) * 0.5f; }
+	float CenterY() const { return (top + bottom) * 0.5f; }
+};
+
 // Mọi thứ có thể xuất hiện và được chọn trong thế giới (hiện chỉ có Unit; sau này thêm công trình, mỏ...).
 class Entity
 {
@@ -16,7 +23,8 @@ public:
 	// Vị trí ở tick logic TRƯỚC. Khi vẽ nội suy giữa (prev -> hiện tại) để chuyển động mượt dù logic chỉ chạy 30 lần/giây.
 	float prevX = 0.0f;
 	float prevY = 0.0f;
-	float squareSize;
+	float squareSize;        // cạnh Ô VẼ (pixel): vẽ, chọn bằng chuột, va chạm với tường
+	float hitSize;           // cạnh HIT BOX (pixel): tương tác với vật thể khác; nhỏ hơn ô vẽ, neo sát chân (xem GetHitBox)
 	bool selected = false;
 	Team team = Team::Player;
 
@@ -26,6 +34,29 @@ public:
 	Entity(Entity&&) = default;
 	Entity& operator=(Entity&&) = default;
 	virtual ~Entity() = default; // Hàm hủy ảo bắt buộc khi dùng kế thừa
+
+	// ---- Hit box: hình vuông cạnh hitSize, neo SÁT CHÂN ô vẽ ----
+	// (x, y) là tâm ô vẽ; cạnh dưới hit box trùng cạnh dưới ô vẽ và hit box căn giữa theo chiều ngang, nên tâm hit box
+	// nằm thấp hơn tâm ô vẽ (squareSize - hitSize) / 2. Mọi phép đo "gần nhau" giữa các vật thể (tầm đánh, tầm với của thợ,
+	// đạn trúng, đẩy nhau) dùng hit box; ô vẽ chỉ còn để vẽ, chọn bằng chuột và va chạm với tường / công trình.
+	float HitCenterX() const { return x; }
+	float HitCenterY() const { return y + (squareSize - hitSize) * 0.5f; }
+	HitBox GetHitBox() const {
+		const float cy = HitCenterY(), h = hitSize * 0.5f;
+		return { x - h, cy - h, x + h, cy + h };
+	}
+	// Khoảng cách giữa hai tâm hit box.
+	float HitDistanceTo(const Entity& other) const { return std::hypot(other.HitCenterX() - HitCenterX(), other.HitCenterY() - HitCenterY()); }
+	// Khoảng hở giữa hai hit box (cạnh - cạnh); mỗi hit box được xem như vòng tròn bán kính nửa cạnh, cùng quy ước với va chạm giữa lính
+	// (game/Movement.cpp). <= 0 nghĩa là chạm / chồng nhau. Dùng cho tầm đánh: gap <= Range.
+	float HitGapTo(const Entity& other) const { return HitDistanceTo(other) - (hitSize + other.hitSize) * 0.5f; }
+	// Khoảng hở giữa hit box và một hình chữ nhật (công trình / mỏ / cây: xem Footprint); 0 nếu chạm hoặc chồng nhau.
+	float HitGapToRect(float left, float top, float right, float bottom) const {
+		const HitBox b = GetHitBox();
+		const float dx = std::max({ left - b.right, 0.0f, b.left - right });
+		const float dy = std::max({ top - b.bottom, 0.0f, b.top - bottom });
+		return std::sqrt(dx * dx + dy * dy);
+	}
 
 	// Vị trí dùng để vẽ, alpha thuộc [0, 1] (0 = tick trước, 1 = tick hiện tại).
 	float RenderX(float alpha) const { return prevX + (x - prevX) * alpha; }
@@ -54,7 +85,7 @@ public:
 
 	int Damage = 10;          // Sát thương mỗi đòn
 	float Cooldown = 1.0f;    // Thời gian giữa hai đòn đánh (giây)
-	float Range = 20.0f;      // Tầm đánh = khoảng hở tối đa giữa hai cạnh hitbox (pixel)
+	float Range = 20.0f;      // Tầm đánh = khoảng hở tối đa giữa hai cạnh hit box (pixel)
 
 	float hurtTimer = 0.0f;   // > 0: vừa bị đánh, dùng để nháy sáng
 

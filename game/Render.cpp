@@ -8,6 +8,7 @@
 #include "game/Fog.h"
 #include "game/Hud.h"
 #include "game/Selection.h"
+#include "entity/Team.h"
 
 namespace {
     void RenderTiles(SDL_Renderer* r, const GameState& g, float camX, float camY, int windowW, int windowH) {
@@ -111,6 +112,7 @@ namespace {
         for (const auto& p : g.units) { if (!p.IsGone() && IsUnitVisibleToPlayer(g, p)) drawOrder.push_back(&p); } // lính địch khuất trong sương mù thì không vẽ
         std::sort(drawOrder.begin(), drawOrder.end(), [alpha](const Unit* a, const Unit* b) {
             return a->RenderY(alpha) < b->RenderY(alpha); });
+
         for (const Unit* p : drawOrder) {
             p->Render(r, camX, camY, alpha, g.debugMode, g.FindUnit(p->attackTargetId));
         }

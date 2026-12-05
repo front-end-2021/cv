@@ -800,27 +800,27 @@ TEST(ControlGroupKeys, NumberKeyRecallsTheGroupWhenNoTrainingBuildingIsSelected)
     EXPECT_TRUE(Sel(g, a));
 }
 
-TEST(ControlGroupKeys, NumberKeyStillTrainsWhenATrainingBuildingIsSelected) {
+TEST(ControlGroupKeys, NumberKeyNoLongerTrainsItRecallsTheGroupEvenWithATrainingBuildingSelected) {
     GameState g = EconomyGame(500);
     const EntityId a = SpawnAt(g, 100, 600);
     SelectOnly(g, { a });
     HandleSaveGroupKey(g, 1);
     SelectOnlyBuilding(g, TownhallId(g));
     const int goldBefore = g.Gold(Team::Player);
-    HandleNumberKey(g, 1);                       // Townhall huấn luyện được 1 loại (Worker): phím 1 = huấn luyện
-    EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);
-    EXPECT_LT(g.Gold(Team::Player), goldBefore);
-    EXPECT_EQ(SelectedBuildingCount(g), 1);      // KHÔNG gọi nhóm 1
-    EXPECT_FALSE(Sel(g, a));
+    HandleNumberKey(g, 1);                       // trước đây phím 1 huấn luyện Worker; giờ huấn luyện là phím C (xem TrainHotkeys), phím số chỉ gọi nhóm
+    EXPECT_TRUE(g.FindBuilding(TownhallId(g))->queue.empty());
+    EXPECT_EQ(g.Gold(Team::Player), goldBefore);
+    EXPECT_TRUE(Sel(g, a));                      // gọi nhóm 1
+    EXPECT_EQ(SelectedBuildingCount(g), 0);
 }
 
-TEST(ControlGroupKeys, NumberKeyBeyondTheTrainingOptionsRecallsAGroupEvenWithABuildingSelected) {
+TEST(ControlGroupKeys, NumberKeyRecallsAGroupEvenWithABuildingSelected) {
     GameState g = EconomyGame(500);
     const EntityId a = SpawnAt(g, 100, 600);
     SelectOnly(g, { a });
     HandleSaveGroupKey(g, 2);
     SelectOnlyBuilding(g, TownhallId(g));
-    HandleNumberKey(g, 2);                       // Townhall chỉ có 1 lựa chọn huấn luyện: phím 2 gọi nhóm 2
+    HandleNumberKey(g, 2);                       // phím số luôn gọi nhóm
     EXPECT_TRUE(Sel(g, a));
     EXPECT_EQ(SelectedBuildingCount(g), 0);
     EXPECT_TRUE(g.FindBuilding(TownhallId(g))->queue.empty());
@@ -881,7 +881,7 @@ TEST(ControlGroupBuildingKeys, NumberKeyRecallsABuildingGroupFromAUnitSelection)
 TEST(ControlGroupBuildingKeys, PressingTheNumberOfTheGroupJustSavedDoesNotTrain) {
     GameState g = EconomyGame(500);
     SelectOnlyBuilding(g, TownhallId(g));
-    HandleSaveGroupKey(g, 1);        // Townhall huấn luyện được Worker bằng phím 1, nhưng vừa lưu thành nhóm 1 và vẫn đang được chọn
+    HandleSaveGroupKey(g, 1);        // vừa lưu Townhall thành nhóm 1 và vẫn đang được chọn: bấm số 1 chỉ gọi lại nhóm, không huấn luyện
     const int gold = g.Gold(Team::Player);
     HandleNumberKey(g, 1);
     EXPECT_TRUE(g.FindBuilding(TownhallId(g))->queue.empty());
@@ -897,7 +897,7 @@ TEST(ControlGroupBuildingKeys, ARecalledTownhallGroupIsNotTrainedByPressingItsNu
     HandleSaveGroupKey(g, 1);
     SelectOnly(g, { a });
     HandleNumberKey(g, 1);           // gọi nhóm: chọn Townhall
-    HandleNumberKey(g, 1);           // bấm lần nữa (thói quen bấm đúp số): vẫn chỉ là gọi nhóm
+    HandleNumberKey(g, 1);           // bấm lần nữa (thói quen bấm đúp số): vẫn chỉ là gọi nhóm, không tốn vàng
     EXPECT_TRUE(g.FindBuilding(TownhallId(g))->selected);
     EXPECT_TRUE(g.FindBuilding(TownhallId(g))->queue.empty());
     EXPECT_EQ(g.Gold(Team::Player), 500);
@@ -907,31 +907,36 @@ TEST(ControlGroupBuildingKeys, TheTrainButtonStillTrainsWhenTheTownhallIsGroupOn
     GameState g = EconomyGame(500);
     SelectOnlyBuilding(g, TownhallId(g));
     HandleSaveGroupKey(g, 1);
-    ASSERT_TRUE(ClickHud(g, HudAction::Train, 0));   // nút Train không qua HandleNumberKey nên không bị nhầm với gọi nhóm
+    ASSERT_TRUE(ClickHud(g, HudAction::Train, 0));   // nút Train vẫn huấn luyện dù Townhall đang là nhóm 1
     EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);
     EXPECT_LT(g.Gold(Team::Player), 500);
 }
 
-TEST(ControlGroupBuildingKeys, TheTrainingKeyStillWorksWhenTheTownhallIsGroupedUnderAnotherNumber) {
+TEST(ControlGroupBuildingKeys, TheTrainKeyWorksWhateverGroupTheTownhallIsIn) {
     GameState g = EconomyGame(500);
     SelectOnlyBuilding(g, TownhallId(g));
     HandleSaveGroupKey(g, 3);
-    HandleNumberKey(g, 1);           // nhóm 1 trống, vùng chọn không phải nhóm 1: phím 1 vẫn là huấn luyện
+    HandleNumberKey(g, 1);           // nhóm 1 trống: không làm gì, và số không huấn luyện
+    EXPECT_TRUE(g.FindBuilding(TownhallId(g))->queue.empty());
+    EXPECT_TRUE(HandleTrainHotkey(g, 'c'));
     EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);
-    HandleNumberKey(g, 3);           // còn phím 3 (đúng nhóm đang chọn) chỉ gọi lại nhóm
+    HandleNumberKey(g, 3);           // phím 3 (đúng nhóm đang chọn) chỉ gọi lại nhóm
     EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);
 }
 
-TEST(ControlGroupBuildingKeys, AGroupThatIsNotExactlyTheSelectionDoesNotBlockTraining) {
+TEST(ControlGroupBuildingKeys, ABuildingGroupDoesNotBlockTheTrainKeyAndTheNumberStillRecallsIt) {
     GameState g = EconomyGame(500);
     const EntityId barracks = Prebuilt(g, "Barracks", 8, 14).id;
     DeselectAll(g);
     g.FindBuilding(TownhallId(g))->selected = true;
     g.FindBuilding(barracks)->selected = true;
     HandleSaveGroupKey(g, 1);                        // nhóm 1 = Townhall + Barracks
-    SelectOnlyBuilding(g, TownhallId(g));            // nhưng giờ chỉ chọn Townhall: không còn "đúng là nhóm 1"
-    HandleNumberKey(g, 1);
+    SelectOnlyBuilding(g, TownhallId(g));
+    EXPECT_TRUE(HandleTrainHotkey(g, 'c'));
     EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);
+    HandleNumberKey(g, 1);                           // gọi nhóm 1: chọn cả Townhall và Barracks
+    EXPECT_EQ(SelectedBuildingCount(g), 2);
+    EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);   // và không huấn luyện thêm
 }
 
 // ===========================================================================
@@ -1197,7 +1202,7 @@ TEST(ControlGroupFocus, TheWholeFlowForATownhallSavedAsGroupOne) {
     g.camera.x = 0.0f;
     g.camera.y = 0.0f;
     HandleNumberKey(g, 1);                             // gọi nhóm: chọn Townhall
-    HandleNumberKey(g, 1);                             // bấm số thêm lần nữa không được huấn luyện (tốn vàng)
+    HandleNumberKey(g, 1);                             // bấm số thêm lần nữa không huấn luyện (tốn vàng)
     StepFrame(g, true);                                // Space
     ExpectCameraCenteredOn(g, 2016, 1376);
     EXPECT_TRUE(g.FindBuilding(town)->selected);
@@ -1351,11 +1356,16 @@ TEST(HomeKey, AFoundationOfANewTownhallCountsWhenThereIsNothingElse) {
 
 // ---- Bảng phím ----
 TEST(Hotkeys, NormalModeKeysAreAllDistinct) {
-    // S Stop, A Attack-move, B Build, R chơi lại, F bật/tắt sương mù (debug); cộng Hold và Home.
+    // S Stop, A Attack-move, B Build, R chơi lại, F bật/tắt sương mù (debug); cộng Hold, Home và C (huấn luyện thợ).
+    // A và B còn là phím huấn luyện lính bắn xa / đánh gần, nhưng chỉ khi đang chọn công trình huấn luyện được (xem TrainHotkeys): lúc đó không có lính nào được chọn để Attack-move / Build.
     std::set<char> keys = { 's', 'a', 'b', 'r', 'f' };
     keys.insert(kHoldHotkey);
     keys.insert(kHomeHotkey);
-    EXPECT_EQ(static_cast<int>(keys.size()), 7);
+    keys.insert(kTrainWorkerHotkey);
+    EXPECT_EQ(static_cast<int>(keys.size()), 8);
+    EXPECT_EQ(kTrainMeleeHotkey, 'b');
+    EXPECT_EQ(kTrainRangedHotkey, 'a');
+    EXPECT_EQ(kTrainWorkerHotkey, 'c');
     EXPECT_EQ(kHomeHotkey, 'h');
     EXPECT_EQ(kHoldHotkey, 'd');
 }
@@ -3508,4 +3518,231 @@ TEST(HudHeaderRender, DrawsEveryPanelStateAtEveryWindowSizeWithoutCrashing) {
         }
     }
     SUCCEED();
+}
+
+// ===========================================================================
+// Phím huấn luyện B / A / C (thay cho phím số 1 / 2)
+// ===========================================================================
+namespace {
+    int QueueSize(const GameState& g, EntityId building) { return static_cast<int>(g.FindBuilding(building)->queue.size()); }
+    int QueuedType(const GameState& g, EntityId building, size_t i = 0) { return g.FindBuilding(building)->queue[i].unitType; }
+    // Townhall (kho 500 vàng) + Barracks xong, chưa chọn gì.
+    GameState TrainGame(EntityId* barracksOut = nullptr) {
+        GameState g = EconomyGame(500);
+        const EntityId barracks = Prebuilt(g, "Barracks", 8, 14).id;
+        DeselectAll(g);
+        if (barracksOut) *barracksOut = barracks;
+        return g;
+    }
+}
+
+TEST(TrainHotkeys, TheRoleComesFromTheUnitStatsNotTheName) {
+    GameState g = TrainGame();
+    EXPECT_TRUE(TrainRoleOf(g.unitTypes.Get(UnitIdx(g, "Worker"))) == TrainRole::Worker);
+    EXPECT_TRUE(TrainRoleOf(g.unitTypes.Get(UnitIdx(g, "Soldier"))) == TrainRole::Melee);
+    EXPECT_TRUE(TrainRoleOf(g.unitTypes.Get(UnitIdx(g, "Archer"))) == TrainRole::Ranged);
+    EXPECT_EQ(TrainHotkeyOf(g.unitTypes.Get(UnitIdx(g, "Worker"))), 'c');
+    EXPECT_EQ(TrainHotkeyOf(g.unitTypes.Get(UnitIdx(g, "Soldier"))), 'b');
+    EXPECT_EQ(TrainHotkeyOf(g.unitTypes.Get(UnitIdx(g, "Archer"))), 'a');
+    UnitType t = g.unitTypes.Get(UnitIdx(g, "Soldier"));          // đổi chỉ số là đổi vai trò, tên không quan trọng
+    t.projectileSpeed = 300.0f;
+    EXPECT_TRUE(TrainRoleOf(t) == TrainRole::Ranged);
+    t.projectileSpeed = 0.0f;
+    t.buildSpeed = 100;
+    EXPECT_TRUE(TrainRoleOf(t) == TrainRole::Worker);
+}
+
+TEST(TrainHotkeys, CTrainsAWorkerAtTheTownhall) {
+    GameState g = TrainGame();
+    SelectOnlyBuilding(g, TownhallId(g));
+    const int gold = g.Gold(Team::Player);
+    EXPECT_TRUE(HandleTrainHotkey(g, 'c'));
+    ASSERT_EQ(QueueSize(g, TownhallId(g)), 1);
+    EXPECT_EQ(QueuedType(g, TownhallId(g)), UnitIdx(g, "Worker"));
+    EXPECT_EQ(g.Gold(Team::Player), gold - g.unitTypes.Get(UnitIdx(g, "Worker")).cost);
+}
+
+TEST(TrainHotkeys, BTrainsTheMeleeSoldierAtTheBarracks) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    SelectOnlyBuilding(g, barracks);
+    const int gold = g.Gold(Team::Player);
+    EXPECT_TRUE(HandleTrainHotkey(g, 'b'));
+    ASSERT_EQ(QueueSize(g, barracks), 1);
+    EXPECT_EQ(QueuedType(g, barracks), UnitIdx(g, "Soldier"));
+    EXPECT_EQ(g.Gold(Team::Player), gold - g.unitTypes.Get(UnitIdx(g, "Soldier")).cost);
+}
+
+TEST(TrainHotkeys, ATrainsTheRangedArcherAtTheBarracks) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    SelectOnlyBuilding(g, barracks);
+    EXPECT_TRUE(HandleTrainHotkey(g, 'a'));
+    ASSERT_EQ(QueueSize(g, barracks), 1);
+    EXPECT_EQ(QueuedType(g, barracks), UnitIdx(g, "Archer"));
+}
+
+TEST(TrainHotkeys, UpperCaseWorksToo) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    SelectOnlyBuilding(g, barracks);
+    EXPECT_TRUE(HandleTrainHotkey(g, 'B'));
+    EXPECT_TRUE(HandleTrainHotkey(g, 'A'));
+    ASSERT_EQ(QueueSize(g, barracks), 2);
+    EXPECT_EQ(QueuedType(g, barracks, 0), UnitIdx(g, "Soldier"));
+    EXPECT_EQ(QueuedType(g, barracks, 1), UnitIdx(g, "Archer"));
+}
+
+TEST(TrainHotkeys, NumberKeysNoLongerTrain) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    SelectOnlyBuilding(g, barracks);
+    const int gold = g.Gold(Team::Player);
+    for (int n = 1; n <= 9; ++n) HandleNumberKey(g, n);
+    EXPECT_EQ(QueueSize(g, barracks), 0);
+    EXPECT_EQ(g.Gold(Team::Player), gold);
+}
+
+TEST(TrainHotkeys, TheTrainKeysFallThroughWhenNoTrainingBuildingIsSelected) {
+    GameState g = TrainGame();
+    const EntityId w = SpawnAt(g, 100, 600, Team::Player, "Worker");
+    SelectOnly(g, { w });
+    EXPECT_FALSE(HandleTrainHotkey(g, 'b'));      // thợ đang chọn: B vẫn là Build
+    EXPECT_FALSE(HandleTrainHotkey(g, 'a'));      // và A vẫn là Attack-move
+    EXPECT_FALSE(HandleTrainHotkey(g, 'c'));
+    DeselectAll(g);
+    EXPECT_FALSE(HandleTrainHotkey(g, 'b'));      // không chọn gì
+    EXPECT_FALSE(HandleTrainHotkey(g, 'c'));
+    EXPECT_EQ(g.Gold(Team::Player), 500);
+}
+
+TEST(TrainHotkeys, BStillStartsPlacementForAWorkerAndAStillArmsAttackMove) {
+    GameState g = TrainGame();
+    const EntityId w = SpawnAt(g, 100, 600, Team::Player, "Worker");
+    SelectOnly(g, { w });
+    ASSERT_FALSE(HandleTrainHotkey(g, 'b'));      // main.cpp rơi xuống HandleBuildKey
+    HandleBuildKey(g);
+    EXPECT_TRUE(g.placement.active);
+    CancelPlacement(g);
+    ASSERT_FALSE(HandleTrainHotkey(g, 'a'));      // rơi xuống HandleAttackMoveKey
+    HandleAttackMoveKey(g);
+    EXPECT_TRUE(g.attackMoveArmed);
+}
+
+TEST(TrainHotkeys, ABuildingThatCannotTrainThatKindOnlyNotifies) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    const int gold = g.Gold(Team::Player);
+    SelectOnlyBuilding(g, TownhallId(g));
+    g.noticeTimer = 0.0f;
+    EXPECT_TRUE(HandleTrainHotkey(g, 'b'));       // Townhall chỉ huấn luyện thợ
+    EXPECT_GT(g.noticeTimer, 0.0f);
+    EXPECT_TRUE(HandleTrainHotkey(g, 'a'));
+    EXPECT_EQ(QueueSize(g, TownhallId(g)), 0);
+    SelectOnlyBuilding(g, barracks);
+    g.noticeTimer = 0.0f;
+    EXPECT_TRUE(HandleTrainHotkey(g, 'c'));       // Barracks không huấn luyện thợ
+    EXPECT_GT(g.noticeTimer, 0.0f);
+    EXPECT_EQ(QueueSize(g, barracks), 0);
+    EXPECT_EQ(g.Gold(Team::Player), gold);
+}
+
+TEST(TrainHotkeys, OtherKeysAreNotTrainKeys) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    SelectOnlyBuilding(g, barracks);
+    EXPECT_FALSE(HandleTrainHotkey(g, 's'));
+    EXPECT_FALSE(HandleTrainHotkey(g, 'd'));
+    EXPECT_FALSE(HandleTrainHotkey(g, '1'));
+    EXPECT_FALSE(HandleTrainHotkey(g, ' '));
+    EXPECT_EQ(QueueSize(g, barracks), 0);
+}
+
+TEST(TrainHotkeys, IgnoredWhilePlacingSoABStillPickTheBuildingType) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    SelectOnlyBuilding(g, barracks);
+    g.placement.active = true;                    // (thực tế đang đặt nhà thì có thợ được chọn; ở đây chỉ kiểm tra HandleTrainHotkey nhường chỗ)
+    EXPECT_FALSE(HandleTrainHotkey(g, 'b'));
+    EXPECT_FALSE(HandleTrainHotkey(g, 'a'));
+    EXPECT_EQ(QueueSize(g, barracks), 0);
+    EXPECT_TRUE(HandleBuildingHotkey(g, 'b'));
+    EXPECT_EQ(g.placement.buildingType, 2);       // B = loại công trình thứ 3 (Barracks)
+}
+
+TEST(TrainHotkeys, AnUnfinishedBuildingDoesNotTrain) {
+    GameState g = TrainGame();
+    const EntityId f = Foundation(g, "Barracks", 8, 20).id;
+    SelectOnlyBuilding(g, f);
+    EXPECT_FALSE(HandleTrainHotkey(g, 'b'));
+    EXPECT_TRUE(g.FindBuilding(f)->queue.empty());
+}
+
+TEST(TrainHotkeys, ASelectionOfSeveralBuildingsTrainsEachKindWhereItBelongs) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    g.FindBuilding(TownhallId(g))->selected = true;
+    g.FindBuilding(barracks)->selected = true;
+    EXPECT_TRUE(HandleTrainHotkey(g, 'c'));
+    EXPECT_TRUE(HandleTrainHotkey(g, 'b'));
+    EXPECT_TRUE(HandleTrainHotkey(g, 'a'));
+    EXPECT_EQ(QueueSize(g, TownhallId(g)), 1);
+    EXPECT_EQ(QueueSize(g, barracks), 2);
+    EXPECT_EQ(QueuedType(g, TownhallId(g)), UnitIdx(g, "Worker"));
+    EXPECT_EQ(QueuedType(g, barracks, 0), UnitIdx(g, "Soldier"));
+    EXPECT_EQ(QueuedType(g, barracks, 1), UnitIdx(g, "Archer"));
+}
+
+TEST(TrainHotkeys, TwoBarracksShareTheWorkByShortestQueue) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    const EntityId second = Prebuilt(g, "Barracks", 8, 20).id;
+    DeselectAll(g);
+    g.FindBuilding(barracks)->selected = true;
+    g.FindBuilding(second)->selected = true;
+    EXPECT_TRUE(HandleTrainHotkey(g, 'b'));
+    EXPECT_TRUE(HandleTrainHotkey(g, 'b'));
+    EXPECT_EQ(QueueSize(g, barracks), 1);
+    EXPECT_EQ(QueueSize(g, second), 1);
+}
+
+TEST(TrainHotkeys, NotEnoughGoldJustNotifiesAndQueuesNothing) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    g.Gold(Team::Player) = 5;
+    SelectOnlyBuilding(g, barracks);
+    g.noticeTimer = 0.0f;
+    EXPECT_TRUE(HandleTrainHotkey(g, 'b'));
+    EXPECT_EQ(QueueSize(g, barracks), 0);
+    EXPECT_EQ(g.Gold(Team::Player), 5);
+    EXPECT_GT(g.noticeTimer, 0.0f);
+}
+
+TEST(TrainHotkeys, TheTrainButtonsShowTheRealKeys) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    SelectOnlyBuilding(g, barracks);
+    HudLayout L = BuildHudLayout(g, kW, kH);
+    const HudButton* soldier = FindButton(L, HudAction::Train, 0);
+    const HudButton* archer = FindButton(L, HudAction::Train, 1);
+    ASSERT_TRUE(soldier != nullptr && archer != nullptr);
+    EXPECT_EQ(soldier->label, std::string("Soldier"));
+    EXPECT_EQ(soldier->sub, std::to_string(g.unitTypes.Get(UnitIdx(g, "Soldier")).cost) + "g [B]");
+    EXPECT_EQ(archer->label, std::string("Archer"));
+    EXPECT_EQ(archer->sub, std::to_string(g.unitTypes.Get(UnitIdx(g, "Archer")).cost) + "g [A]");
+
+    SelectOnlyBuilding(g, TownhallId(g));
+    L = BuildHudLayout(g, kW, kH);
+    const HudButton* worker = FindButton(L, HudAction::Train, 0);
+    ASSERT_TRUE(worker != nullptr);
+    EXPECT_EQ(worker->sub, std::to_string(g.unitTypes.Get(UnitIdx(g, "Worker")).cost) + "g [C]");
+}
+
+TEST(TrainHotkeys, TheTrainButtonsStillWorkByClick) {
+    EntityId barracks = kNoEntity;
+    GameState g = TrainGame(&barracks);
+    SelectOnlyBuilding(g, barracks);
+    ASSERT_TRUE(ClickHud(g, HudAction::Train, 1));
+    ASSERT_EQ(QueueSize(g, barracks), 1);
+    EXPECT_EQ(QueuedType(g, barracks), UnitIdx(g, "Archer"));
 }

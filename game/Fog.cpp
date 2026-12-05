@@ -101,9 +101,7 @@ void UpdateFog(GameState& g) {
     }
 }
 
-bool FogActive(const GameState& g) {
-    return g.fog.enabled && GridMatchesMap(g);
-}
+bool FogActive(const GameState& g) { return g.fog.enabled && GridMatchesMap(g); }
 
 FogState FogAtTile(const GameState& g, int row, int col) {
     if (!FogActive(g)) return FogState::Visible;

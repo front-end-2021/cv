@@ -79,8 +79,7 @@ namespace {
     void UpdateGather(GameState& g, Unit& u, float dt) {
         WorkJob& j = u.job;
 
-        // 1. Đang đi đào: mỏ/cây cạn hoặc biến mất thì tìm nguồn CÙNG LOẠI khác; đầy tay (hoặc hết nguồn mà còn hàng,
-        //    hoặc đang mang hàng loại khác) thì chuyển sang đi nộp.
+        // 1. Đang đi đào: mỏ/cây cạn hoặc biến mất thì tìm nguồn CÙNG LOẠI khác; đầy tay (hoặc hết nguồn mà còn hàng, hoặc đang mang hàng loại khác) thì chuyển sang đi nộp.
         if (!j.returning) {
             ResourceNode* mine = g.FindResource(j.target);
             if (mine && mine->Depleted()) mine = nullptr;
@@ -94,8 +93,11 @@ namespace {
             }
             const bool wrongCargo = mine && u.carrying > 0 && u.carryKind != mine->kind; // ví dụ đang mang vàng mà được giao đi chặt cây
             if (u.carrying >= u.carryCapacity || (!mine && u.carrying > 0) || wrongCargo) {
-                j.returning = true;
                 j.depot = kNoEntity;
+                if (wrongCargo) {               // đi làm việc khác
+                    j.returning = false;        // làm việc khác thì không cần trả
+                    u.carrying = 0;             // tài nguyên cũ đang mang sẽ mất hết
+                } else { j.returning = true; }
                 SwitchLeg(u);
             }
             else if (!mine) {

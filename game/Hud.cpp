@@ -188,10 +188,15 @@ namespace {
 
         if (!p.buildings.empty()) {
             const std::vector<int> options = TrainableUnitTypes(g);
+            bool roleHasKey[3] = { false, false, false };   // phím B / A / C chỉ chọn loại ĐẦU TIÊN của mỗi vai trò (HandleTrainHotkey): loại sau chỉ ghi giá
             for (size_t i = 0; i < options.size() && i < static_cast<size_t>(kCancelSlot); ++i) {
                 const UnitType& t = g.unitTypes.Get(options[i]);
+                bool& hasKey = roleHasKey[static_cast<int>(TrainRoleOf(t))];
+                std::string sub = Num(t.cost) + "g";
+                if (!hasKey) sub += std::string(" [") + HotkeyLabel(TrainHotkeyOf(t)) + "]";
+                hasKey = true;
                 AddCommand(L, static_cast<int>(i), HudAction::Train, static_cast<int>(i), kNoEntity,
-                    t.name, Num(t.cost) + "g [" + Num(static_cast<int>(i) + 1) + "]", CanTrainNow(g, options[i], p.buildings));
+                    t.name, sub, CanTrainNow(g, options[i], p.buildings));
             }
             bool anyUnfinished = false, anyQueue = false;
             for (const Building* b : p.buildings) {

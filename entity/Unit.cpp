@@ -137,9 +137,7 @@ void Unit::OrderAttack(EntityId target, bool automatic) {
     // Không cắt ngang đòn đang đánh: nếu đang Attack thì cứ đánh nốt.
 }
 
-bool Unit::IsGone() const {
-    return state == UnitState::Dead && anim.Finished(clips[UnitState::Dead]);
-}
+bool Unit::IsGone() const { return state == UnitState::Dead && anim.Finished(clips[UnitState::Dead]); }
 
 bool Unit::InAttackRange(const Entity& t) const {
     // Xem mỗi đơn vị như một vòng tròn bán kính = nửa cạnh hitbox.
@@ -149,7 +147,6 @@ bool Unit::InAttackRange(const Entity& t) const {
 
 // ---------------------------------------------------------------------------
 // State machine
-//
 //   Idle  --(có đường đi)-----------------------------> Walk
 //   Walk  --(hết đường đi)----------------------------> Idle
 //   Idle/Walk --(mục tiêu trong tầm && hết cooldown)--> Attack

@@ -38,9 +38,7 @@ bool BeginPlacement(GameState& g, int buildingType) {
     return true;
 }
 
-void CancelPlacement(GameState& g) {
-    g.placement.active = false;
-}
+void CancelPlacement(GameState& g) { g.placement.active = false; }
 
 void UpdatePlacement(GameState& g, float mouseX, float mouseY) {
     PlacementMode& p = g.placement;
@@ -85,9 +83,7 @@ bool BeginAttackMoveMode(GameState& g) {
     return true;
 }
 
-void CancelAttackMoveMode(GameState& g) {
-    g.attackMoveArmed = false;
-}
+void CancelAttackMoveMode(GameState& g) { g.attackMoveArmed = false; }
 
 bool ConfirmAttackMove(GameState& g, float worldX, float worldY) {
     if (!g.attackMoveArmed) return false;
@@ -150,22 +146,45 @@ bool HandleBuildingHotkey(GameState& g, char key) {
     return false;
 }
 
+TrainRole TrainRoleOf(const UnitType& type) {
+    if (type.buildSpeed > 0) return TrainRole::Worker;
+    return type.projectileSpeed > 0.0f ? TrainRole::Ranged : TrainRole::Melee;
+}
+
+char TrainHotkeyOf(const UnitType& type) {
+    switch (TrainRoleOf(type)) {
+    case TrainRole::Worker: return kTrainWorkerHotkey;
+    case TrainRole::Ranged: return kTrainRangedHotkey;
+    case TrainRole::Melee:  break;
+    }
+    return kTrainMeleeHotkey;
+}
+
+bool HandleTrainHotkey(GameState& g, char key) {
+    // Đang đặt nhà: A / B là phím chọn loại công trình (HandleBuildingHotkey), không phải phím huấn luyện.
+    if (g.placement.active) return false;
+    const char lower = static_cast<char>(std::tolower(static_cast<unsigned char>(key)));
+    if (lower != kTrainMeleeHotkey && lower != kTrainRangedHotkey && lower != kTrainWorkerHotkey) return false;
+
+    // Không chọn công trình huấn luyện được nào: để A = Attack-move và B = Build làm việc cũ.
+    const std::vector<int> options = TrainableUnitTypes(g);
+    if (options.empty()) return false;
+
+    for (size_t i = 0; i < options.size(); ++i) {
+        if (TrainHotkeyOf(g.unitTypes.Get(options[i])) != lower) continue;
+        TrainOption(g, static_cast<int>(i));
+        return true;
+    }
+    g.Notify("This building can't train that");
+    return true;
+}
+
 void HandleNumberKey(GameState& g, int number) {
     if (number < 1) return;
-    const int index = number - 1;
-
-    // Đang đặt nhà: phím số không còn chọn loại công trình (đã chuyển sang n / a / b, xem HandleBuildingHotkey), cũng không gọi nhóm
-    // để vùng chọn thợ không bị đổi giữa chừng.
+    // Đang đặt nhà: phím số không chọn loại công trình (đã chuyển sang n / a / b, xem HandleBuildingHotkey), cũng không gọi nhóm
+    // để vùng chọn thợ không bị đổi giữa chừng. Ngoài ra phím số chỉ gọi nhóm điều khiển: huấn luyện dùng B / A / C (xem HandleTrainHotkey).
     if (g.placement.active) return;
-
-    const std::vector<int> options = TrainableUnitTypes(g);
-    // Không phải phím huấn luyện: không chọn công trình nào, hoặc số lớn hơn số loại nó huấn luyện được, hoặc vùng chọn đang ĐÚNG LÀ nhóm công trình `number`
-    // (vừa Ctrl+số lưu xong, hoặc vừa gọi nhóm): bấm số của nhóm đang chọn thì chỉ là gọi lại nhóm đó, không được tự tiêu vàng huấn luyện. Gọi nhóm điều khiển.
-    if (index >= static_cast<int>(options.size()) || (ControlGroupHoldsBuildings(g, number) && IsControlGroupSelected(g, number))) {
-        RecallControlGroup(g, number);
-        return;
-    }
-    TrainOption(g, index);
+    RecallControlGroup(g, number);
 }
 
 void TrainOption(GameState& g, int index) {

@@ -188,6 +188,9 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
         // lúc này B chọn Barracks chứ không thoát chế độ đặt nhà, còn A không phải lệnh lính (D / S bị HandleHoldKey / HandleStopKey bỏ qua). Thoát chế độ bằng Esc / chuột phải / Delete.
         // Mã phím của chữ cái trong SDL chính là mã ASCII chữ thường.
         if (g.placement.active && key >= 0x20 && key <= 0x7E && HandleBuildingHotkey(g, static_cast<char>(key))) return SDL_APP_CONTINUE;
+        // Đang chọn công trình huấn luyện được: B / A / C huấn luyện lính đánh gần / lính bắn xa / thợ (xem HandleTrainHotkey). Phải xét TRƯỚC B (Build) và A (Attack-move) bên dưới:
+        // không chọn công trình nào thì HandleTrainHotkey trả false và hai phím đó làm việc cũ. Ctrl + phím (vd Ctrl+C) không huấn luyện.
+        if (!(event->key.mod & SDL_KMOD_CTRL) && key >= 0x20 && key <= 0x7E && HandleTrainHotkey(g, static_cast<char>(key))) return SDL_APP_CONTINUE;
         if (key == SDLK_B) { HandleBuildKey(g); return SDL_APP_CONTINUE; }
         if (key == SDLK_DELETE || key == SDLK_BACKSPACE) { HandleCancelKey(g); return SDL_APP_CONTINUE; }
         // Lệnh cho lính (xem game/Commands.h): S = Stop, D = Hold position (kHoldHotkey), A = Attack-move (rồi bấm chuột trái chọn điểm).
@@ -216,7 +219,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
         }
         if (key >= SDLK_1 && key <= SDLK_9) {
             const int number = static_cast<int>(key - SDLK_1) + 1;
-            // Ctrl+số: lưu nhóm điều khiển (lính, hoặc công trình nếu không chọn lính nào). Số một mình: huấn luyện / gọi nhóm (xem HandleNumberKey); đang đặt nhà thì bị bỏ qua (chọn loại nhà bằng n / a / b).
+            // Ctrl+số: lưu nhóm điều khiển (lính, hoặc công trình nếu không chọn lính nào). Số một mình: gọi nhóm (xem HandleNumberKey; huấn luyện dùng B / A / C ở trên); đang đặt nhà thì bị bỏ qua (chọn loại nhà bằng n / a / b).
             // Sau khi gọi nhóm, giữ Space để camera nhảy tới thành viên đầu nhóm (UpdateGameFrame).
             if (event->key.mod & SDL_KMOD_CTRL) HandleSaveGroupKey(g, number);
             else HandleNumberKey(g, number);
@@ -301,8 +304,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
     const float frameDt = static_cast<float>(now - app->lastTicks) / 1000.0f;
     app->lastTicks = now;
 
-    // Gom input của khung hình này.
-    Input input;
+    Input input; // Gom input của khung hình này.
     input.keys = SDL_GetKeyboardState(nullptr);
     SDL_GetMouseState(&input.mouseX, &input.mouseY);
 

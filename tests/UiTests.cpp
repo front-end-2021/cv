@@ -1091,11 +1091,13 @@ namespace {
         UpdateGameFrame(g, in, 0.0f, w, h);
     }
 
-    // Camera mong đợi khi căn giữa điểm (x, y) trong phần cửa sổ phía trên bảng HUD, kẹp trong bản đồ.
+    // Camera mong đợi khi căn giữa điểm (x, y) trong phần cửa sổ nhìn thấy được: dưới header (camera.topInset; 0 nếu chưa qua UpdateGameFrame)
+    // và trên bảng HUD ở đáy, kẹp trong bản đồ (camera được cuộn lên trên đỉnh bản đồ tối đa topInset để hàng ô đầu nằm dưới header).
     void ExpectCameraCenteredOn(const GameState& g, float x, float y, int w = kW, int h = kH) {
-        const float visibleH = static_cast<float>(h) - kHudPanelHeight;
+        const float top = g.camera.topInset;
+        const float visibleH = static_cast<float>(h) - kHudPanelHeight;     // đáy vùng nhìn thấy, tính từ đỉnh cửa sổ
         const float wantX = std::clamp(x - static_cast<float>(w) * 0.5f, 0.0f, std::max(0.0f, g.map.WorldW() - static_cast<float>(w)));
-        const float wantY = std::clamp(y - visibleH * 0.5f, 0.0f, std::max(0.0f, g.map.WorldH() - visibleH));
+        const float wantY = std::clamp(y - (top + visibleH) * 0.5f, -top, std::max(-top, g.map.WorldH() - visibleH));
         EXPECT_NEAR(g.camera.x, wantX, 0.01);
         EXPECT_NEAR(g.camera.y, wantY, 0.01);
     }
@@ -1669,11 +1671,15 @@ TEST(HudBlocking, PanelBlocksButTheWorldAboveDoesNot) {
     EXPECT_FALSE(IsOverHud(g, kW, kH, 640, 300));
 }
 
-TEST(HudBlocking, TopResourceBarBlocksOnlyWhenTheEconomyIsActive) {
+TEST(HudBlocking, TheHeaderBlocksTheWholeTopStripWhateverTheEconomy) {
     GameState g = MakeGame();
     EXPECT_TRUE(IsOverHud(g, kW, kH, 20, 12));
-    g.economyActive = false;
-    EXPECT_FALSE(IsOverHud(g, kW, kH, 20, 12));
+    EXPECT_TRUE(IsOverHud(g, kW, kH, kW - 3, kHudHeaderHeight - 1));
+    EXPECT_FALSE(IsOverHud(g, kW, kH, 640, kHudHeaderHeight + 8));      // ngay dưới header là thế giới
+    g.economyActive = false;                                            // không có kinh tế: header vẫn còn (đồng hồ và nút), chỉ mất nhóm tài nguyên
+    EXPECT_TRUE(IsOverHud(g, kW, kH, 20, 12));
+    EXPECT_TRUE(IsOverHud(g, kW, kH, kW - 3, kHudHeaderHeight - 1));
+    EXPECT_FALSE(BuildHudLayout(g, kW, kH).hasResourceBar);
 }
 
 TEST(HudBlocking, GroupBarBlocksOnlyWhereItIs) {
@@ -1988,7 +1994,7 @@ namespace {
             if (hasUnit && hasBuilding) return "control group mixes units and buildings";
             if (!std::is_sorted(group.begin(), group.end())) return "control group ids not sorted";
         }
-        if (!std::isfinite(g.camera.x) || !std::isfinite(g.camera.y) || g.camera.x < 0.0f || g.camera.y < 0.0f) return "camera out of range";
+        if (!std::isfinite(g.camera.x) || !std::isfinite(g.camera.y) || g.camera.x < 0.0f || g.camera.y < 0.0f - g.camera.topInset) return "camera out of range";
         if (!std::is_sorted(g.selection.baseUnits.begin(), g.selection.baseUnits.end())) return "baseUnits not sorted";
         if (!g.selection.active && (g.selection.additive || !g.selection.baseUnits.empty() || !g.selection.baseBuildings.empty())) return "stale additive state";
         return "";
@@ -2771,7 +2777,7 @@ TEST(MinimapFrame, ADragMovesTheCameraEveryFrameAndStopsWhenReleased) {
     in.mouseY = to.y;
     UpdateGameFrame(g, in, 0.016f, kW, kH);
     EXPECT_NEAR(g.camera.x, 850.0f - 640.0f, 0.5);
-    EXPECT_NEAR(g.camera.y, 700.0f - 294.0f, 0.5);
+    EXPECT_NEAR(g.camera.y, 700.0f - (kHudHeaderHeight + static_cast<float>(kH) - kHudPanelHeight) * 0.5f, 0.5);   // giữa phần nằm giữa header và bảng đáy
     EndMinimapDrag(g);
     in.mouseX = start.x;
     in.mouseY = start.y;
@@ -2910,7 +2916,7 @@ TEST(UiStress, RandomDoubleClicksAndMinimapOperations) {
                 UpdateGameFrame(g, in, 0.016f, w, h);
                 const float maxX = std::max(0.0f, g.map.WorldW() - static_cast<float>(w));
                 const float maxY = std::max(0.0f, g.map.WorldH() - (static_cast<float>(h) - g.camera.bottomInset));
-                ASSERT_TRUE(g.camera.x >= 0.0f && g.camera.x <= maxX + 0.01f && g.camera.y >= 0.0f && g.camera.y <= maxY + 0.01f)
+                ASSERT_TRUE(g.camera.x >= 0.0f && g.camera.x <= maxX + 0.01f && g.camera.y >= -g.camera.topInset - 0.01f && g.camera.y <= maxY + 0.01f)
                     << "seed " << seed << " step " << step << ": camera out of bounds " << g.camera.x << "," << g.camera.y;
                 break;
             }
@@ -2924,4 +2930,582 @@ TEST(UiStress, RandomDoubleClicksAndMinimapOperations) {
     EXPECT_GT(doubleClickHits, 0);
     EXPECT_GT(minimapPresses, 0);
     EXPECT_GT(rightClicks, 0);
+}
+
+// ===========================================================================
+// Header: tài nguyên (trái) - đồng hồ (giữa) - nút Stats / Settings (phải)
+// ===========================================================================
+namespace {
+    const HudButton* FindHeaderButton(const HudLayout& L, HudAction action) {
+        for (const auto& b : L.headerButtons) {
+            if (b.action == action) return &b;
+        }
+        return nullptr;
+    }
+    // Bấm vào giữa nút của header (Stats / Settings / dòng trong bảng cài đặt). Trả về HandleHudClick; false nếu không có nút đó.
+    bool ClickHeaderButton(GameState& g, HudAction action, int w = kW, int h = kH) {
+        const HudLayout L = BuildHudLayout(g, w, h);
+        const HudButton* b = FindHeaderButton(L, action);
+        if (!b) {
+            EXPECT_TRUE(false) << "no header button for action " << static_cast<int>(action);
+            return false;
+        }
+        return HandleHudClick(g, w, h, b->rect.x + b->rect.w * 0.5f, b->rect.y + b->rect.h * 0.5f, false);
+    }
+    std::string StatsValue(const GameState& g, const std::string& label) {
+        for (const auto& row : HudStatsRows(g)) {
+            if (row.first == label) return row.second;
+        }
+        ADD_FAILURE() << "no stats row " << label;
+        return "";
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Đồng hồ
+// ---------------------------------------------------------------------------
+TEST(HudClock, FormatsMinutesAndSecondsThenHours) {
+    EXPECT_EQ(HudFormatTime(0), "00:00");
+    EXPECT_EQ(HudFormatTime(9), "00:09");
+    EXPECT_EQ(HudFormatTime(59), "00:59");
+    EXPECT_EQ(HudFormatTime(60), "01:00");
+    EXPECT_EQ(HudFormatTime(125), "02:05");
+    EXPECT_EQ(HudFormatTime(3599), "59:59");
+    EXPECT_EQ(HudFormatTime(3600), "1:00:00");
+    EXPECT_EQ(HudFormatTime(3725), "1:02:05");
+    EXPECT_EQ(HudFormatTime(-5), "00:00");
+}
+
+TEST(HudClock, CountsWholeSecondsOfSimulationTime) {
+    GameState g = MakeGame();
+    EXPECT_EQ(HudElapsedSeconds(g), 0);
+    g.tickCount = static_cast<std::uint64_t>(kTickRate) * 125u + 7u;
+    EXPECT_EQ(HudElapsedSeconds(g), 125);
+    g.tickCount = static_cast<std::uint64_t>(kTickRate) * 3u - 1u;      // chưa đủ 3 giây
+    EXPECT_EQ(HudElapsedSeconds(g), 2);
+}
+
+TEST(HudClock, FollowsTheSimulationFromTheStartOfTheMatch) {
+    GameState g = MakeGame();
+    SpawnAt(g, 100, 100);
+    RunSteps(g, kTickRate * 3);
+    EXPECT_EQ(HudElapsedSeconds(g), 3);
+    EXPECT_EQ(HudFormatTime(HudElapsedSeconds(g)), "00:03");
+    RunSteps(g, kTickRate * 60);
+    EXPECT_EQ(HudFormatTime(HudElapsedSeconds(g)), "01:03");
+}
+
+TEST(HudClock, StopsWhenTheMatchIsDecided) {
+    GameState g = MakeGame();
+    const EntityId a = SpawnAt(g, 100, 100);
+    RunSteps(g, kTickRate * 3);
+    ASSERT_TRUE(g.result == MatchResult::Playing);
+    U(g, a).TakeDamage(10000);                  // phe ta hết quân và không có nhà sản xuất: thua ở tick kế tiếp
+    RunSteps(g, 1);
+    ASSERT_TRUE(g.result == MatchResult::Defeat);
+    const int atTheEnd = HudElapsedSeconds(g);
+    EXPECT_EQ(atTheEnd, 3);
+    RunSteps(g, kTickRate * 30);
+    EXPECT_GT(g.tickCount, static_cast<std::uint64_t>(kTickRate) * 30u);   // mô phỏng vẫn chạy
+    EXPECT_EQ(HudElapsedSeconds(g), atTheEnd);                             // nhưng đồng hồ đứng yên
+}
+
+TEST(HudClock, AFreshMatchStartsFromZero) {
+    GameState g = MakeGame();
+    const EntityId a = SpawnAt(g, 100, 100);
+    RunSteps(g, kTickRate * 5);
+    U(g, a).TakeDamage(10000);
+    RunSteps(g, 1);
+    ASSERT_TRUE(g.result == MatchResult::Defeat);
+    InitializeWorld(g);
+    EXPECT_TRUE(g.result == MatchResult::Playing);
+    EXPECT_EQ(g.matchEndTick, 0u);
+    EXPECT_EQ(HudElapsedSeconds(g), 0);
+    RunSteps(g, kTickRate * 2);
+    EXPECT_EQ(HudElapsedSeconds(g), 2);
+}
+
+// ---------------------------------------------------------------------------
+// Bố cục
+// ---------------------------------------------------------------------------
+TEST(HudHeaderLayout, IsAFullWidthStripAtTheTop) {
+    GameState g = MakeGame();
+    const HudLayout L = BuildHudLayout(g, kW, kH);
+    EXPECT_NEAR(L.header.x, 0.0f, 0.01);
+    EXPECT_NEAR(L.header.y, 0.0f, 0.01);
+    EXPECT_NEAR(L.header.w, static_cast<float>(kW), 0.01);
+    EXPECT_NEAR(L.header.h, kHudHeaderHeight, 0.01);
+    EXPECT_FALSE(Overlaps(L.header, L.panel));
+}
+
+TEST(HudHeaderLayout, ResourcesOnTheLeftTimeInTheMiddleButtonsOnTheRight) {
+    GameState g = MakeGame();
+    const HudLayout L = BuildHudLayout(g, kW, kH);
+    const HudButton* stats = FindHeaderButton(L, HudAction::ToggleStats);
+    const HudButton* settings = FindHeaderButton(L, HudAction::ToggleSettings);
+    ASSERT_TRUE(L.hasResourceBar);
+    ASSERT_TRUE(stats != nullptr);
+    ASSERT_TRUE(settings != nullptr);
+    const float mid = static_cast<float>(kW) * 0.5f;
+    EXPECT_LT(L.resourceBar.x + L.resourceBar.w, L.timeBox.x);          // tài nguyên bên trái đồng hồ
+    EXPECT_NEAR(L.timeBox.x + L.timeBox.w * 0.5f, mid, 0.5);            // đồng hồ chính giữa
+    EXPECT_LT(L.timeBox.x + L.timeBox.w, stats->rect.x);                // hai nút bên phải đồng hồ
+    EXPECT_LT(stats->rect.x + stats->rect.w, settings->rect.x);         // Stats rồi tới Settings
+    EXPECT_LE(settings->rect.x + settings->rect.w, static_cast<float>(kW));
+    EXPECT_GT(settings->rect.x, mid);
+}
+
+TEST(HudHeaderLayout, EverythingStaysInsideTheHeaderAtEveryWindowSize) {
+    struct Size { int w, h; };
+    for (const Size sz : { Size{ 1280, 720 }, Size{ 1024, 600 }, Size{ 800, 600 }, Size{ 640, 480 } }) {
+        GameState g = EconomyGame(99999);
+        g.Wood(Team::Player) = 99999;
+        g.Food(Team::Player) = 99999;
+        g.Stone(Team::Player) = 99999;
+        g.tickCount = static_cast<std::uint64_t>(kTickRate) * 3600u * 2u;     // đồng hồ ở dạng H:MM:SS (rộng nhất)
+        const HudLayout L = BuildHudLayout(g, sz.w, sz.h);
+        ASSERT_TRUE(L.hasResourceBar);
+        EXPECT_TRUE(InsideRect(L.header, L.resourceBar)) << sz.w;
+        EXPECT_TRUE(InsideRect(L.header, L.timeBox)) << sz.w;
+        EXPECT_FALSE(Overlaps(L.resourceBar, L.timeBox)) << sz.w;
+        EXPECT_EQ(L.headerButtons.size(), 2u);
+        for (const auto& b : L.headerButtons) {
+            EXPECT_TRUE(InsideRect(L.header, b.rect)) << sz.w;
+            EXPECT_FALSE(Overlaps(b.rect, L.timeBox)) << sz.w;
+            EXPECT_FALSE(Overlaps(b.rect, L.resourceBar)) << sz.w;
+        }
+        EXPECT_FALSE(Overlaps(L.headerButtons[0].rect, L.headerButtons[1].rect)) << sz.w;
+    }
+}
+
+TEST(HudHeaderLayout, TheResourceGroupExistsOnlyWhenTheMatchHasAnEconomy) {
+    GameState g = MakeGame();
+    EXPECT_TRUE(BuildHudLayout(g, kW, kH).hasResourceBar);
+    g.economyActive = false;
+    const HudLayout L = BuildHudLayout(g, kW, kH);
+    EXPECT_FALSE(L.hasResourceBar);
+    EXPECT_EQ(L.headerButtons.size(), 2u);              // đồng hồ và nút vẫn có
+    EXPECT_TRUE(L.timeBox.w > 0.0f);
+}
+
+TEST(HudHeaderLayout, HeaderButtonsDoNotLeakIntoTheBottomPanelButtons) {
+    GameState g = MakeGame();
+    EXPECT_TRUE(BuildHudLayout(g, kW, kH).buttons.empty());
+}
+
+TEST(HudHeaderLayout, StatsAndSettingsDropDownBelowTheHeaderAndNeverOverlapThePanel) {
+    struct Size { int w, h; };
+    for (const Size sz : { Size{ 1280, 720 }, Size{ 1024, 600 }, Size{ 800, 600 }, Size{ 640, 480 } }) {
+        const SDL_FRect window = { 0.0f, 0.0f, static_cast<float>(sz.w), static_cast<float>(sz.h) };
+        GameState g = EconomyGame(100);
+        HudLayout none = BuildHudLayout(g, sz.w, sz.h);
+        EXPECT_FALSE(none.hasStatsPanel);
+        EXPECT_FALSE(none.hasSettingsPanel);
+
+        g.statsOpen = true;
+        const HudLayout s = BuildHudLayout(g, sz.w, sz.h);
+        ASSERT_TRUE(s.hasStatsPanel);
+        EXPECT_FALSE(s.hasSettingsPanel);
+        EXPECT_TRUE(InsideRect(window, s.statsPanel)) << sz.w;
+        EXPECT_GE(s.statsPanel.y, kHudHeaderHeight) << sz.w;
+        EXPECT_FALSE(Overlaps(s.statsPanel, s.panel)) << sz.w;
+
+        g.statsOpen = false;
+        g.settingsOpen = true;
+        const HudLayout t = BuildHudLayout(g, sz.w, sz.h);
+        ASSERT_TRUE(t.hasSettingsPanel);
+        EXPECT_FALSE(t.hasStatsPanel);
+        EXPECT_TRUE(InsideRect(window, t.settingsPanel)) << sz.w;
+        EXPECT_GE(t.settingsPanel.y, kHudHeaderHeight) << sz.w;
+        EXPECT_FALSE(Overlaps(t.settingsPanel, t.panel)) << sz.w;
+        int toggles = 0;
+        for (size_t i = 0; i < t.headerButtons.size(); ++i) {
+            if (t.headerButtons[i].kind != HudButtonKind::SettingToggle) continue;
+            ++toggles;
+            EXPECT_TRUE(InsideRect(t.settingsPanel, t.headerButtons[i].rect)) << sz.w;
+            for (size_t j = i + 1; j < t.headerButtons.size(); ++j) EXPECT_FALSE(Overlaps(t.headerButtons[i].rect, t.headerButtons[j].rect)) << sz.w;
+        }
+        EXPECT_EQ(toggles, 3);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Chặn chuột
+// ---------------------------------------------------------------------------
+TEST(HudHeaderBlocking, TheOpenPanelsBlockTheWorldBelowThemAndOnlyWhileOpen) {
+    GameState g = MakeGame();
+    const float x = static_cast<float>(kW) - 40.0f, y = kHudHeaderHeight + 60.0f;
+    EXPECT_FALSE(IsOverHud(g, kW, kH, x, y));
+    g.statsOpen = true;
+    EXPECT_TRUE(IsOverHud(g, kW, kH, x, y));
+    g.statsOpen = false;
+    g.settingsOpen = true;
+    EXPECT_TRUE(IsOverHud(g, kW, kH, x, y));
+    g.settingsOpen = false;
+    EXPECT_FALSE(IsOverHud(g, kW, kH, x, y));
+}
+
+TEST(HudHeaderBlocking, ClicksOnTheHeaderNeverReachTheWorld) {
+    GameState g = MakeGame();
+    const EntityId a = SpawnAt(g, 100, 100);
+    SelectOnly(g, { a });
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, 300, 10, false));            // chỗ trống của header
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, 640, 10, false));            // đồng hồ
+    EXPECT_TRUE(Sel(g, a));
+    EXPECT_FALSE(g.statsOpen);
+    EXPECT_FALSE(g.settingsOpen);
+    OrderMoveTo(g, U(g, a), 900.0f, 500.0f);
+    const bool hadGoal = U(g, a).hasMoveGoal;
+    EXPECT_TRUE(HandleHudRightClick(g, kW, kH, 300, 10));              // chuột phải trên header chỉ bị nuốt
+    EXPECT_EQ(U(g, a).hasMoveGoal, hadGoal);
+}
+
+TEST(HudHeaderBlocking, JustBelowTheHeaderTheWorldStillGetsTheClick) {
+    GameState g = MakeGame();
+    EXPECT_FALSE(HandleHudClick(g, kW, kH, 640, kHudHeaderHeight + 5.0f, false));
+}
+
+// ---------------------------------------------------------------------------
+// Bấm nút
+// ---------------------------------------------------------------------------
+TEST(HudHeaderClick, StatsButtonTogglesTheStatsPanel) {
+    GameState g = MakeGame();
+    EXPECT_FALSE(g.statsOpen);
+    EXPECT_TRUE(ClickHeaderButton(g, HudAction::ToggleStats));
+    EXPECT_TRUE(g.statsOpen);
+    EXPECT_TRUE(FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ToggleStats)->active);   // nút sáng khi bảng đang mở
+    EXPECT_TRUE(ClickHeaderButton(g, HudAction::ToggleStats));
+    EXPECT_FALSE(g.statsOpen);
+    EXPECT_FALSE(FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ToggleStats)->active);
+}
+
+TEST(HudHeaderClick, SettingsButtonTogglesTheSettingsPanel) {
+    GameState g = MakeGame();
+    EXPECT_TRUE(ClickHeaderButton(g, HudAction::ToggleSettings));
+    EXPECT_TRUE(g.settingsOpen);
+    EXPECT_TRUE(ClickHeaderButton(g, HudAction::ToggleSettings));
+    EXPECT_FALSE(g.settingsOpen);
+}
+
+TEST(HudHeaderClick, OnlyOnePanelIsOpenAtATime) {
+    GameState g = MakeGame();
+    ClickHeaderButton(g, HudAction::ToggleStats);
+    ClickHeaderButton(g, HudAction::ToggleSettings);
+    EXPECT_TRUE(g.settingsOpen);
+    EXPECT_FALSE(g.statsOpen);
+    ClickHeaderButton(g, HudAction::ToggleStats);
+    EXPECT_TRUE(g.statsOpen);
+    EXPECT_FALSE(g.settingsOpen);
+}
+
+TEST(HudHeaderClick, ButtonsStillWorkWithoutAnEconomy) {
+    GameState g = MakeGame();
+    g.economyActive = false;
+    EXPECT_TRUE(ClickHeaderButton(g, HudAction::ToggleStats));
+    EXPECT_TRUE(g.statsOpen);
+}
+
+TEST(HudHeaderClick, ClickingTheHeaderLeavesTheSelectionAndTheBottomPanelAlone) {
+    GameState g = EconomyGame(100);
+    const EntityId a = SpawnAt(g, 400, 400);
+    SelectOnly(g, { a });
+    ClickHeaderButton(g, HudAction::ToggleStats);
+    EXPECT_TRUE(Sel(g, a));
+    EXPECT_TRUE(FindButton(BuildHudLayout(g, kW, kH), HudAction::AttackMove) != nullptr);
+}
+
+TEST(HudHeaderClick, ANewMatchClosesSettingsButKeepsStatsAndTheChosenSettings) {
+    GameState g = MakeGame();
+    g.statsOpen = true;
+    g.edgeScroll = false;
+    InitializeWorld(g);
+    EXPECT_TRUE(g.statsOpen);
+    EXPECT_FALSE(g.edgeScroll);
+    g.statsOpen = false;
+    g.settingsOpen = true;
+    InitializeWorld(g);
+    EXPECT_FALSE(g.settingsOpen);
+}
+
+// ---------------------------------------------------------------------------
+// Bảng cài đặt
+// ---------------------------------------------------------------------------
+TEST(HudSettings, EdgeScrollingToggleFlipsTheFlagAndItsLabel) {
+    GameState g = MakeGame();
+    g.settingsOpen = true;
+    const HudButton* row = FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ToggleEdgeScroll);
+    ASSERT_TRUE(row != nullptr);
+    EXPECT_EQ(row->sub, "On");
+    EXPECT_TRUE(row->active);
+    EXPECT_TRUE(ClickHeaderButton(g, HudAction::ToggleEdgeScroll));
+    EXPECT_FALSE(g.edgeScroll);
+    row = FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ToggleEdgeScroll);
+    EXPECT_EQ(row->sub, "Off");
+    EXPECT_FALSE(row->active);
+    EXPECT_TRUE(g.settingsOpen);                         // bật / tắt một dòng không đóng bảng
+}
+
+TEST(HudSettings, FogToggleSwitchesTheFogOfWar) {
+    GameState g = MakeGame();
+    g.settingsOpen = true;
+    EXPECT_FALSE(g.fog.enabled);
+    EXPECT_EQ(FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ToggleFog)->sub, "Off");
+    ClickHeaderButton(g, HudAction::ToggleFog);
+    EXPECT_TRUE(g.fog.enabled);
+    EXPECT_EQ(FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ToggleFog)->sub, "On");
+    ClickHeaderButton(g, HudAction::ToggleFog);
+    EXPECT_FALSE(g.fog.enabled);
+}
+
+TEST(HudSettings, DebugToggleSwitchesTheDebugOverlay) {
+    GameState g = MakeGame();
+    g.settingsOpen = true;
+    EXPECT_FALSE(g.debugMode);
+    ClickHeaderButton(g, HudAction::ToggleDebug);
+    EXPECT_TRUE(g.debugMode);
+    ClickHeaderButton(g, HudAction::ToggleDebug);
+    EXPECT_FALSE(g.debugMode);
+}
+
+TEST(HudSettings, ClickingTheEmptyPartOfThePanelIsConsumedAndChangesNothing) {
+    GameState g = MakeGame();
+    g.settingsOpen = true;
+    const HudLayout L = BuildHudLayout(g, kW, kH);
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, L.settingsPanel.x + 2.0f, L.settingsPanel.y + 2.0f, false));   // góc bảng: không có dòng nào ở đó
+    EXPECT_TRUE(g.edgeScroll);
+    EXPECT_FALSE(g.fog.enabled);
+    EXPECT_FALSE(g.debugMode);
+    EXPECT_TRUE(g.settingsOpen);
+}
+
+// ---------------------------------------------------------------------------
+// Bảng thống kê
+// ---------------------------------------------------------------------------
+TEST(HudStats, ShowsTimeUnitsWorkersArmyBuildingsAndSupply) {
+    GameState g = EconomyGame(100);
+    SpawnAt(g, 300, 300, Team::Player, "Worker");
+    SpawnAt(g, 400, 300, Team::Player, "Worker");
+    SpawnAt(g, 500, 300, Team::Player, "Soldier");
+    SpawnAt(g, 900, 700, Team::Enemy, "Soldier");
+    g.startCount[static_cast<int>(Team::Player)] = 3;
+    g.startCount[static_cast<int>(Team::Enemy)] = 2;
+    g.tickCount = static_cast<std::uint64_t>(kTickRate) * 65u;
+
+    EXPECT_EQ(StatsValue(g, "Time"), "01:05");
+    EXPECT_EQ(StatsValue(g, "Your units"), "3/3");
+    EXPECT_EQ(StatsValue(g, "  Workers"), "2");
+    EXPECT_EQ(StatsValue(g, "  Army"), "1");
+    EXPECT_EQ(StatsValue(g, "Enemy units"), "1/2");
+    EXPECT_EQ(StatsValue(g, "Buildings"), "1");
+    EXPECT_EQ(StatsValue(g, "Supply"), std::to_string(SupplyUsed(g, Team::Player)) + "/" + std::to_string(SupplyCap(g, Team::Player)));
+    EXPECT_EQ(StatsValue(g, "Map"), "24 x 16");
+}
+
+TEST(HudStats, DeadUnitsDropOutAndFoundationsAreCountedSeparately) {
+    GameState g = EconomyGame(500);
+    const EntityId w = SpawnAt(g, 300, 300, Team::Player, "Worker");
+    SpawnAt(g, 400, 300, Team::Player, "Soldier");
+    Foundation(g, "House", 8, 8);
+    EXPECT_EQ(StatsValue(g, "  Workers"), "1");
+    EXPECT_EQ(StatsValue(g, "Buildings"), "1 (+1 building)");
+    U(g, w).TakeDamage(10000);
+    EXPECT_EQ(StatsValue(g, "  Workers"), "0");
+    EXPECT_EQ(StatsValue(g, "  Army"), "1");
+}
+
+TEST(HudStats, HasTheSameRowsWhateverTheMatchState) {
+    GameState empty = MakeGame();
+    GameState busy = EconomyGame(500);
+    for (int i = 0; i < 20; ++i) SpawnAt(busy, 100.0f + 40.0f * static_cast<float>(i), 600);
+    EXPECT_EQ(HudStatsRows(empty).size(), HudStatsRows(busy).size());     // bảng luôn cao như nhau: không nhảy khi quân đổi
+}
+
+// ---------------------------------------------------------------------------
+// Tài nguyên
+// ---------------------------------------------------------------------------
+TEST(GameStateStone, DefaultsToZeroAndResetsWithANewMatch) {
+    GameState g = MakeGame();
+    EXPECT_EQ(g.Stone(Team::Player), 0);
+    g.Stone(Team::Player) = 40;
+    EXPECT_EQ(g.Stone(Team::Player), 40);
+    EXPECT_EQ(g.Stone(Team::Enemy), 0);
+    InitializeWorld(g);
+    EXPECT_EQ(g.Stone(Team::Player), 0);
+}
+
+// ---------------------------------------------------------------------------
+// Camera chừa chỗ cho header
+// ---------------------------------------------------------------------------
+TEST(HeaderCamera, TopInsetLetsTheCameraScrollAboveTheTopEdge) {
+    Camera cam(0, 0);
+    cam.ClampCamera(0, -999, 1280, 720, 2048, 1088);
+    EXPECT_NEAR(cam.y, 0.0f, 0.01);                       // mặc định như cũ
+    cam.topInset = kHudHeaderHeight;
+    cam.ClampCamera(0, -999, 1280, 720, 2048, 1088);
+    EXPECT_NEAR(cam.y, -kHudHeaderHeight, 0.01);          // hàng ô đầu tiên nằm ngay dưới header
+    cam.ClampCamera(0, 0, 1280, 720, 2048, 1088);
+    EXPECT_NEAR(cam.y, 0.0f, 0.01);                       // 0 vẫn là vị trí hợp lệ
+}
+
+TEST(HeaderCamera, TheBottomEdgeIsUnchangedByTheTopInset) {
+    Camera cam(0, 0);
+    cam.bottomInset = kHudPanelHeight;
+    cam.ClampCamera(0, 99999, 1280, 720, 2048, 1088);
+    const float without = cam.y;
+    cam.topInset = kHudHeaderHeight;
+    cam.ClampCamera(0, 99999, 1280, 720, 2048, 1088);
+    EXPECT_NEAR(cam.y, without, 0.01);
+}
+
+TEST(HeaderCamera, AMapSmallerThanTheWindowSitsJustBelowTheHeader) {
+    Camera cam(0, 0);
+    cam.bottomInset = kHudPanelHeight;
+    cam.topInset = kHudHeaderHeight;
+    cam.ClampCamera(500, 500, 1280, 720, 800, 500);
+    EXPECT_NEAR(cam.x, 0.0f, 0.01);
+    EXPECT_NEAR(cam.y, -kHudHeaderHeight, 0.01);
+}
+
+TEST(HeaderCamera, UpdateGameFrameReservesTheHeaderStrip) {
+    GameState g = MakeGame();
+    Input in = NoInput();
+    UpdateGameFrame(g, in, 0.016f, kW, kH);
+    EXPECT_NEAR(g.camera.topInset, kHudHeaderHeight, 0.01);
+}
+
+TEST(HeaderCamera, ANewMatchStartsWithTheFirstRowBelowTheHeader) {
+    GameState g = MakeGame();
+    g.camera.topInset = kHudHeaderHeight;
+    InitializeWorld(g);
+    EXPECT_NEAR(g.camera.x, 0.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, -kHudHeaderHeight, 0.01);
+    GameState plain = MakeGame();                         // chưa có header (test cũ, topInset = 0): vẫn bắt đầu ở (0, 0)
+    InitializeWorld(plain);
+    EXPECT_EQ(plain.camera.y, 0.0f);
+}
+
+TEST(HeaderCamera, CenteringNearTheTopCornerStopsJustBelowTheHeader) {
+    GameState g = BigViewGame();
+    g.camera.topInset = kHudHeaderHeight;
+    CenterCameraOn(g, 100, 100, kW, kH);
+    EXPECT_NEAR(g.camera.x, 0.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, -kHudHeaderHeight, 0.01);
+}
+
+TEST(HeaderCamera, CenteringUsesTheMiddleOfTheStripBetweenHeaderAndPanel) {
+    GameState g = BigViewGame();
+    g.camera.topInset = kHudHeaderHeight;
+    CenterCameraOn(g, 1500, 1200, kW, kH);
+    EXPECT_NEAR(g.camera.y, 1200.0f - (kHudHeaderHeight + static_cast<float>(kH) - kHudPanelHeight) * 0.5f, 0.01);
+}
+
+TEST(HeaderCamera, TheMinimapFrameCoversExactlyTheStripBetweenHeaderAndPanel) {
+    GameState g = MakeGame();
+    g.camera.bottomInset = kHudPanelHeight;
+    g.camera.topInset = kHudHeaderHeight;
+    g.camera.x = 0.0f;
+    g.camera.y = -kHudHeaderHeight;                       // đỉnh bản đồ nằm ngay dưới header
+    const MinimapView v = HudMinimapView(g, kW, kH);
+    const SDL_FRect got = MinimapCameraRect(g, v, kW, kH);
+    const SDL_FRect want = WorldRectToMinimap(v, 0.0f, 0.0f, static_cast<float>(kW), static_cast<float>(kH) - kHudPanelHeight - kHudHeaderHeight);
+    EXPECT_NEAR(got.x, want.x, 0.01);
+    EXPECT_NEAR(got.y, want.y, 0.01);
+    EXPECT_NEAR(got.w, want.w, 0.01);
+    EXPECT_NEAR(got.h, want.h, 0.01);
+}
+
+// ---------------------------------------------------------------------------
+// Cuộn bằng mép cửa sổ
+// ---------------------------------------------------------------------------
+TEST(HeaderCamera, TheMouseScrollsAtTheEdgeUnlessEdgeScrollingIsOff) {
+    GameState g = BigViewGame();
+    Input in = NoInput();
+    in.mouseInWindow = true;
+    in.mouseX = 5.0f;
+    in.mouseY = 360.0f;
+    g.camera.x = 500.0f;
+    g.camera.y = 500.0f;
+    UpdateGameFrame(g, in, 0.1f, kW, kH);
+    EXPECT_LT(g.camera.x, 500.0f);                        // chuột sát mép trái: cuộn sang trái
+    g.camera.x = 500.0f;
+    g.edgeScroll = false;
+    UpdateGameFrame(g, in, 0.1f, kW, kH);
+    EXPECT_NEAR(g.camera.x, 500.0f, 0.01);                // tắt "Edge scrolling": đứng yên
+}
+
+TEST(HeaderCamera, ArrowKeysStillScrollWhenEdgeScrollingIsOff) {
+    GameState g = BigViewGame();
+    g.edgeScroll = false;
+    static bool keys[512] = {};
+    keys[SDL_SCANCODE_RIGHT] = true;
+    Input in;
+    in.keys = keys;
+    in.mouseInWindow = true;
+    in.mouseX = 640.0f;
+    in.mouseY = 360.0f;
+    g.camera.x = 500.0f;
+    UpdateGameFrame(g, in, 0.1f, kW, kH);
+    keys[SDL_SCANCODE_RIGHT] = false;
+    EXPECT_GT(g.camera.x, 500.0f);
+}
+
+TEST(HeaderCamera, TheMouseOverTheHeaderButtonsDoesNotScrollTheMap) {
+    GameState g = BigViewGame();
+    const HudLayout L = BuildHudLayout(g, kW, kH);
+    const HudButton* stats = FindHeaderButton(L, HudAction::ToggleStats);
+    ASSERT_TRUE(stats != nullptr);
+    Input in = NoInput();
+    in.mouseInWindow = true;
+    in.mouseX = stats->rect.x + stats->rect.w * 0.5f;
+    in.mouseY = stats->rect.y + stats->rect.h * 0.5f;      // trong dải 20px ở mép trên
+    g.camera.x = 500.0f;
+    g.camera.y = 500.0f;
+    UpdateGameFrame(g, in, 0.1f, kW, kH);
+    EXPECT_NEAR(g.camera.y, 500.0f, 0.01);
+
+    in.mouseX = 300.0f;                                    // phần còn lại của header: mép trên vẫn cuộn lên như thường
+    in.mouseY = 5.0f;
+    UpdateGameFrame(g, in, 0.1f, kW, kH);
+    EXPECT_LT(g.camera.y, 500.0f);
+}
+
+TEST(HeaderCamera, TheMouseOverAnOpenPanelDoesNotScrollTheMap) {
+    GameState g = BigViewGame();
+    g.statsOpen = true;
+    Input in = NoInput();
+    in.mouseInWindow = true;
+    in.mouseX = static_cast<float>(kW) - 12.0f;            // trong bảng và trong dải 20px ở mép phải
+    in.mouseY = kHudHeaderHeight + 60.0f;
+    ASSERT_TRUE(IsOverHeaderControls(g, kW, kH, in.mouseX, in.mouseY));
+    g.camera.x = 500.0f;
+    g.camera.y = 500.0f;
+    UpdateGameFrame(g, in, 0.1f, kW, kH);
+    EXPECT_NEAR(g.camera.x, 500.0f, 0.01);
+    g.statsOpen = false;
+    ASSERT_FALSE(IsOverHeaderControls(g, kW, kH, in.mouseX, in.mouseY));
+    UpdateGameFrame(g, in, 0.1f, kW, kH);
+    EXPECT_GT(g.camera.x, 500.0f);                         // đóng bảng rồi thì mép phải lại cuộn
+}
+
+// ---------------------------------------------------------------------------
+// Vẽ
+// ---------------------------------------------------------------------------
+TEST(HudHeaderRender, DrawsEveryPanelStateAtEveryWindowSizeWithoutCrashing) {
+    struct Size { int w, h; };
+    for (const Size sz : { Size{ 1280, 720 }, Size{ 1024, 600 }, Size{ 800, 600 }, Size{ 640, 480 }, Size{ 320, 240 } }) {
+        for (int state = 0; state < 3; ++state) {
+            GameState g = EconomyGame(99999);
+            SpawnAt(g, 300, 300, Team::Player, "Worker");
+            SpawnAt(g, 400, 300);
+            g.startCount[static_cast<int>(Team::Player)] = 2;
+            g.statsOpen = state == 1;
+            g.settingsOpen = state == 2;
+            g.debugMode = true;
+            g.attackMoveArmed = state == 0;
+            g.Notify("hello");
+            g.tickCount = static_cast<std::uint64_t>(kTickRate) * 7300u;
+            RenderGame(nullptr, g, sz.w, sz.h);
+        }
+    }
+    SUCCEED();
 }

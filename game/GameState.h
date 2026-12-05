@@ -92,6 +92,7 @@ struct GameState {
     int gold[static_cast<int>(Team::Count)] = { 0, 0 };
     int wood[static_cast<int>(Team::Count)] = { 0, 0 };   // gỗ: thợ chặt cây (@tree) nộp vào kho
     int food[static_cast<int>(Team::Count)] = { 0, 0 };   // thức ăn: thợ hái cây quả (@fruit) nộp vào kho
+    int stone[static_cast<int>(Team::Count)] = { 0, 0 };  // đá: header hiển thị sẵn; CHƯA có nguồn đá nào trong game nên luôn là 0 cho tới khi có thợ khai thác đá nộp vào kho
     bool economyActive = false;     // ván có kinh tế (map có công trình, mỏ hoặc vàng ban đầu): HUD hiện vàng và slot quân
     PlacementMode placement;
     bool attackMoveArmed = false;   // đã bấm A, đang chờ chuột trái chọn điểm Attack-move (game/Commands.h)
@@ -118,6 +119,12 @@ struct GameState {
     float tickAccumulator = 0.0f;   // thời gian dồn lại chưa đủ một tick
     float renderAlpha = 1.0f;       // hệ số nội suy khi vẽ = tickAccumulator / kTickDt
     std::uint64_t tickCount = 0;    // số tick đã chạy
+    std::uint64_t matchEndTick = 0; // số tick đã chạy tính tới lúc ván ngã ngũ (0 = ván chưa kết thúc): đồng hồ ở header dừng lại ở đây (StepSimulation ghi, InitializeWorld xóa)
+
+    // ---- Giao diện header (game/Hud.h) ----
+    bool statsOpen = false;         // bảng thống kê game (nút Stats ở header) đang mở
+    bool settingsOpen = false;      // bảng cài đặt (nút Settings ở header) đang mở; hai bảng không mở cùng lúc
+    bool edgeScroll = true;         // cuộn camera khi chuột chạm mép cửa sổ (cài đặt "Edge scrolling"); phím mũi tên luôn cuộn được
 
     Unit* FindUnit(EntityId id);
     const Unit* FindUnit(EntityId id) const;
@@ -147,6 +154,8 @@ struct GameState {
     int Wood(Team team) const { return wood[static_cast<int>(team)]; }
     int& Food(Team team) { return food[static_cast<int>(team)]; }
     int Food(Team team) const { return food[static_cast<int>(team)]; }
+    int& Stone(Team team) { return stone[static_cast<int>(team)]; }
+    int Stone(Team team) const { return stone[static_cast<int>(team)]; }
     // Kho của phe `team` theo loại tài nguyên (Gold / Wood / Food).
     int& Stock(Team team, ResourceKind kind) {
         return kind == ResourceKind::Wood ? Wood(team) : (kind == ResourceKind::Food ? Food(team) : Gold(team));

@@ -182,13 +182,15 @@ SDL_FRect WorldRectToMinimap(const MinimapView& v, float wx, float wy, float ww,
 }
 
 SDL_FRect MinimapCameraRect(const GameState& g, const MinimapView& v, int windowW, int windowH) {
-    const float visibleH = std::max(0.0f, static_cast<float>(windowH) - g.camera.bottomInset);
-    return WorldRectToMinimap(v, g.camera.x, g.camera.y, static_cast<float>(windowW), visibleH);
+    // Vùng nhìn thấy: từ dưới header (topInset) tới trên bảng đáy (windowH - bottomInset).
+    const float visibleH = std::max(0.0f, static_cast<float>(windowH) - g.camera.bottomInset - g.camera.topInset);
+    return WorldRectToMinimap(v, g.camera.x, g.camera.y + g.camera.topInset, static_cast<float>(windowW), visibleH);
 }
 
 void CenterCameraOn(GameState& g, float wx, float wy, int windowW, int windowH) {
-    const float visibleH = static_cast<float>(windowH) - g.camera.bottomInset;
-    g.camera.ClampCamera(wx - static_cast<float>(windowW) * 0.5f, wy - visibleH * 0.5f,
+    // Giữa phần nhìn thấy được: trên màn hình là điểm giữa của đoạn [topInset, windowH - bottomInset].
+    const float centerY = (g.camera.topInset + static_cast<float>(windowH) - g.camera.bottomInset) * 0.5f;
+    g.camera.ClampCamera(wx - static_cast<float>(windowW) * 0.5f, wy - centerY,
         windowW, windowH, g.map.WorldW(), g.map.WorldH());
 }
 

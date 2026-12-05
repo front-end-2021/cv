@@ -133,7 +133,8 @@ int SelectSameTypeOnScreen(GameState& g, float screenX, float screenY, int windo
     auto buildingRect = [](const Building& b) { return SDL_FRect{ b.fp.left, b.fp.top, b.fp.right - b.fp.left, b.fp.bottom - b.fp.top }; };
 
     // Vùng nhìn thấy trên màn hình (theo tọa độ thế giới).
-    const SDL_FRect view = { g.camera.x, g.camera.y, static_cast<float>(windowW), std::max(0.0f, static_cast<float>(windowH) - g.camera.bottomInset) };
+    const SDL_FRect view = { g.camera.x, g.camera.y + g.camera.topInset, static_cast<float>(windowW),
+                             std::max(0.0f, static_cast<float>(windowH) - g.camera.bottomInset - g.camera.topInset) };
 
     // 1. Lính phe ta dưới con trỏ (nhiều lính chồng nhau: lấy lính có tâm gần con trỏ nhất).
     const Unit* pickedUnit = nullptr;

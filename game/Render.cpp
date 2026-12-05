@@ -179,9 +179,12 @@ namespace {
     // Cảnh báo bị tấn công (game/Alerts.h): hai vòng vuông đỏ loe ra quanh chỗ bị đánh; chỗ đó ngoài màn hình thì mũi tên đỏ ở mép chỉ về hướng đó.
     void RenderAlertMarkers(SDL_Renderer* r, const GameState& g, float camX, float camY, int windowW, int windowH) {
         const float viewW = static_cast<float>(windowW);
-        const float viewH = std::max(0.0f, static_cast<float>(windowH) - g.camera.bottomInset); // phần đáy bị HUD che không tính là nhìn thấy
+        const float top = g.camera.topInset;   // phần đỉnh bị header che và phần đáy bị bảng HUD che không tính là nhìn thấy
+        const float viewH = std::max(0.0f, static_cast<float>(windowH) - g.camera.bottomInset - top);
         for (const auto& a : g.alerts) {
-            const AlertMarker m = ComputeAlertMarker(a, camX, camY, viewW, viewH, kAlertEdgeMargin);
+            // ComputeAlertMarker coi vùng nhìn thấy là (0, 0, viewW, viewH): dời gốc xuống dưới header rồi cộng lại `top` vào y khi vẽ.
+            AlertMarker m = ComputeAlertMarker(a, camX, camY + top, viewW, viewH, kAlertEdgeMargin);
+            m.y += top;
             const float fade = AlertFade(a);
             const float phase = AlertPhase(a);
             if (m.onScreen) {
@@ -272,13 +275,16 @@ namespace {
         SDL_RenderRect(r, &selectScreenRect);
     }
 
-    // Bộ đếm quân (góc trên phải) + banner kết quả. Phần còn lại của HUD nằm ở game/Hud.cpp.
+    // Bộ đếm quân (góc trên phải, ngay dưới header) + banner kết quả. Phần còn lại của HUD nằm ở game/Hud.cpp.
+    // Bảng thống kê / cài đặt xổ xuống đúng chỗ này (và bảng thống kê đã có dòng số quân), nên đang mở bảng thì không vẽ bộ đếm.
     void RenderHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
-        const std::string hud =
-            "Player " + std::to_string(g.CountUnits(Team::Player, true)) + "/" + std::to_string(g.StartCount(Team::Player)) +
-            "   Enemy " + std::to_string(g.CountUnits(Team::Enemy, true)) + "/" + std::to_string(g.StartCount(Team::Enemy));
-        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-        SDL_RenderDebugText(r, static_cast<float>(windowW) - static_cast<float>(hud.size()) * 8.0f - 12.0f, 10.0f, hud.c_str());
+        if (!g.statsOpen && !g.settingsOpen) {
+            const std::string hud =
+                "Player " + std::to_string(g.CountUnits(Team::Player, true)) + "/" + std::to_string(g.StartCount(Team::Player)) +
+                "   Enemy " + std::to_string(g.CountUnits(Team::Enemy, true)) + "/" + std::to_string(g.StartCount(Team::Enemy));
+            SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+            SDL_RenderDebugText(r, static_cast<float>(windowW) - static_cast<float>(hud.size()) * 8.0f - 12.0f, kHudHeaderHeight + 10.0f, hud.c_str());
+        }
 
         if (g.result == MatchResult::Playing) return;
         const bool won = (g.result == MatchResult::Victory);
@@ -320,7 +326,7 @@ namespace {
         debugText += g.fog.enabled ? " | Fog: on (F)" : " | Fog: off (F)";
 
         SDL_SetRenderDrawColor(r, 255, 255, 0, 255);
-        SDL_RenderDebugText(r, 10.0f, 32.0f, debugText.c_str()); // dưới thanh vàng/slot quân
+        SDL_RenderDebugText(r, 10.0f, kHudHeaderHeight + 32.0f, debugText.c_str()); // dưới header và dòng chế độ
     }
 }
 
@@ -347,7 +353,7 @@ void RenderGame(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     RenderSelectionBox(r, g, camX, camY);
     if (g.attackMoveArmed) RenderAttackMoveCursor(r);
     RenderHud(r, g, windowW, windowH);
-    DrawHud(r, g, windowW, windowH); // thanh tài nguyên, nhóm điều khiển, bảng thông tin và thẻ lệnh (game/Hud.cpp)
+    DrawHud(r, g, windowW, windowH); // header, nhóm điều khiển, bảng thông tin và thẻ lệnh (game/Hud.cpp)
     if (g.debugMode) RenderDebugOverlay(r, g);
     SDL_RenderPresent(r);
 }

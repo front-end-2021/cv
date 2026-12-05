@@ -99,6 +99,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     App* app = new App();
     *appstate = app;
     app->game.fog.enabled = true; // sương mù chiến trường bật khi chơi thật (game/Fog.h); mặc định của GameState là tắt nên test không bị ảnh hưởng
+    app->game.camera.topInset = kHudHeaderHeight; // header che đỉnh cửa sổ: InitializeWorld đặt camera sao cho hàng ô đầu tiên nằm ngay dưới nó
 
     int windowW = 1280, windowH = 720;
     if (!SDL_CreateWindowAndRenderer("Mini RTS - Tilemap & Free Camera",
@@ -127,6 +128,10 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
 
     if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_ESCAPE) {
         if (app->screen == AppScreen::Game) {
+            if (app->game.settingsOpen) { // Esc đóng bảng cài đặt trước (bảng thống kê chỉ là thông tin, đóng bằng nút Stats)
+                app->game.settingsOpen = false;
+                return SDL_APP_CONTINUE;
+            }
             if (app->game.placement.active) { // Esc thoát chế độ đặt nhà trước đã
                 CancelPlacement(app->game);
                 return SDL_APP_CONTINUE;

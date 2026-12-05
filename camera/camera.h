@@ -13,6 +13,9 @@ public:
 	float y = 0.0f;
 	// Phần đáy cửa sổ bị HUD che (pixel): camera được phép cuộn thêm ngần này xuống dưới đáy bản đồ để ô cuối cùng của bản đồ nằm ngay trên HUD, không bị HUD che mất.
 	float bottomInset = 0.0f;
+	// Phần đỉnh cửa sổ bị header che (pixel): camera được phép cuộn lên trên đỉnh bản đồ ngần này (y âm tối thiểu = -topInset)
+	// để hàng ô đầu tiên của bản đồ nằm ngay dưới header, không bị header che mất.
+	float topInset = 0.0f;
 
 	Camera(float startX, float startY);
 	void ClampCamera(float px, float py, int windowW, int windowH, float worldW, float worldH);

@@ -2,9 +2,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include "game/Alerts.h"
 #include "game/Commands.h"
 #include "game/Economy.h"
+#include "game/Fog.h"
 #include "game/Production.h"
 #include "game/Selection.h"
 
@@ -35,6 +37,20 @@ namespace {
     constexpr size_t kMaxBuildingLines = 6;     // chọn nhiều công trình: tối đa ngần này dòng chi tiết
     constexpr float kMinimapMaxW = 176.0f;      // hộp tối đa chứa minimap; bản đồ được thu nhỏ vừa tỉ lệ vào hộp (cao tối đa = phần ruột của bảng đáy)
     constexpr float kMinimapGap = 12.0f;        // khe giữa minimap và bảng thông tin
+    constexpr float kHeaderBtnH = 22.0f;        // nút Stats / Settings và ô đồng hồ ở header
+    constexpr float kHeaderBtnPadX = 10.0f;     // lề trái / phải trong nút ở header
+    constexpr float kHeaderGap = 6.0f;          // khe giữa hai nút ở header
+    constexpr float kTimePadX = 12.0f;          // lề trái / phải trong ô đồng hồ
+    constexpr float kChip = 10.0f;              // ô vuông màu đứng trước mỗi loại tài nguyên
+    constexpr float kChipGap = 5.0f;
+    constexpr float kItemGap = 16.0f;           // khe giữa hai loại tài nguyên
+    constexpr float kDropW = 232.0f;            // bề rộng bảng xổ xuống (thống kê / cài đặt)
+    constexpr float kDropGap = 4.0f;            // khe giữa header và bảng xổ xuống
+    constexpr float kDropPad = 10.0f;           // lề trong của bảng xổ xuống
+    constexpr float kDropTitleH = 20.0f;        // dòng tiêu đề của bảng xổ xuống
+    constexpr float kStatsRowH = 16.0f;
+    constexpr float kToggleH = 24.0f;           // dòng bật / tắt trong bảng cài đặt
+    constexpr float kToggleGap = 4.0f;
     constexpr float kMinInfoW = 180.0f;         // bảng thông tin luôn còn ít nhất ngần này: cửa sổ hẹp thì minimap thu nhỏ lại (hoặc ẩn) chứ không lấn chỗ của nó
 
     struct Color { Uint8 r, g, b, a; };
@@ -43,6 +59,8 @@ namespace {
     constexpr Color kGold{ 255, 225, 90, 255 };
     constexpr Color kWood{ 215, 170, 110, 255 };        // gỗ trên thanh tài nguyên
     constexpr Color kFood{ 255, 140, 125, 255 };        // thức ăn (quả) trên thanh tài nguyên
+    constexpr Color kStone{ 190, 195, 200, 255 };       // đá trên header
+    constexpr Color kSupply{ 160, 200, 255, 255 };      // slot quân trên header
     constexpr Color kTitle{ 190, 255, 190, 255 };
     constexpr Color kPlayerBody{ 230, 200, 60, 255 };   // cùng màu thân lính phe ta khi vẽ (entity/Unit.cpp)
     constexpr Color kBuildingBody{ 70, 110, 190, 255 }; // cùng màu công trình phe ta (entity/Building.cpp)
@@ -60,19 +78,34 @@ namespace {
         return (u.typeId >= 0 && u.typeId < g.unitTypes.Count()) ? g.unitTypes.Get(u.typeId).name : std::string("Unit");
     }
 
-    // Thanh tài nguyên chỉ hiện Wood / Food khi ván có thứ đó (map có cây, hoặc kho đã có gỗ / thức ăn): map chỉ có vàng giữ nguyên như cũ.
-    bool ShowWoodFood(const GameState& g) {
-        if (g.Wood(Team::Player) > 0 || g.Food(Team::Player) > 0) return true;
-        for (const auto& n : g.resources) {
-            if (n.kind != ResourceKind::Gold) return true;
-        }
-        return false;
+    // Nhóm tài nguyên bên trái header: thức ăn, gỗ, vàng, đá, rồi slot quân (đỏ khi đầy). Bố cục và hình vẽ dùng CHUNG danh sách này.
+    struct ResourceItem {
+        const char* label;
+        std::string value;
+        Color color;
+    };
+
+    std::vector<ResourceItem> HeaderResources(const GameState& g) {
+        const int used = SupplyUsed(g, Team::Player);
+        const int cap = SupplyCap(g, Team::Player);
+        const bool full = cap > 0 && used >= cap;
+        return {
+            { "Food", Num(g.Food(Team::Player)), kFood },
+            { "Wood", Num(g.Wood(Team::Player)), kWood },
+            { "Gold", Num(g.Gold(Team::Player)), kGold },
+            { "Stone", Num(g.Stone(Team::Player)), kStone },
+            { "Supply", Num(used) + "/" + Num(cap), full ? Color{ 255, 110, 90, 255 } : kSupply },
+        };
     }
 
-    std::string ResourceBarText(const GameState& g) {
-        std::string text = "Gold: " + Num(g.Gold(Team::Player));
-        if (ShowWoodFood(g)) text += "   Wood: " + Num(g.Wood(Team::Player)) + "   Food: " + Num(g.Food(Team::Player));
-        return text + "   Supply: " + Num(SupplyUsed(g, Team::Player)) + "/" + Num(SupplyCap(g, Team::Player));
+    float ResourceItemW(const ResourceItem& it) {
+        return kChip + kChipGap + TextW(it.label) + kCharW + TextW(it.value);
+    }
+
+    float ResourceBarW(const std::vector<ResourceItem>& items) {
+        float w = 0.0f;
+        for (size_t i = 0; i < items.size(); ++i) w += ResourceItemW(items[i]) + (i ? kItemGap : 0.0f);
+        return w;
     }
 
     // Thứ đang được chọn (phe ta). Đã có lính thì lờ công trình, như luật chọn trong game/Selection.cpp.
@@ -230,6 +263,63 @@ namespace {
             L.groupBar = { 8.0f, y, x - kGroupGap - 8.0f, kGroupH };
         }
     }
+
+    // Header: khung, ô đồng hồ ở giữa, nút Stats / Settings bên phải và các bảng xổ xuống đang mở. Nhóm tài nguyên bên trái do BuildHudLayout thêm
+    // (cần tính slot quân, nặng hơn): phần này rẻ nên IsOverHeaderControls gọi riêng mỗi khung hình.
+    void BuildHeader(const GameState& g, int windowW, HudLayout& L) {
+        const float w = static_cast<float>(windowW);
+        const float btnY = (kHudHeaderHeight - kHeaderBtnH) * 0.5f;
+        L.header = { 0.0f, 0.0f, w, kHudHeaderHeight };
+
+        // Hai nút bên phải: Stats rồi Settings (Settings sát mép phải).
+        auto makeButton = [&](HudAction action, const char* label, bool active, float right) {
+            HudButton b;
+            b.kind = HudButtonKind::HeaderButton;
+            b.action = action;
+            b.label = label;
+            b.active = active;
+            const float bw = TextW(label) + 2.0f * kHeaderBtnPadX;
+            b.rect = { right - bw, btnY, bw, kHeaderBtnH };
+            return b;
+        };
+        const HudButton settings = makeButton(HudAction::ToggleSettings, "Settings", g.settingsOpen, w - kPad);
+        const HudButton stats = makeButton(HudAction::ToggleStats, "Stats", g.statsOpen, settings.rect.x - kHeaderGap);
+        L.headerButtons.push_back(stats);
+        L.headerButtons.push_back(settings);
+
+        // Đồng hồ: chính giữa header.
+        const float timeW = TextW(HudFormatTime(HudElapsedSeconds(g))) + 2.0f * kTimePadX;
+        L.timeBox = { (w - timeW) * 0.5f, btnY, timeW, kHeaderBtnH };
+
+        // Bảng xổ xuống ngay dưới header, sát mép phải. Hẹp quá thì thu nhỏ theo cửa sổ.
+        const float dropW = std::min(kDropW, std::max(0.0f, w - 2.0f * kPad));
+        const float dropX = w - kPad - dropW;
+        const float dropY = kHudHeaderHeight + kDropGap;
+        if (g.statsOpen) {
+            const size_t rows = HudStatsRows(g).size();
+            L.hasStatsPanel = true;
+            L.statsPanel = { dropX, dropY, dropW, 2.0f * kDropPad + kDropTitleH + static_cast<float>(rows) * kStatsRowH };
+        }
+        else if (g.settingsOpen) {
+            L.hasSettingsPanel = true;
+            L.settingsPanel = { dropX, dropY, dropW, 2.0f * kDropPad + kDropTitleH + 3.0f * kToggleH + 2.0f * kToggleGap };
+            float ty = dropY + kDropPad + kDropTitleH;
+            auto addToggle = [&](HudAction action, const char* label, bool on) {
+                HudButton b;
+                b.kind = HudButtonKind::SettingToggle;
+                b.action = action;
+                b.label = label;
+                b.sub = on ? "On" : "Off";
+                b.active = on;
+                b.rect = { dropX + kDropPad, ty, std::max(0.0f, dropW - 2.0f * kDropPad), kToggleH };
+                ty += kToggleH + kToggleGap;
+                L.headerButtons.push_back(std::move(b));
+            };
+            addToggle(HudAction::ToggleEdgeScroll, "Edge scrolling", g.edgeScroll);
+            addToggle(HudAction::ToggleFog, "Fog of war", g.fog.enabled);
+            addToggle(HudAction::ToggleDebug, "Debug info", g.debugMode);
+        }
+    }
 }
 
 MinimapView HudMinimapView(const GameState& g, int windowW, int windowH) {
@@ -262,9 +352,12 @@ HudLayout BuildHudLayout(const GameState& g, int windowW, int windowH) {
         L.info.x = infoLeft;
     }
 
+    BuildHeader(g, windowW, L);
     if (g.economyActive) {
-        L.hasTopBar = true;
-        L.topBar = { 6.0f, 6.0f, TextW(ResourceBarText(g)) + 12.0f, 20.0f };
+        // Nhóm tài nguyên nằm bên trái ô đồng hồ; cửa sổ hẹp thì thu ngắn lại (DrawHeader chỉ vẽ những mục còn vừa chỗ).
+        L.hasResourceBar = true;
+        const float room = std::max(0.0f, L.timeBox.x - 2.0f * kPad);
+        L.resourceBar = { kPad, 0.0f, std::min(ResourceBarW(HeaderResources(g)), room), kHudHeaderHeight };
     }
 
     const Picked p = PickSelection(g);
@@ -276,7 +369,9 @@ HudLayout BuildHudLayout(const GameState& g, int windowW, int windowH) {
 
 bool HudBlocksPoint(const HudLayout& layout, float x, float y) {
     return Inside(layout.panel, x, y) ||
-        (layout.hasTopBar && Inside(layout.topBar, x, y)) ||
+        Inside(layout.header, x, y) ||
+        (layout.hasStatsPanel && Inside(layout.statsPanel, x, y)) ||
+        (layout.hasSettingsPanel && Inside(layout.settingsPanel, x, y)) ||
         (layout.hasGroupBar && Inside(layout.groupBar, x, y));
 }
 
@@ -285,10 +380,68 @@ bool IsOverHud(const GameState& g, int windowW, int windowH, float x, float y) {
 }
 
 const HudButton* HudButtonAt(const HudLayout& layout, float x, float y) {
+    for (const auto& b : layout.headerButtons) {
+        if (Inside(b.rect, x, y)) return &b;
+    }
     for (const auto& b : layout.buttons) {
         if (Inside(b.rect, x, y)) return &b;
     }
     return nullptr;
+}
+
+bool IsOverHeaderControls(const GameState& g, int windowW, int windowH, float x, float y) {
+    (void)windowH;
+    HudLayout L;
+    BuildHeader(g, windowW, L);
+    for (const auto& b : L.headerButtons) {
+        if (Inside(b.rect, x, y)) return true;
+    }
+    return (L.hasStatsPanel && Inside(L.statsPanel, x, y)) || (L.hasSettingsPanel && Inside(L.settingsPanel, x, y));
+}
+
+int HudElapsedSeconds(const GameState& g) {
+    // Ván đã ngã ngũ thì đồng hồ dừng ở tick lúc đó (StepSimulation ghi matchEndTick).
+    const std::uint64_t ticks = (g.result != MatchResult::Playing && g.matchEndTick > 0) ? g.matchEndTick : g.tickCount;
+    const std::uint64_t seconds = ticks / static_cast<std::uint64_t>(kTickRate);
+    return static_cast<int>(std::min<std::uint64_t>(seconds, static_cast<std::uint64_t>(std::numeric_limits<int>::max())));
+}
+
+std::string HudFormatTime(int totalSeconds) {
+    const int s = std::max(0, totalSeconds);
+    const int hours = s / 3600;
+    const int minutes = (s / 60) % 60;
+    const int seconds = s % 60;
+    char buf[32];
+    if (hours > 0) std::snprintf(buf, sizeof(buf), "%d:%02d:%02d", hours, minutes, seconds);
+    else std::snprintf(buf, sizeof(buf), "%02d:%02d", minutes, seconds);
+    return buf;
+}
+
+std::vector<std::pair<std::string, std::string>> HudStatsRows(const GameState& g) {
+    int workers = 0, army = 0;
+    for (const auto& u : g.units) {
+        if (u.team != Team::Player || !u.IsAlive()) continue;
+        if (u.IsWorker()) ++workers;
+        else ++army;
+    }
+    int built = 0, building = 0;
+    for (const auto& b : g.buildings) {
+        if (b.team != Team::Player) continue;
+        if (b.complete) ++built;
+        else ++building;
+    }
+    std::string buildings = Num(built);
+    if (building > 0) buildings += " (+" + Num(building) + " building)";
+    return {
+        { "Time", HudFormatTime(HudElapsedSeconds(g)) },
+        { "Your units", Num(g.CountUnits(Team::Player, true)) + "/" + Num(g.StartCount(Team::Player)) },
+        { "  Workers", Num(workers) },
+        { "  Army", Num(army) },
+        { "Enemy units", Num(g.CountUnits(Team::Enemy, true)) + "/" + Num(g.StartCount(Team::Enemy)) },
+        { "Buildings", buildings },
+        { "Supply", Num(SupplyUsed(g, Team::Player)) + "/" + Num(SupplyCap(g, Team::Player)) },
+        { "Map", Num(g.map.cols) + " x " + Num(g.map.rows) },
+    };
 }
 
 bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bool shift) {
@@ -314,6 +467,17 @@ bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bo
         if (shift) RemoveUnitFromSelection(g, b.id);
         else SelectOnlyUnit(g, b.id);
         break;
+    case HudAction::ToggleStats:
+        g.statsOpen = !g.statsOpen;
+        if (g.statsOpen) g.settingsOpen = false;   // hai bảng xổ xuống cùng chỗ nên chỉ mở một
+        break;
+    case HudAction::ToggleSettings:
+        g.settingsOpen = !g.settingsOpen;
+        if (g.settingsOpen) g.statsOpen = false;
+        break;
+    case HudAction::ToggleEdgeScroll: g.edgeScroll = !g.edgeScroll; break;
+    case HudAction::ToggleFog:        SetFogEnabled(g, !g.fog.enabled); break;
+    case HudAction::ToggleDebug:      g.debugMode = !g.debugMode; break;
     case HudAction::None: break;
     }
     return true;
@@ -405,6 +569,14 @@ namespace {
         }
         else if (b.kind == HudButtonKind::Group) {
             TextCentered(r, b.rect, b.rect.y + 6.0f, b.label, b.active ? kGold : kWhite);
+        }
+        else if (b.kind == HudButtonKind::HeaderButton) {
+            TextCentered(r, b.rect, b.rect.y + (b.rect.h - kCharW) * 0.5f, b.label, b.active ? kGold : kWhite);
+        }
+        else if (b.kind == HudButtonKind::SettingToggle) {
+            const float ty = b.rect.y + (b.rect.h - kCharW) * 0.5f;
+            Text(r, b.rect.x + 8.0f, ty, b.label, kWhite, b.rect.x + b.rect.w - 8.0f - TextW(b.sub) - 8.0f);
+            Text(r, b.rect.x + b.rect.w - 8.0f - TextW(b.sub), ty, b.sub, b.active ? kTitle : kDim);
         }
     }
 
@@ -575,27 +747,66 @@ namespace {
         }
     }
 
-    void DrawTopBar(SDL_Renderer* r, const GameState& g, const HudLayout& L) {
-        if (!L.hasTopBar) return;
-        Fill(r, L.topBar, { 0, 0, 0, 160 });
-        const bool full = SupplyCap(g, Team::Player) > 0 && SupplyUsed(g, Team::Player) >= SupplyCap(g, Team::Player);
-        // Vàng, (gỗ, thức ăn khi map có cây), rồi tới slot quân (đỏ khi đầy): vẽ từng phần cho dễ đổi màu.
-        float tx = L.topBar.x + 6.0f;
-        const float ty = L.topBar.y + 6.0f;
-        auto part = [&](const std::string& s, Color c) {
-            Text(r, tx, ty, s, c);
-            tx += TextW(s) + 3.0f * kCharW;
-        };
-        part("Gold: " + Num(g.Gold(Team::Player)), kGold);
-        if (ShowWoodFood(g)) {
-            part("Wood: " + Num(g.Wood(Team::Player)), kWood);
-            part("Food: " + Num(g.Food(Team::Player)), kFood);
+    // Header: nhóm tài nguyên bên trái (chỉ những mục còn vừa chỗ), đồng hồ ở giữa, nút Stats / Settings bên phải.
+    void DrawHeader(SDL_Renderer* r, const GameState& g, const HudLayout& L, float mx, float my) {
+        Fill(r, L.header, { 14, 18, 14, 240 });
+        SDL_SetRenderDrawColor(r, 90, 140, 90, 255);
+        SDL_RenderLine(r, L.header.x, L.header.y + L.header.h - 1.0f, L.header.x + L.header.w, L.header.y + L.header.h - 1.0f);
+
+        const float textY = (L.header.h - kCharW) * 0.5f;
+        if (L.hasResourceBar) {
+            float tx = L.resourceBar.x;
+            const float right = L.resourceBar.x + L.resourceBar.w;
+            for (const ResourceItem& it : HeaderResources(g)) {
+                if (tx + ResourceItemW(it) > right + 0.01f) break;   // không đủ chỗ: bỏ mục này và các mục sau, không vẽ lấn sang đồng hồ
+                const SDL_FRect chip = { tx, (L.header.h - kChip) * 0.5f, kChip, kChip };
+                Fill(r, chip, it.color);
+                Frame(r, chip, { 20, 20, 20, 255 });
+                tx += kChip + kChipGap;
+                Text(r, tx, textY, it.label, kDim);
+                tx += TextW(it.label) + kCharW;
+                Text(r, tx, textY, it.value, it.color);
+                tx += TextW(it.value) + kItemGap;
+            }
         }
-        part("Supply: " + Num(SupplyUsed(g, Team::Player)) + "/" + Num(SupplyCap(g, Team::Player)), full ? Color{ 255, 110, 90, 255 } : kGold);
+
+        Fill(r, L.timeBox, { 0, 0, 0, 150 });
+        Frame(r, L.timeBox, { 110, 150, 115, 255 });
+        TextCentered(r, L.timeBox, L.timeBox.y + (L.timeBox.h - kCharW) * 0.5f, HudFormatTime(HudElapsedSeconds(g)), kWhite);
+
+        for (const auto& b : L.headerButtons) {
+            if (b.kind == HudButtonKind::HeaderButton) DrawButton(r, b, Inside(b.rect, mx, my));
+        }
     }
 
-    // Dòng gợi ý chế độ (đặt nhà / Attack-move) ở giữa phía trên. Trả về mép dưới của dòng vừa vẽ (0 nếu không vẽ gì) để dòng cảnh báo xếp ngay dưới nó.
-    float DrawModeBanner(SDL_Renderer* r, const GameState& g, const HudLayout& L, int windowW) {
+    // Bảng thống kê / cài đặt xổ xuống dưới header. Vẽ SAU cùng để nằm trên banner và bộ đếm quân.
+    void DrawDropdowns(SDL_Renderer* r, const GameState& g, const HudLayout& L, float mx, float my) {
+        if (L.hasStatsPanel) {
+            const SDL_FRect& p = L.statsPanel;
+            Fill(r, p, { 14, 18, 14, 245 });
+            Frame(r, p, { 90, 140, 90, 255 });
+            Text(r, p.x + kDropPad, p.y + kDropPad, "GAME STATS", kTitle, p.x + p.w - kDropPad);
+            float ty = p.y + kDropPad + kDropTitleH;
+            for (const auto& row : HudStatsRows(g)) {
+                const float valueX = p.x + p.w - kDropPad - TextW(row.second);
+                Text(r, p.x + kDropPad, ty, row.first, kDim, valueX - kCharW);
+                Text(r, valueX, ty, row.second, kWhite, p.x + p.w - kDropPad);
+                ty += kStatsRowH;
+            }
+        }
+        if (L.hasSettingsPanel) {
+            const SDL_FRect& p = L.settingsPanel;
+            Fill(r, p, { 14, 18, 14, 245 });
+            Frame(r, p, { 90, 140, 90, 255 });
+            Text(r, p.x + kDropPad, p.y + kDropPad, "SETTINGS", kTitle, p.x + p.w - kDropPad);
+            for (const auto& b : L.headerButtons) {
+                if (b.kind == HudButtonKind::SettingToggle) DrawButton(r, b, Inside(b.rect, mx, my));
+            }
+        }
+    }
+
+    // Dòng gợi ý chế độ (đặt nhà / Attack-move) ở giữa, ngay dưới header. Trả về mép dưới của dòng vừa vẽ (0 nếu không vẽ gì) để dòng cảnh báo xếp ngay dưới nó.
+    float DrawModeBanner(SDL_Renderer* r, const GameState& g, int windowW) {
         std::string text;
         Color color = kWhite;
         if (g.placement.active) { text = "BUILD  LMB: place  RMB/Esc: cancel"; color = { 160, 255, 170, 255 }; }
@@ -603,23 +814,22 @@ namespace {
         if (text.empty()) return 0.0f;
         const float centered = (static_cast<float>(windowW) - TextW(text)) * 0.5f;
         float x = centered;
-        float y = 6.0f;
-        if (L.hasTopBar) x = std::max(x, L.topBar.x + L.topBar.w + 12.0f);
+        float y = kHudHeaderHeight + 6.0f;   // ngay dưới header
         // Chừa chỗ cho bộ đếm quân ở góc trên phải (Render.cpp); cửa sổ hẹp quá thì hạ banner xuống hàng thứ hai.
         if (x + TextW(text) + 8.0f > static_cast<float>(windowW) - 216.0f) {
             x = std::max(8.0f, centered);
-            y = 30.0f;
+            y = kHudHeaderHeight + 30.0f;
         }
         Fill(r, { x - 8.0f, y, TextW(text) + 16.0f, 20.0f }, { 0, 0, 0, 170 });
         Text(r, x, y + 6.0f, text, color);
         return y + 20.0f;
     }
 
-    // Dòng cảnh báo bị tấn công (game/Alerts.h) ở giữa phía trên, nền đỏ sẫm, chữ nháy đỏ / trắng. Xếp dưới dòng chế độ nếu có, và dưới dòng debug (y = 32..40).
+    // Dòng cảnh báo bị tấn công (game/Alerts.h) ở giữa phía trên, nền đỏ sẫm, chữ nháy đỏ / trắng. Xếp dưới dòng chế độ nếu có, và dưới dòng debug (y = kHudHeaderHeight + 32..40, xem Render.cpp).
     void DrawAlertBanner(SDL_Renderer* r, const GameState& g, int windowW, float modeBottom) {
         if (g.alertTextTimer <= 0.0f || g.alertText.empty()) return;
         const float x = std::max(8.0f, (static_cast<float>(windowW) - TextW(g.alertText)) * 0.5f);
-        const float y = std::max(44.0f, modeBottom + 4.0f);
+        const float y = std::max(kHudHeaderHeight + 44.0f, modeBottom + 4.0f);
         const bool flash = static_cast<int>(g.alertTextTimer * 4.0f) % 2 == 0;
         Fill(r, { x - 8.0f, y, TextW(g.alertText) + 16.0f, 20.0f }, { 90, 10, 10, 200 });
         Frame(r, { x - 8.0f, y, TextW(g.alertText) + 16.0f, 20.0f }, { 255, 70, 55, 255 });
@@ -650,8 +860,8 @@ void DrawHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     float mx = 0.0f, my = 0.0f;
     SDL_GetMouseState(&mx, &my);
 
-    DrawTopBar(r, g, L);
-    const float modeBottom = DrawModeBanner(r, g, L, windowW);
+    DrawHeader(r, g, L, mx, my);
+    const float modeBottom = DrawModeBanner(r, g, windowW);
     DrawAlertBanner(r, g, windowW, modeBottom);
 
     // Thanh nhóm điều khiển.
@@ -674,4 +884,6 @@ void DrawHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     for (const auto& b : L.buttons) {
         if (b.kind == HudButtonKind::Command) DrawButton(r, b, Inside(b.rect, mx, my));
     }
+
+    DrawDropdowns(r, g, L, mx, my);
 }

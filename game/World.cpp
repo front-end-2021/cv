@@ -50,7 +50,7 @@ void InitializeWorld(GameState& g) {
     if (g.unitTypes.Empty()) g.unitTypes.LoadBuiltInDefaults();
 
     g.camera.x = 0.0f;
-    g.camera.y = 0.0f;
+    g.camera.y = 0.0f - g.camera.topInset;   // chừa chỗ cho header ở đỉnh để hàng ô đầu tiên không bị che (topInset = 0 thì là 0)
     g.selection = SelectionBox{};
     g.minimapDragging = false;
     for (auto& group : g.controlGroups) group.clear();
@@ -58,6 +58,8 @@ void InitializeWorld(GameState& g) {
     g.tickAccumulator = 0.0f;
     g.renderAlpha = 1.0f;
     g.tickCount = 0;
+    g.matchEndTick = 0;
+    g.settingsOpen = false;   // bảng cài đặt đóng lại khi chơi ván mới (bảng thống kê và các cài đặt giữ nguyên theo ý người chơi)
 
     // Dựng lại toàn bộ danh sách. nextEntityId KHÔNG đặt lại: ID cũ không bao giờ trùng ID mới.
     g.units.clear();
@@ -74,6 +76,7 @@ void InitializeWorld(GameState& g) {
     g.gold[0] = g.gold[1] = 0;
     g.wood[0] = g.wood[1] = 0;
     g.food[0] = g.food[1] = 0;
+    g.stone[0] = g.stone[1] = 0;
     if (g.buildingTypes.Empty()) g.buildingTypes.LoadBuiltInDefaults();
 
     // Công trình và mỏ đi trước để lính được đặt sau tự tránh các ô chúng chiếm.

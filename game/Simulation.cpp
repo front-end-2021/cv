@@ -124,4 +124,5 @@ void StepSimulation(GameState& g, float dt) {
     UpdateAlerts(g, dt);
     UpdateMatchResult(g);
     ++g.tickCount;
+    if (g.result != MatchResult::Playing && g.matchEndTick == 0) g.matchEndTick = g.tickCount;   // ván vừa ngã ngũ: đồng hồ header dừng ở đây
 }

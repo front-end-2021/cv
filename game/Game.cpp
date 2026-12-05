@@ -23,11 +23,16 @@ void UpdateGameFrame(GameState& g, const Input& in, float frameDt, int windowW, 
 
     // 2. Camera và chọn quân (theo khung hình).
     g.camera.bottomInset = kHudPanelHeight; // bản đồ cuộn thêm một đoạn để ô cuối nằm trên bảng HUD, không bị che
+    g.camera.topInset = kHudHeaderHeight;   // và ô đầu tiên nằm dưới header
     // Chuột đang nằm trên minimap (hoặc đang kéo minimap) thì không cuộn camera bằng mép cửa sổ: minimap nằm sát đáy và mép trái cửa sổ,
-    // nếu không thì bấm vào nó cũng bị cuộn đi chỗ khác. Phím mũi tên vẫn cuộn bình thường.
+    // nếu không thì bấm vào nó cũng bị cuộn đi chỗ khác. Tương tự với nút Stats / Settings và bảng xổ xuống của header (nằm sát mép trên và mép phải).
+    // Tắt "Edge scrolling" trong cài đặt thì chuột không cuộn camera nữa. Phím mũi tên vẫn cuộn bình thường.
     const MinimapView minimap = HudMinimapView(g, windowW, windowH);
     Input cameraInput = in;
-    if (g.minimapDragging || MinimapContains(minimap, in.mouseX, in.mouseY)) cameraInput.mouseInWindow = false;
+    if (!g.edgeScroll || g.minimapDragging || MinimapContains(minimap, in.mouseX, in.mouseY) ||
+        IsOverHeaderControls(g, windowW, windowH, in.mouseX, in.mouseY)) {
+        cameraInput.mouseInWindow = false;
+    }
     g.camera.UpdateCamera(cameraInput, std::min(frameDt, 0.1f), windowW, windowH, g.map.WorldW(), g.map.WorldH());
     if (in.keys[SDL_SCANCODE_SPACE]) FocusCameraOnSelection(g, windowW, windowH);
     UpdateMinimapDrag(g, minimap, windowW, windowH, in.mouseX, in.mouseY); // đang kéo minimap: camera bám theo chuột

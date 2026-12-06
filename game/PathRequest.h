@@ -16,4 +16,5 @@ struct PathRequest {
     float goalY = 0.0f;
     std::uint32_t ticket = 0; // phải khớp Unit::pathTicket lúc phục vụ, nếu không yêu cầu đã bị thay thế/hủy
     PathPurpose purpose = PathPurpose::Move;
+    bool avoidUnits = false;  // lính vừa chạm lính khác: đường phải tránh lính đứng yên gần đó và lính vừa chặn đường (game/PathService.cpp)
 };

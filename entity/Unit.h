@@ -32,6 +32,8 @@ struct WorkJob {
 	ResourceKind resource = ResourceKind::Gold; // Gather: loại tài nguyên đang đào (nhớ lại để mỏ/cây cạn rồi vẫn biết tìm tiếp đúng loại)
 	bool moveIssued = false;       // đã ra lệnh đi tới chỗ làm việc mà chưa thấy tới nơi
 	int failures = 0;              // số lần đi mà không tới được chỗ làm việc; đủ kJobMaxFailures thì bỏ việc
+	bool blockedByUnits = false;   // chuyến đi vừa rồi bị DỪNG vì lính khác chắn chỗ làm việc quá lâu (chỗ đó đang có người): thử điểm khác, chưa tính là thất bại
+	int softFailures = 0;          // số lần liên tiếp như vậy; đủ kJobMaxSoftFailures thì tính là một thất bại thật
 	float retryTimer = 0.0f;       // giây phải chờ trước khi thử đi lại
 };
 
@@ -68,6 +70,25 @@ public:
 	int poorWindows = 0;         // số cửa sổ liên tiếp tiến độ kém (nhích dưới 30% quãng đường đáng lẽ đi)
 	int unstickCount = 0;        // số lần đã tính lại đường vì kẹt mà vẫn chưa thoát
 	int blockedTicks = 0;        // số tick liên tiếp bị TƯỜNG chặn không bước được
+
+	// ---- Chạm lính khác (xem game/Movement.cpp): lính KHÔNG đẩy nhau; hit box chạm hit box thì bước đi bị chặn và lính tìm đường vòng ----
+	int unitBlockTicks = 0;      // số tick liên tiếp bị LÍNH KHÁC chặn (gần như không nhích nổi)
+	float unitBlockTime = 0.0f;  // giây liên tiếp bị lính khác chặn; quá lâu mà không có đường vòng thì tạm xuyên qua (ghostTimer)
+	EntityId bumpId = kNoEntity; // lính vừa chặn đường: đường vòng luôn tránh nó (kể cả khi nó đang đi) và lách về bên phải
+	EntityId bumpHistory[4] = { kNoEntity, kNoEntity, kNoEntity, kNoEntity }; // vài lính chặn đường gần đây (cả cái vừa rồi): đường vòng luôn tránh tất cả, kẻo tránh cái này lại đâm cái kia rồi quay lại mãi
+	int bumpHistoryNext = 0;
+	void ClearBumpMemory() { for (EntityId& id : bumpHistory) id = kNoEntity; bumpHistoryNext = 0; bumpId = kNoEntity; avoidCount = 0; }
+	void RememberBump(EntityId id) {
+		for (EntityId h : bumpHistory) if (h == id) return;
+		bumpHistory[bumpHistoryNext] = id;
+		bumpHistoryNext = (bumpHistoryNext + 1) % 4;
+	}
+	int avoidCount = 0;          // số lần đã tìm đường vòng mà vẫn chưa thoát
+	float avoidTimer = 0.0f;     // > 0: mọi yêu cầu tìm đường của lính này (kể cả đuổi theo) tránh lính đứng yên gần đó
+	float avoidCooldown = 0.0f;  // giãn cách giữa hai lần tìm đường vòng
+	float avoidEpisode = 0.0f;   // giây liên tục lính này còn "đang tránh lính khác" (avoidTimer > 0) mà chưa thoát: quá lâu (cứ lách rồi lại chạm) thì xử lý như bị chặn quá lâu
+	float ghostTimer = 0.0f;     // > 0: tạm xuyên qua lính khác (lối hẹp không có đường vòng)
+	float squeezeTimer = 0.0f;   // > 0: không có đường vòng nên được LÁCH qua lính chắn đường (trượt quanh hit box của nó về bên phải), vẫn không đẩy ai
 
 	int typeId = -1;             // chỉ số trong UnitTypeTable (-1 = chưa gán)
 	// ---- Thú hoang (game/Wildlife.h); chép từ UnitType ----
@@ -139,7 +160,7 @@ public:
 	// Bỏ yêu cầu tìm đường đang chờ (nếu có): kết quả của nó, khi tới, sẽ bị bỏ qua.
 	void CancelPathRequest() { pathPending = false; ++pathTicket; }
 	// Bắt đầu theo dõi tiến độ đi từ chỗ đang đứng (gọi mỗi khi có đường đi mới).
-	void ResetProgressMonitor() { stuckTimer = 0.0f; stuckRefX = x; stuckRefY = y; hardStuckWindows = 0; poorWindows = 0; blockedTicks = 0; }
+	void ResetProgressMonitor() { stuckTimer = 0.0f; stuckRefX = x; stuckRefY = y; hardStuckWindows = 0; poorWindows = 0; blockedTicks = 0; unitBlockTicks = 0; }
 	bool HasTarget() const { return attackTargetId != kNoEntity; }
 	bool IsWorker() const { return BuildSpeed > 0; }
 	bool IsRanged() const { return projectileSpeed > 0.0f; }

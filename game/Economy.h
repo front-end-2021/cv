@@ -21,6 +21,7 @@ constexpr float kCancelRefundRatio = 0.5f;// hủy công trình xây dở: hoàn
 constexpr int kMaxQueueLength = 5;         // số đơn vị tối đa trong hàng đợi của một công trình
 constexpr int kJobMaxFailures = 3;         // thợ đi tới chỗ làm việc thất bại ngần lần liên tiếp thì bỏ việc
 constexpr float kJobRetryDelay = 0.5f;     // giây chờ giữa hai lần thợ thử đi lại
+constexpr int kJobMaxSoftFailures = 12;    // thợ bị lính khác chắn chỗ làm việc ngần lần liên tiếp (mỗi lần đã chờ rồi thử điểm tiếp cận khác) thì tính là một thất bại thật
 
 // Tốc độ thu hoạch (đơn vị/giây khi buildspeed = 100) của từng loại tài nguyên.
 constexpr float GatherRate(ResourceKind kind) {

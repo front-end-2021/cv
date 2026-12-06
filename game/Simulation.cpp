@@ -104,8 +104,7 @@ void StepSimulation(GameState& g, float dt) {
     SpawnCarcasses(g);
     UpdateCarcassDecay(g, dt);
 
-    // 2. Tách va chạm để các ô không đè lên nhau, kể cả khi cùng đang đi (xem game/Movement.cpp)
-    ResolveUnitCollisions(g);
+    // 2. (Lính không đẩy nhau: chạm nhau thì tự tìm đường vòng ngay trong MoveUnitAlongPath, xem game/Movement.cpp)
 
     // 3. Kẹp biên bản đồ cho từng Unit
     for (auto& u : g.units) {

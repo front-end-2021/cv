@@ -11,7 +11,7 @@
 #   vision    tam nhin, pixel (danh cho suong mu chien truong)
 #   hitbox    canh hit box, pixel (so > 0 va <= 40 = canh o ve; mac dinh 24). Hit box la hinh vuong NHO HON o ve, neo SAT CHAN
 #             (canh duoi trung canh duoi o ve, can giua theo chieu ngang). Moi tuong tac giua cac vat the do bang hit box:
-#             tam danh (range), dao mo / chat cay / xay / nop kho (tho), dan trung nguoi, linh day nhau. O ve chi de ve,
+#             tam danh (range), dao mo / chat cay / xay / nop kho (tho), dan trung nguoi, linh can nhau (khong day nhau). O ve chi de ve,
 #             chon bang chuot va va cham voi tuong / cong trinh. Hit box cang nho thi linh cang phai dung sat nhau.
 #   cost      vang tra khi dua vao hang doi san xuat   (so nguyen >= 0)
 #   supply    so slot quan chiem giu                    (so nguyen >= 0)

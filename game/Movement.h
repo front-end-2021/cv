@@ -8,13 +8,10 @@
 //  - Tới hết đường đi thì xóa lệnh đi (u.hasMoveGoal = false).
 void MoveUnitAlongPath(GameState& g, Unit& u, float dt);
 
-// Tách các Unit đang đè lên nhau (gọi sau khi mọi Unit đã di chuyển). "Đè lên nhau" nghĩa là HIT BOX chồng nhau (nhỏ hơn ô vẽ, neo
-// sát chân: Entity::GetHitBox), không phải ô vẽ; chỉ va chạm với tường mới dùng ô vẽ.
-//  - Lính đứng yên bị lính đang đi đẩy ra (như trước). Lính đang giữ vị trí (Hold) được tính như lính đang đi:
-//    chỉ nhường một nửa chứ không bị đẩy lệch hẳn khỏi chỗ.
-//  - Hai lính cùng đứng yên: mỗi bên nhường một nửa.
-//  - Hai lính cùng ĐANG ĐI: mỗi bên nhường một nửa, bên nào đang tiến về phía bên kia thì còn né sang phải
-//    của mình (giao thông bên phải) để hai đoàn ngược chiều lách qua nhau thay vì kẹt cứng.
-//    Hai lính đối đầu trong lối hẹp: bên id nhỏ được ưu tiên, bên kia bị đẩy lùi cho tới chỗ lách được.
-// Mọi cú đẩy đều kiểm tra tường (trượt dọc tường nếu cần) nên không ai bị đẩy vào nước/đá.
-void ResolveUnitCollisions(GameState& g);
+// Lính KHÔNG đẩy nhau (không còn bước "tách va chạm" sau khi di chuyển). Thay vào đó mỗi bước đi của MoveUnitAlongPath tự giữ cho hit box của lính
+// không chồng lên hit box của lính khác (nhỏ hơn ô vẽ, neo sát chân: Entity::GetHitBox):
+//  - Bước đi sắp làm hai hit box chồng nhau thì bị cắt lại đúng chỗ chúng chạm nhau; lính đã chạm sát vẫn được đi ra xa hoặc đi ngang.
+//  - Bị lính khác chặn (gần như không nhích nổi) vài tick liên tiếp thì lính xin đường MỚI tránh lính chặn đường và mọi lính đứng yên gần đó
+//    (PathRequest::avoidUnits, Pathfinder::Find với obstacles), đường vòng lách về bên phải. Sát đích rồi, hoặc đích đã có lính đứng yên: coi như đã tới.
+//  - Không có đường vòng (lối hẹp, hai đoàn đối đầu) thì chờ kGhostAfter giây rồi tạm xuyên qua lính khác kGhostTime giây: không bao giờ kẹt cứng.
+// Lính không đi (đứng yên, đang đánh, giữ vị trí) không bao giờ bị ai đẩy đi chỗ khác; chỉ tường và công trình dùng ô vẽ để chặn.

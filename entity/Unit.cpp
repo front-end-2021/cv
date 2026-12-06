@@ -122,6 +122,8 @@ void Unit::StartMoveOrder(float goalX, float goalY) {
     hasMoveGoal = true;
     moveGoal = { goalX, goalY };
     ResetProgressMonitor();
+    avoidTimer = 0.0f; // lệnh mới của người chơi: đường đầu tiên không tránh lính nào, chạm nhau rồi mới tìm đường vòng
+    ClearBumpMemory();
     if (state == UnitState::Attack) EnterState(UnitState::Idle);
 }
 

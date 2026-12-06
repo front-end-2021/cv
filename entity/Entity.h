@@ -38,7 +38,7 @@ public:
 	// ---- Hit box: hình vuông cạnh hitSize, neo SÁT CHÂN ô vẽ ----
 	// (x, y) là tâm ô vẽ; cạnh dưới hit box trùng cạnh dưới ô vẽ và hit box căn giữa theo chiều ngang, nên tâm hit box
 	// nằm thấp hơn tâm ô vẽ (squareSize - hitSize) / 2. Mọi phép đo "gần nhau" giữa các vật thể (tầm đánh, tầm với của thợ,
-	// đạn trúng, đẩy nhau) dùng hit box; ô vẽ chỉ còn để vẽ, chọn bằng chuột và va chạm với tường / công trình.
+	// đạn trúng, lính cản nhau) dùng hit box; ô vẽ chỉ còn để vẽ, chọn bằng chuột và va chạm với tường / công trình.
 	float HitCenterX() const { return x; }
 	float HitCenterY() const { return y + (squareSize - hitSize) * 0.5f; }
 	HitBox GetHitBox() const {
@@ -47,7 +47,7 @@ public:
 	}
 	// Khoảng cách giữa hai tâm hit box.
 	float HitDistanceTo(const Entity& other) const { return std::hypot(other.HitCenterX() - HitCenterX(), other.HitCenterY() - HitCenterY()); }
-	// Khoảng hở giữa hai hit box (cạnh - cạnh); mỗi hit box được xem như vòng tròn bán kính nửa cạnh, cùng quy ước với va chạm giữa lính
+	// Khoảng hở giữa hai hit box (cạnh - cạnh); mỗi hit box được xem như vòng tròn bán kính nửa cạnh, cùng quy ước với lính cản nhau
 	// (game/Movement.cpp). <= 0 nghĩa là chạm / chồng nhau. Dùng cho tầm đánh: gap <= Range.
 	float HitGapTo(const Entity& other) const { return HitDistanceTo(other) - (hitSize + other.hitSize) * 0.5f; }
 	// Khoảng hở giữa hit box và một hình chữ nhật (công trình / mỏ / cây: xem Footprint); 0 nếu chạm hoặc chồng nhau.

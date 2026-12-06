@@ -84,7 +84,26 @@ bool Pathfinder::HasLineOfSight(const TileMap& map, float x0, float y0, float x1
     return true;
 }
 
+bool Pathfinder::SegmentClearOfObstacles(float x0, float y0, float x1, float y1, const std::vector<PathObstacle>& obstacles) {
+    const float dx = x1 - x0;
+    const float dy = y1 - y0;
+    const float len2 = dx * dx + dy * dy;
+    for (const PathObstacle& o : obstacles) {
+        float t = len2 > 1e-6f ? ((o.x - x0) * dx + (o.y - y0) * dy) / len2 : 0.0f;
+        t = std::clamp(t, 0.0f, 1.0f);
+        const float d = std::hypot(o.x - (x0 + dx * t), o.y - (y0 + dy * t));
+        const float need = std::min(o.r, std::hypot(o.x - x0, o.y - y0)); // đã sát hơn r từ đầu: chỉ cần không lại gần thêm
+        if (d < need - 0.01f) return false;
+    }
+    return true;
+}
+
 void Pathfinder::Smooth(const TileMap& map, float startX, float startY, std::vector<Waypoint>& points) {
+    static const std::vector<PathObstacle> kNone;
+    Smooth(map, startX, startY, points, kNone);
+}
+
+void Pathfinder::Smooth(const TileMap& map, float startX, float startY, std::vector<Waypoint>& points, const std::vector<PathObstacle>& obstacles) {
     if (points.size() < 2) return;
     std::vector<Waypoint> out;
     out.reserve(points.size());
@@ -93,7 +112,8 @@ void Pathfinder::Smooth(const TileMap& map, float startX, float startY, std::vec
     while (i < points.size()) {
         // Mốc points[i] luôn được giữ (hai ô kề nhau). Kéo dài ra tới mốc xa nhất còn nhìn thấy từ neo.
         std::size_t j = i;
-        while (j + 1 < points.size() && HasLineOfSight(map, ax, ay, points[j + 1].x, points[j + 1].y)) ++j;
+        while (j + 1 < points.size() && HasLineOfSight(map, ax, ay, points[j + 1].x, points[j + 1].y) &&
+               SegmentClearOfObstacles(ax, ay, points[j + 1].x, points[j + 1].y, obstacles)) ++j;
         out.push_back(points[j]);
         ax = points[j].x;
         ay = points[j].y;
@@ -152,6 +172,11 @@ bool Pathfinder::NormalizeGoal(const TileMap& map, float& x, float& y) {
 }
 
 PathResult Pathfinder::FindRaw(const TileMap& map, float startX, float startY, float goalX, float goalY) {
+    static const std::vector<PathObstacle> kNone;
+    return FindRaw(map, startX, startY, goalX, goalY, kNone);
+}
+
+PathResult Pathfinder::FindRaw(const TileMap& map, float startX, float startY, float goalX, float goalY, const std::vector<PathObstacle>& obstacles) {
     PathResult result;
     if (map.Empty()) return result;
     const int rows = map.rows;
@@ -230,6 +255,12 @@ PathResult Pathfinder::FindRaw(const TileMap& map, float startX, float startY, f
             const int nIdx = (r + pathgrid::kDirRow[i]) * cols + (c + pathgrid::kDirCol[i]);
             const std::size_t n = static_cast<std::size_t>(nIdx);
             if (ws.closedStamp[n] == ws.stamp) continue;
+            if (!obstacles.empty()) {
+                // Vật cản tạm thời (lính khác): bước từ chỗ lính ĐANG ĐỨNG (với ô xuất phát) hoặc tâm ô, tới tâm ô kế, phải giữ khoảng cách.
+                const Waypoint from = (node.idx == startIdx) ? Waypoint{ startX, startY } : ctr;
+                const Waypoint to = TileCenter(map, r + pathgrid::kDirRow[i], c + pathgrid::kDirCol[i]);
+                if (!SegmentClearOfObstacles(from.x, from.y, to.x, to.y, obstacles)) continue;
+            }
 
             const float tentative = ws.g[cur] + pathgrid::StepCost(i);
             if (ws.openStamp[n] != ws.stamp || tentative < ws.g[n]) {
@@ -263,5 +294,11 @@ PathResult Pathfinder::FindRaw(const TileMap& map, float startX, float startY, f
 PathResult Pathfinder::Find(const TileMap& map, float startX, float startY, float goalX, float goalY) {
     PathResult result = FindRaw(map, startX, startY, goalX, goalY);
     Smooth(map, startX, startY, result.points);
+    return result;
+}
+
+PathResult Pathfinder::Find(const TileMap& map, float startX, float startY, float goalX, float goalY, const std::vector<PathObstacle>& obstacles) {
+    PathResult result = FindRaw(map, startX, startY, goalX, goalY, obstacles);
+    Smooth(map, startX, startY, result.points, obstacles);
     return result;
 }

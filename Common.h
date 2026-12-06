@@ -16,7 +16,7 @@ constexpr float kSquareSize = 40.0f; // kích thước Ô VẼ của một đơn
 
 // ---- Hit box tương tác của đơn vị ----
 // Ô vẽ (kSquareSize) chỉ là "hình dáng" nhìn thấy, chọn bằng chuột, và là khối va chạm với tường / công trình / mép bản đồ.
-// Mọi tương tác GIỮA CÁC VẬT THỂ (đánh nhau, chặt cây, đào mỏ, săn thú, xây, nộp kho, đẩy nhau giữa lính với nhau,
+// Mọi tương tác GIỮA CÁC VẬT THỂ (đánh nhau, chặt cây, đào mỏ, săn thú, xây, nộp kho, lính cản nhau (không xuyên qua, không đẩy nhau),
 // đạn trúng người) đo bằng HIT BOX: hình vuông NHỎ HƠN ô vẽ, neo SÁT CHÂN (cạnh dưới hit box trùng cạnh dưới ô vẽ, căn giữa
 // theo chiều ngang). Xem Entity::GetHitBox().
 //   ô vẽ 40x40         hit box 24x24 ở đáy, giữa

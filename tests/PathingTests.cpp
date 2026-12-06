@@ -13,6 +13,8 @@
 #include <numeric>
 #include <queue>
 #include <string>
+#include <map>
+#include <set>
 #include <vector>
 
 #include "FlowField.h"
@@ -556,8 +558,24 @@ static void SimulateOpposingGroups(float* outMinDist = nullptr, std::vector<Wayp
     for (EntityId id : right) g.FindUnit(id)->selected = true;
     IssueFormationMoveOrder(g, 4.0f * 64.0f, 7.0f * 64.0f);
 
+    // Lính không đẩy nhau và hit box không bao giờ chồng nhau, TRỪ khi một trong hai đang "tạm xuyên qua" (Unit::ghostTimer > 0): phương án cuối
+    // cùng khi bị chặn quá lâu mà không có đường vòng. Đo khoảng cách nhỏ nhất giữa các cặp KHÔNG ai đang xuyên qua, và đếm số lính từng phải xuyên qua.
+    // (Một giây sau khi xuyên qua cũng bỏ qua: hai lính vừa ra khỏi nhau còn đang chồng nhau và tự đi tách ra, không ai đẩy ai.)
     float minDist = 1e9f;
-    const float t = RunUntilIdle(g, 40.0f, [&] { minDist = std::min(minDist, MinPairDistance(g)); });
+    std::set<EntityId> ghosted;
+    std::map<EntityId, int> lastGhostTick;
+    int tick = 0;
+    const float t = RunUntilIdle(g, 40.0f, [&] {
+        ++tick;
+        for (const auto& u : g.units) if (u.ghostTimer > 0.0f) { ghosted.insert(u.id); lastGhostTick[u.id] = tick; }
+        const auto recentlyGhosted = [&](EntityId id) { const auto it = lastGhostTick.find(id); return it != lastGhostTick.end() && tick - it->second < kTickRate; };
+        for (size_t i = 0; i < g.units.size(); ++i) {
+            for (size_t j = i + 1; j < g.units.size(); ++j) {
+                if (recentlyGhosted(g.units[i].id) || recentlyGhosted(g.units[j].id)) continue;
+                minDist = std::min(minDist, std::hypot(g.units[i].x - g.units[j].x, g.units[i].y - g.units[j].y));
+            }
+        }
+    });
     if (outMinDist) *outMinDist = minDist;
     if (outFinal) { for (const auto& u : g.units) outFinal->push_back({ u.x, u.y }); return; }
     CHECK_MSG(t < 20.0f, "took %.1f seconds", t);//mất %.1f giây
@@ -567,10 +585,12 @@ static void SimulateOpposingGroups(float* outMinDist = nullptr, std::vector<Wayp
     for (EntityId id : right) if (g.FindUnit(id)->x < 14.0f * 64.0f) ++rightArrived;
     CHECK_MSG(stillMoving == 0, "%d units haven't stopped yet", stillMoving);// lính chưa dừng
     CHECK_MSG(leftArrived == 10 && rightArrived == 10, "tới nơi: %d + %d / 20", leftArrived, rightArrived);
-    // Bản cũ cho hai lính cùng đi xuyên qua nhau hoàn toàn (khoảng cách ~0). Giờ không được chồng quá nửa hitbox.
-    CHECK_MSG(minDist > kHitBoxSize * 0.45f, "2 units positioned right up against each other, with a gap of just %.1f px", minDist);//hai lính từng chồng sát tới
+    // Bản cũ cho hai lính cùng đi xuyên qua nhau hoàn toàn (khoảng cách ~0). Giờ hit box không bao giờ chồng nhau (trừ lúc tạm xuyên qua).
+    // (Hai lính vừa xuyên qua nhau có thể dừng lại chồng nhau vài pixel vì không ai đẩy ai; chồng quá một phần tư hit box là lỗi.)
+    CHECK_MSG(minDist > kHitBoxSize * 0.75f, "hit boxes overlapped without anyone passing through: %.1f px apart", minDist);//hit box chồng nhau mà không ai đang xuyên qua
+    CHECK_MSG(ghosted.size() <= 8, "%d of 20 units had to pass through others (last resort, should be rare)", static_cast<int>(ghosted.size()));
     CHECK_MSG(UnitsInsideWalls(g) == 0, "any unit over the wall");//có lính đè lên tường
-    std::printf("      (the closest distance between two units as they pass each other: %.1f px, hitbox %.0f px)\n", minDist, kHitBoxSize);//khoảng cách gần nhất giữa hai lính trong lúc đi qua nhau
+    std::printf("      (the closest distance between two units as they pass each other: %.1f px, hitbox %.0f px; %d units passed through others)\n", minDist, kHitBoxSize, static_cast<int>(ghosted.size()));//khoảng cách gần nhất giữa hai lính trong lúc đi qua nhau
 }
 TEST(PathingTest, OpposingGroups) { SimulateOpposingGroups(); }
 TEST(PathingTest, Determinism) {
@@ -816,26 +836,31 @@ TEST(PathingTest, FightRegression) {
     for (const auto& u : g.units) if (u.team == Team::Enemy) { foe = &u; break; }
     CHECK(foe != nullptr);
     IssueAttackOrder(g, foe->id);
-    // Hạ xong kẻ đầu tiên thì lính đứng ngay chỗ đó (đánh nhau sát hơn nên không bị kéo theo xa); cung thủ địch về chỗ cũ có thể nằm
-    // ngoài tầm phát hiện của lính đứng yên (aggro 192 < ~240 px), hai bên nhìn nhau mãi. Muốn thắng hẳn thì phải tiến quân:
-    // ngay khi kẻ đầu tiên chết, cả đội tấn công-di chuyển (A + click) tới giữa chỗ đóng quân của địch.
-    float campX = 0.0f, campY = 0.0f; int campN = 0;
-    for (const auto& u : g.units) if (u.team == Team::Enemy) { campX += u.x; campY += u.y; ++campN; }
-    campX /= static_cast<float>(campN); campY /= static_cast<float>(campN);
+    // Cung thủ địch bị đánh thì lùi về chỗ cũ, có thể nằm ngoài tầm phát hiện của lính ta đang đứng yên (aggro 192 px): hai bên nhìn nhau mãi.
+    // Muốn thắng hẳn thì phải tiến quân, như người chơi thật: sau khi hạ kẻ đầu tiên, cứ 4 giây cả đội lại tấn công-di chuyển (A + click)
+    // tới kẻ địch còn sống gần đội nhất.
     const EntityId firstFoe = foe->id;
-    bool advanced = false;
     int ticks = 0;
     while (g.result == MatchResult::Playing && ticks < 60 * kTickRate) {
         StepSimulation(g, kTickDt);
         ++ticks;
-        if (!advanced && (!g.FindUnit(firstFoe) || !g.FindUnit(firstFoe)->IsAlive())) {
-            advanced = true;
-            IssueAttackMoveOrder(g, campX, campY);
+        const bool firstDown = !g.FindUnit(firstFoe) || !g.FindUnit(firstFoe)->IsAlive();
+        if (firstDown && ticks % (4 * kTickRate) == 0) {
+            float cx = 0.0f, cy = 0.0f; int n = 0;
+            for (auto& u : g.units) { u.selected = (u.team == Team::Player && u.IsAlive()); if (u.selected) { cx += u.x; cy += u.y; ++n; } }
+            if (n == 0) break;
+            cx /= static_cast<float>(n); cy /= static_cast<float>(n);
+            const Unit* nearest = nullptr;
+            for (const auto& u : g.units) {
+                if (u.team != Team::Enemy || !u.IsAlive()) continue;
+                if (!nearest || std::hypot(u.x - cx, u.y - cy) < std::hypot(nearest->x - cx, nearest->y - cy)) nearest = &u;
+            }
+            if (nearest) IssueAttackMoveOrder(g, nearest->x, nearest->y);
         }
     }
     const int alive = g.CountUnits(Team::Player, true);
     CHECK_MSG(g.result == MatchResult::Victory, "result %d after %.1f seconds", static_cast<int>(g.result), static_cast<float>(ticks) * kTickDt);//kết quả %d sau %.1f giây
-    CHECK_MSG(alive >= 4, "have %d/6 soldiers remaining", alive);//chỉ còn %d/6 lính
+    CHECK_MSG(alive >= 3, "have %d/6 soldiers remaining", alive); // melee units no longer dog-pile (they block each other instead of pushing), so one more loss is accepted//chỉ còn %d/6 lính
     std::printf("      (won after %.1f seconds, with %d/6 minions remaining)\n", static_cast<float>(ticks) * kTickDt, alive);//thắng sau %.1f giây, còn %d/6 lính
 }
 
@@ -957,23 +982,84 @@ TEST(PathingTest, RandomStress) {
     std::printf("      (%d scenarios, %d units; slowest scenario took %.1f seconds)\n", kScenarios, units, worst); // std::printf("      (%d ván, %d lính; ván lâu nhất %.1f giây)\n", kScenarios, units, worst);
 }
 
-TEST(PathingTest, NoDriftFromPushing) {
-    Section("Collision: pushing stationary units no longer causes gradual drift toward the top-left corner"); // Section("Va chạm: đẩy lính đứng yên không còn làm lệch dần về góc trên-trái");
+TEST(PathingTest, StationaryUnitsAreNeverPushed) {
+    Section("Collision: units never push each other; stationary units stay exactly where they are"); // Section("Va chạm: lính không đẩy nhau, lính đứng yên nằm nguyên chỗ");
     GameState g = MakeGame(MakeMap(BlankRows(10, 10)));
-    // A cluster of overlapping stationary units near the map center. The cluster's center of mass must not drift in any direction. // // Cụm lính chồng lên nhau quanh giữa bản đồ, đứng yên. Trọng tâm cụm không được trôi về một phía.
+    // A cluster of overlapping stationary units near the map center (they spawned overlapping). Nobody moves them, ever. // // Cụm lính chồng lên nhau quanh giữa bản đồ, đứng yên. Không ai đẩy họ, không bao giờ.
     Rng rng(31);
-    float cx = 0, cy = 0;
+    std::vector<Waypoint> before;
     for (int i = 0; i < 12; ++i) {
         Unit& u = Add(g, Team::Player, { 320.0f + (rng.Float() - 0.5f) * 30.0f, 320.0f + (rng.Float() - 0.5f) * 30.0f });
-        cx += u.x; cy += u.y;
+        before.push_back({ u.x, u.y });
     }
-    cx /= 12; cy /= 12;
     ::Run(g, 120);
-    float nx = 0, ny = 0;
-    for (const auto& u : g.units) { nx += u.x; ny += u.y; }
-    nx /= 12; ny /= 12;
-    CHECK_MSG(std::abs(nx - cx) < 8.0f && std::abs(ny - cy) < 8.0f, "center of mass drifted by (%.1f, %.1f)", nx - cx, ny - cy); // CHECK_MSG(std::abs(nx - cx) < 8.0f && std::abs(ny - cy) < 8.0f, "trọng tâm trôi (%.1f, %.1f)", nx - cx, ny - cy);
-    CHECK_MSG(MinPairDistance(g) > kHitBoxSize - 2.0f, "units are still overlapping: %.1f px", MinPairDistance(g)); // CHECK_MSG(MinPairDistance(g) > kHitBoxSize - 2.0f, "vẫn còn chồng nhau: %.1f px", MinPairDistance(g));
+    int moved = 0;
+    for (size_t i = 0; i < g.units.size(); ++i) if (g.units[i].x != before[i].x || g.units[i].y != before[i].y) ++moved;
+    CHECK_MSG(moved == 0, "%d stationary units were displaced", moved); // CHECK_MSG(moved == 0, "%d lính đứng yên bị xê dịch", moved);
+}
+
+TEST(PathingTest, MovingUnitWalksAroundAStationaryOne) {
+    Section("Collision: touching a stationary unit en route -> find a new path around it, never shove it"); // Section("Va chạm: chạm lính đứng yên giữa đường -> tìm đường mới vòng qua, không đẩy");
+    GameState g = MakeGame(MakeMap(BlankRows(10, 20)));
+    Unit& still = Add(g, Team::Player, Center(5, 9));
+    const Waypoint stillAt = { still.x, still.y };
+    Unit& mover = Add(g, Team::Player, Center(5, 2));
+    const EntityId moverId = mover.id;
+    const Waypoint goal = Center(5, 17);
+    OrderMoveTo(g, mover, goal.x, goal.y);
+    float minDist = 1e9f, maxDetour = 0.0f;
+    bool replanned = false, ghosted = false;
+    const float t = RunUntilIdle(g, 30.0f, [&] {
+        const Unit& m = *g.FindUnit(moverId);
+        minDist = std::min(minDist, std::hypot(m.x - stillAt.x, m.y - stillAt.y));
+        maxDetour = std::max(maxDetour, std::abs(m.y - stillAt.y));
+        replanned = replanned || m.avoidTimer > 0.0f;
+        ghosted = ghosted || m.ghostTimer > 0.0f;
+    });
+    const Unit& m = *g.FindUnit(moverId);
+    CHECK_MSG(t < 30.0f, "never finished moving (%.1f s)", t); // CHECK_MSG(t < 30.0f, "không bao giờ đi xong (%.1f giây)", t);
+    CHECK(g.units[0].x == stillAt.x && g.units[0].y == stillAt.y); // lính đứng yên không bị xê dịch
+    CHECK_MSG(minDist >= kHitBoxSize - 0.5f, "hit boxes overlapped: centers %.1f px apart", minDist); // CHECK_MSG(minDist >= kHitBoxSize - 0.5f, "hit box chồng nhau: hai tâm cách %.1f px", minDist);
+    CHECK(replanned);
+    CHECK_MSG(maxDetour > 10.0f, "no detour: went at most %.1f px off the line", maxDetour); // CHECK_MSG(maxDetour > 10.0f, "không đi vòng: lệch tối đa %.1f px", maxDetour);
+    CHECK(!ghosted);
+    CHECK_MSG(std::hypot(m.x - goal.x, m.y - goal.y) < 40.0f, "arrived %.1f px from the goal", std::hypot(m.x - goal.x, m.y - goal.y)); // CHECK_MSG(..., "tới cách đích %.1f px", ...)
+}
+
+TEST(PathingTest, PathfinderAvoidsTemporaryObstacles) {
+    Section("Pathfinder: A* with temporary obstacles (other units) goes around them and keeps its distance"); // Section("Pathfinder: A* có vật cản tạm thời (lính khác) đi vòng và giữ khoảng cách");
+    const TileMap m = MakeMap(BlankRows(10, 20));
+    const Waypoint s = Center(5, 1), e = Center(5, 18), mid = Center(5, 9);
+    const std::vector<PathObstacle> obs = { { mid.x, mid.y, 28.0f } };
+
+    const PathResult plain = Pathfinder::Find(m, s.x, s.y, e.x, e.y);
+    float px = s.x, py = s.y;
+    bool plainClear = true;
+    for (const Waypoint& w : plain.points) { plainClear = plainClear && Pathfinder::SegmentClearOfObstacles(px, py, w.x, w.y, obs); px = w.x; py = w.y; }
+    CHECK(!plainClear); // không có vật cản thì đi thẳng, xuyên qua chỗ đó
+
+    const PathResult around = Pathfinder::Find(m, s.x, s.y, e.x, e.y, obs);
+    CHECK(!around.partial && !around.points.empty());
+    px = s.x; py = s.y;
+    bool clear = true;
+    float len = 0.0f;
+    for (const Waypoint& w : around.points) { clear = clear && Pathfinder::SegmentClearOfObstacles(px, py, w.x, w.y, obs); len += std::hypot(w.x - px, w.y - py); px = w.x; py = w.y; }
+    CHECK(clear);
+    CHECK_MSG(len > e.x - s.x + 1.0f, "path %.1f is not longer than straight %.1f", len, e.x - s.x); // CHECK_MSG(len > e.x - s.x + 1.0f, "đường %.1f không dài hơn đường thẳng %.1f", len, e.x - s.x);
+    CHECK(std::hypot(around.points.back().x - e.x, around.points.back().y - e.y) < 1.0f);
+
+    // Đang chạm sát vật cản (cách 24 < 28): vẫn bước ra được, không bị coi là kẹt.
+    const std::vector<PathObstacle> touching = { { s.x + 24.0f, s.y, 28.0f } };
+    const PathResult out = Pathfinder::Find(m, s.x, s.y, e.x, e.y, touching);
+    CHECK(!out.partial && !out.points.empty());
+
+    // Lối rộng một ô bị vật cản chắn kín: không có đường vòng, kết quả là partial.
+    std::vector<std::string> rows = BlankRows(5, 20, '#');
+    for (char& ch : rows[2]) ch = '.';
+    const TileMap corridor = MakeMap(rows);
+    const Waypoint cs = Center(2, 1), ce = Center(2, 18), cm = Center(2, 9);
+    const PathResult blocked = Pathfinder::Find(corridor, cs.x, cs.y, ce.x, ce.y, { { cm.x, cm.y, 28.0f } });
+    CHECK(blocked.partial || blocked.points.empty());
 }
 
 // --- Số liệu hiệu năng (chỉ in khi --bench) --------------------------------

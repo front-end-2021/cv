@@ -751,68 +751,102 @@ TEST(StopHoldKeys, RestartResetsArmedMode) {
 }
 
 // ===========================================================================
-// 5. Va chạm: lính giữ vị trí không bị đẩy lệch hẳn như lính đứng yên thường
+// 5. Chạm nhau: lính KHÔNG đẩy nhau; chạm lính khác giữa đường thì tìm đường mới
 // ===========================================================================
 namespace {
-    // Hai lính chồng lên nhau 10px theo trục x (lính đẩy nhau bằng HIT BOX, nên "chồng" nghĩa là hit box chồng nhau):
-    // a ở (500,500), b ở (500 + kHitBoxSize - 10, 500).
-    constexpr float kRigBx = 500.0f + kHitBoxSize - 10.0f;
-    struct CollisionRig {
-        GameState g = OpenGame();
-        EntityId a = kNoEntity, b = kNoEntity;
-        CollisionRig() {
-            a = Spawn(g, Team::Player, { 500.0f, 500.0f }, "Soldier");
-            b = Spawn(g, Team::Player, { kRigBx, 500.0f }, "Soldier");
+    // Chạy `seconds` giây, mỗi tick gọi perTick(). Trả về khoảng cách tâm nhỏ nhất giữa hai lính a, b trong suốt lúc chạy.
+    float RunTrackingMinDistance(GameState& g, EntityId a, EntityId b, float seconds, const std::function<void()>& perTick = nullptr) {
+        float minDist = 1e9f;
+        const int ticks = static_cast<int>(seconds * static_cast<float>(kTickRate));
+        for (int i = 0; i < ticks; ++i) {
+            StepSimulation(g, kTickDt);
+            minDist = std::min(minDist, Dist(U(g, a), U(g, b)));
+            if (perTick) perTick();
         }
-        void MakeMoving(EntityId id) { U(g, id).path.assign({ Waypoint{ 800.0f, 500.0f } }); } // đang đi ra xa
-    };
+        return minDist;
+    }
 }
 
-TEST(HoldCollisions, IdleUnitStillYieldsEntirelyToMover_Control) {
-    CollisionRig r;
-    r.MakeMoving(r.b);
-    ResolveUnitCollisions(r.g);
-    EXPECT_NEAR(U(r.g, r.a).x, 490.0f, 0.01f);
-    EXPECT_NEAR(U(r.g, r.b).x, kRigBx, 0.01f);
+TEST(Bumping, MovingUnitNeverShovesAnIdleOrHeldUnit) {
+    for (const bool held : { false, true }) {
+        GameState g = OpenGame();
+        const EntityId still = Spawn(g, Team::Player, { 500.0f, 500.0f }, "Soldier");
+        if (held) U(g, still).OrderHold();
+        const EntityId mover = Spawn(g, Team::Player, { 300.0f, 500.0f }, "Soldier");
+        OrderMoveTo(g, U(g, mover), 700.0f, 500.0f);                          // đi thẳng xuyên qua chỗ lính kia đứng
+        const float minDist = RunTrackingMinDistance(g, still, mover, 8.0f);
+        EXPECT_EQ(U(g, still).x, 500.0f) << (held ? "held" : "idle");      // không nhích dù chỉ một pixel
+        EXPECT_EQ(U(g, still).y, 500.0f) << (held ? "held" : "idle");
+        EXPECT_GE(minDist, kHitBoxSize - 0.5f) << "hit box không bao giờ chồng nhau";
+        EXPECT_GT(U(g, mover).x, 650.0f) << "đã vòng qua và đi tiếp tới đích";
+    }
 }
 
-TEST(HoldCollisions, HeldUnitIsNotShovedEntirelyByAMover) {
-    CollisionRig r;
-    U(r.g, r.a).OrderHold();
-    r.MakeMoving(r.b);
-    ResolveUnitCollisions(r.g);
-    EXPECT_NEAR(U(r.g, r.a).x, 495.0f, 0.01f);     // chỉ nhường một nửa
-    EXPECT_NEAR(U(r.g, r.b).x, kRigBx + 5.0f, 0.01f);
-    EXPECT_NEAR(U(r.g, r.a).y, 500.0f, 0.01f);
-    EXPECT_NEAR(U(r.g, r.b).y, 500.0f, 0.01f);
+TEST(Bumping, TouchingUnitFindsANewPathAroundTheOtherOne) {
+    GameState g = OpenGame();
+    const EntityId still = Spawn(g, Team::Player, { 500.0f, 500.0f }, "Soldier");
+    const EntityId mover = Spawn(g, Team::Player, { 300.0f, 500.0f }, "Soldier");
+    OrderMoveTo(g, U(g, mover), 700.0f, 500.0f);
+    bool replanned = false;
+    float maxDetour = 0.0f;
+    RunTrackingMinDistance(g, still, mover, 8.0f, [&] {
+        if (U(g, mover).avoidTimer > 0.0f) replanned = true;                // chạm nhau => xin đường mới tránh lính kia
+        maxDetour = std::max(maxDetour, std::abs(U(g, mover).y - 500.0f));
+    });
+    EXPECT_TRUE(replanned);
+    EXPECT_GT(maxDetour, 10.0f) << "đường mới đi vòng qua, không xuyên thẳng";
+    EXPECT_NEAR(U(g, mover).x, 700.0f, 40.0f);
+    EXPECT_EQ(U(g, mover).ghostTimer, 0.0f) << "ngoài đất trống có đường vòng: không cần xuyên qua nhau";
 }
 
-TEST(HoldCollisions, IdleUnitYieldsEntirelyToHeldUnit) {
-    CollisionRig r;
-    U(r.g, r.a).OrderHold();
-    ResolveUnitCollisions(r.g);
-    EXPECT_NEAR(U(r.g, r.a).x, 500.0f, 0.01f);
-    EXPECT_NEAR(U(r.g, r.b).x, kRigBx + 10.0f, 0.01f);
+TEST(Bumping, TwoUnitsHeadOnPassWithoutOverlapping) {
+    GameState g = OpenGame();
+    const EntityId a = Spawn(g, Team::Player, { 300.0f, 500.0f }, "Soldier");
+    const EntityId b = Spawn(g, Team::Player, { 700.0f, 500.0f }, "Soldier");
+    OrderMoveTo(g, U(g, a), 700.0f, 500.0f);
+    OrderMoveTo(g, U(g, b), 300.0f, 500.0f);
+    bool anyGhost = false;
+    const float minDist = RunTrackingMinDistance(g, a, b, 10.0f, [&] { if (U(g, a).ghostTimer > 0.0f || U(g, b).ghostTimer > 0.0f) anyGhost = true; });
+    EXPECT_GE(minDist, kHitBoxSize - 0.5f);
+    EXPECT_FALSE(anyGhost);
+    EXPECT_NEAR(U(g, a).x, 700.0f, 40.0f);
+    EXPECT_NEAR(U(g, b).x, 300.0f, 40.0f);
 }
 
-TEST(HoldCollisions, TwoHeldUnitsSplitTheOverlap) {
-    CollisionRig r;
-    U(r.g, r.a).OrderHold();
-    U(r.g, r.b).OrderHold();
-    ResolveUnitCollisions(r.g);
-    EXPECT_NEAR(U(r.g, r.a).x, 495.0f, 0.01f);
-    EXPECT_NEAR(U(r.g, r.b).x, kRigBx + 5.0f, 0.01f);
+TEST(Bumping, AlreadyOverlappingUnitsCanWalkApartWithoutShoving) {
+    GameState g = OpenGame();
+    const EntityId still = Spawn(g, Team::Player, { 500.0f, 500.0f }, "Soldier");
+    const EntityId mover = Spawn(g, Team::Player, { 510.0f, 500.0f }, "Soldier");   // hit box chồng nhau từ đầu (ví dụ vừa xuất hiện)
+    OrderMoveTo(g, U(g, mover), 700.0f, 500.0f);
+    ::RunSeconds(g, 4.0f);
+    EXPECT_EQ(U(g, still).x, 500.0f);
+    EXPECT_EQ(U(g, still).y, 500.0f);
+    EXPECT_NEAR(U(g, mover).x, 700.0f, 40.0f) << "lính chồng sẵn vẫn được đi ra xa, không bị kẹt";
 }
 
-TEST(HoldCollisions, HeldUnitNeverPushedIntoWalls) {
-    // Lính giữ vị trí sát tường bị lính khác đẩy: vẫn không được lọt vào tường.
-    GameState g = MakeGame(MakeMap({ "##########", "#........#", "#........#", "#........#", "##########" }));
-    const EntityId a = Spawn(g, Team::Player, Center(2, 1), "Soldier");
-    const EntityId b = Spawn(g, Team::Player, { Center(2, 1).x + 30.0f, Center(2, 1).y }, "Soldier");
-    U(g, a).OrderHold();
-    U(g, b).path.assign({ Waypoint{ Center(2, 1).x - 30.0f, Center(2, 1).y } }); // đi xuyên qua a, ép a vào tường
-    ::Run(g, 60);
+TEST(Bumping, UnitsHeadOnInAOneTileGapDoNotDeadlock) {
+    // Lối rộng đúng một ô: hai lính đối đầu không có đường vòng. Họ chờ rồi tạm xuyên qua nhau, tuyệt đối không ai đẩy ai.
+    GameState g = MakeGame(MakeMap({ "##########################", "##########################", "..........................", "##########################", "##########################" }));
+    const EntityId a = Spawn(g, Team::Player, Center(2, 2), "Soldier");
+    const EntityId b = Spawn(g, Team::Player, Center(2, 22), "Soldier");
+    OrderMoveTo(g, U(g, a), Center(2, 22).x, Center(2, 22).y);
+    OrderMoveTo(g, U(g, b), Center(2, 2).x, Center(2, 2).y);
+    ::RunSeconds(g, 25.0f);
+    EXPECT_NEAR(U(g, a).x, Center(2, 22).x, 70.0f);
+    EXPECT_NEAR(U(g, b).x, Center(2, 2).x, 70.0f);
     EXPECT_EQ(UnitsInsideWalls(g), 0);
+}
+
+TEST(Bumping, ChasingUnitBlockedByAnAllyStillReachesItsTarget) {
+    GameState g = OpenGame();
+    const EntityId foe = Spawn(g, Team::Enemy, Center(8, 12), "Grunt");
+    U(g, foe).OrderHold();
+    const EntityId ally = Spawn(g, Team::Player, { Center(8, 12).x - 60.0f, Center(8, 12).y }, "Soldier");   // đồng đội đang đứng chắn đường
+    U(g, ally).OrderHold();
+    const EntityId s = Spawn(g, Team::Player, Center(8, 8), "Soldier");
+    U(g, s).OrderAttack(foe, false);
+    EXPECT_GE(RunUntil(g, 10.0f, [&] { return U(g, s).state == UnitState::Attack; }), 0.0f) << "vòng qua đồng đội rồi đánh được";
+    EXPECT_EQ(U(g, ally).x, Center(8, 12).x - 60.0f);
 }
 
 // ===========================================================================
@@ -1708,16 +1742,17 @@ TEST(HitBox, WorkerHuntsADeerFromHitBoxReach) {
     EXPECT_GE(RunUntil(g, 10.0f, [&] { return !Alive(g, deer) || U(g, deer).HpValue < U(g, deer).HpMax; }), 0.0f) << "đánh trúng từ tầm đó";
 }
 
-TEST(HitBox, UnitsPushEachOtherByHitBoxNotByDrawCell) {
+TEST(HitBox, UnitsBlockEachOtherByHitBoxNotByDrawCell) {
+    // Lính cản nhau bằng hit box (24 px), không phải ô vẽ (40 px): đi sát nhau tới khi hit box chạm hit box, ô vẽ được chồng lên nhau.
     GameState g = OpenGame();
-    const EntityId a = Spawn(g, Team::Player, { 500.0f, 500.0f }, "Soldier");
-    const EntityId b = Spawn(g, Team::Player, { 530.0f, 500.0f }, "Soldier");   // 30 px: ô vẽ chồng nhau (< 40) nhưng hit box (24) chưa chạm
-    ResolveUnitCollisions(g);
-    EXPECT_NEAR(Dist(U(g, a), U(g, b)), 30.0f, 0.01f) << "hit box chưa chạm thì không ai bị đẩy";
-    U(g, b).x = 510.0f;                                                         // hit box chồng nhau
-    for (int i = 0; i < 4; ++i) ResolveUnitCollisions(g);
-    EXPECT_NEAR(Dist(U(g, a), U(g, b)), kHitBoxSize, 1.0f) << "tách tới khi hit box vừa chạm nhau";
-    EXPECT_LT(Dist(U(g, a), U(g, b)), kSquareSize) << "ô vẽ vẫn được chồng lên nhau";
+    const EntityId still = Spawn(g, Team::Player, { 500.0f, 500.0f }, "Soldier");
+    U(g, still).OrderHold();
+    const EntityId mover = Spawn(g, Team::Player, { 400.0f, 500.0f }, "Soldier");
+    U(g, mover).path.assign({ Waypoint{ 600.0f, 500.0f } });                      // đi thẳng vào lính kia, không có đường vòng (chưa xin)
+    for (int i = 0; i < 20; ++i) StepSimulation(g, kTickDt);
+    EXPECT_NEAR(Dist(U(g, still), U(g, mover)), kHitBoxSize, 0.5f) << "dừng đúng chỗ hai hit box chạm nhau";
+    EXPECT_LT(Dist(U(g, still), U(g, mover)), kSquareSize) << "ô vẽ vẫn được chồng lên nhau";
+    EXPECT_EQ(U(g, still).x, 500.0f);
 }
 
 TEST(HitBox, ArrowsFlyBetweenHitBoxes) {

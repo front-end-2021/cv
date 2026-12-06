@@ -37,6 +37,8 @@ namespace {
             if (IsMoving(u)) StopMoving(u);
             j.moveIssued = false;
             j.failures = 0;
+            j.softFailures = 0;
+            j.blockedByUnits = false;
             j.retryTimer = 0.0f;
             return true;
         }
@@ -45,7 +47,15 @@ namespace {
         // Đứng yên mà chưa tới nơi. Nếu vừa đi xong một chuyến thì chuyến đó thất bại (không có đường, bị chặn...).
         if (j.moveIssued) {
             j.moveIssued = false;
-            ++j.failures;
+            if (j.blockedByUnits) {
+                // Bị lính khác chắn chỗ làm việc (đông người quanh mỏ / kho): không phải đường hỏng, chỉ cần chờ rồi thử điểm tiếp cận khác
+                // (FindApproachPoint tránh ô đang đông). Chờ mãi mà vẫn không được mới tính là thất bại.
+                j.blockedByUnits = false;
+                if (++j.softFailures >= kJobMaxSoftFailures) { ++j.failures; j.softFailures = 0; }
+            }
+            else {
+                ++j.failures;
+            }
             j.retryTimer = kJobRetryDelay;
         }
         if (j.failures >= kJobMaxFailures) {
@@ -212,12 +222,15 @@ bool FindApproachPoint(const GameState& g, const Unit& u, const Footprint& fp, W
     auto consider = [&](int r, int c, float sx, float sy) {
         if (!g.map.IsWalkableTile(r, c)) return;
         const Waypoint p = { (static_cast<float>(c) + 0.5f) * ts, (static_cast<float>(r) + 0.5f) * ts };
-        // Mỗi lính khác (còn sống, không phải thợ này) đang đứng quanh ô cộng thêm "phí chen chúc".
+        // Mỗi lính khác (còn sống, không phải thợ này) đang đứng quanh ô, HOẶC đang đi tới đúng ô đó (lính không đẩy nhau: hai thợ cùng nhắm một
+        // ô thì một người đứng chờ), cộng thêm "phí chen chúc".
         float crowd = 0.0f;
         for (const auto& o : g.units) {
-            if (o.id != u.id && o.IsAlive() && std::hypot(o.x - p.x, o.y - p.y) < ts * 0.5f) crowd += 1.0f;
+            if (o.id == u.id || !o.IsAlive()) continue;
+            if (std::hypot(o.x - p.x, o.y - p.y) < ts * 0.5f || (o.hasMoveGoal && std::hypot(o.moveGoal.x - p.x, o.moveGoal.y - p.y) < ts * 0.5f)) crowd += 1.0f;
         }
-        const float score = std::hypot(p.x - u.x, p.y - u.y) + crowd * ts * 0.7f;
+        // Lính không còn đẩy nhau nên một điểm đã có thợ đứng thì thợ khác không đứng được: phạt nặng (hơn cả đi vòng sang cạnh khác của mỏ/kho).
+        const float score = std::hypot(p.x - u.x, p.y - u.y) + crowd * ts * 2.0f;
         if (score < best) {
             best = score;
             out = p;

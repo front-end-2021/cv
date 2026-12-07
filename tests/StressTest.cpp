@@ -1,14 +1,3 @@
-// Stress mô phỏng: chạy nhiều ván NGẪU NHIÊN (bản đồ có tường, khe hẹp, vật cản; 1–3 nhóm tới 24 lính; lệnh đi tới điểm bất kỳ)
-// rồi kiểm các bất biến. Nặng hơn TestRandomStress trong PathingTests.cpp: số ván và seed chỉnh được.
-//
-//   StressTest [số_ván=300] [seed=987654321]
-//   ./build/Debug/StressTest
-// Thoát mã khác 0 nếu có vi phạm bất biến:
-//   - có lính đè lên tường (hitbox 40px chồng lên ô nước/đá)
-//   - toạ độ không hợp lệ (NaN / vô cực)
-//   - lệnh đi không kết thúc sau 90 giây mô phỏng (chạy mãi / xoay vòng)
-//   - hàng đợi tìm đường còn yêu cầu khi mọi lính đã dừng
-// Các con số "lệch khỏi vị trí đội hình" chỉ để tham khảo, không làm test thất bại (xem ROADMAP, mục nợ kỹ thuật số 3).
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
@@ -57,7 +46,6 @@ TEST(SimulationStress, RandomMapsAndFormationMoves) {
     for (int sc = 0; sc < g_config.scenarios; ++sc) {
         SCOPED_TRACE("Scenario: " + std::to_string(sc) + " | Base Seed: " + std::to_string(g_config.seed));
 
-        // --- Dựng bản đồ ngẫu nhiên ---
         const int rows = rng.Int(14, 40), cols = rng.Int(18, 50);
         std::vector<std::string> R(static_cast<size_t>(rows), std::string(static_cast<size_t>(cols), '.'));
         const int density = rng.Int(5, 30);
@@ -93,7 +81,6 @@ TEST(SimulationStress, RandomMapsAndFormationMoves) {
             return false;
             };
 
-        // --- Tạo 1-3 nhóm lính và phát lệnh di chuyển ---
         const int nGroups = rng.Int(1, 3);
         std::vector<std::vector<EntityId>> groups(static_cast<size_t>(nGroups));
         for (int gi = 0; gi < nGroups; ++gi) {
@@ -118,7 +105,6 @@ TEST(SimulationStress, RandomMapsAndFormationMoves) {
         }
         totalUnits += static_cast<int>(g.units.size());
 
-        // --- Chạy mô phỏng tối đa 90s ---
         const int maxTicks = 90 * kTickRate;
         int t = 0;
         for (; t < maxTicks; ++t) {
@@ -142,7 +128,6 @@ TEST(SimulationStress, RandomMapsAndFormationMoves) {
         }
         if (!g.pathQueue.empty()) ++queueLeft;
 
-        // --- Thu thập chỉ số tham khảo ---
         for (const auto& og : ownGoal) {
             const Unit* u = g.FindUnit(og.first);
             if (!u || Moving(*u)) continue;
@@ -155,7 +140,6 @@ TEST(SimulationStress, RandomMapsAndFormationMoves) {
         }
     }
 
-    // Lưu số liệu tham khảo vào báo cáo của GoogleTest
     RecordProperty("total_scenarios", g_config.scenarios);
     RecordProperty("total_units", totalUnits);
     RecordProperty("longest_seconds", std::to_string(worst));
@@ -165,7 +149,6 @@ TEST(SimulationStress, RandomMapsAndFormationMoves) {
     std::printf("match=%d  Unit=%d  longest=%.1fs\n", g_config.scenarios, totalUnits, static_cast<double>(worst));
     std::printf("REFERENCE: Unreachable=%d; Displaced(>2 tiles)=%d\n", unreachableSlot, displaced);
 
-    // Kiểm tra các bất biến bắt buộc (nếu sai, RUN_ALL_TESTS() sẽ tự động trả về 1)
     EXPECT_EQ(wallViolations, 0) << "Co linh de len tuong/nuoc";
     EXPECT_EQ(nanCount, 0) << "Toa do bi NaN hoac vo cuc";
     EXPECT_EQ(timeouts, 0) << "Co van bi treo qua 90 giay mo phong";
@@ -174,7 +157,6 @@ TEST(SimulationStress, RandomMapsAndFormationMoves) {
 
 int main(int argc, char** argv) {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-    // InitGoogleTest sẽ tự động lọc bỏ các cờ --gtest_* ra khỏi argc/argv
     ::testing::InitGoogleTest(&argc, argv);
 
     if (argc > 1) g_config.scenarios = std::atoi(argv[1]);

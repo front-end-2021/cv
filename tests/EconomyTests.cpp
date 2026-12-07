@@ -1,13 +1,3 @@
-// Kiểm thử kinh tế & xây dựng (bước 4), không cần cửa sổ / SDL thật:
-//   - lớp "ô bị chiếm" của TileMap chặn A*, FlowField, va chạm; công trình/mỏ làm vật cản
-//   - đọc Data/buildings.txt, chỉ số kinh tế mới trong Data/units.txt, lệnh @gold / @mine / @building của file map
-//   - dựng ván, đặt móng (luật đặt, trừ vàng, đẩy lính ra, tính lại đường), xây dở, hủy
-//   - thợ đào mỏ -> nộp kho -> lặp lại (bảo toàn vàng), mỏ cạn, không có kho, mỏ không với tới
-//   - hàng đợi sản xuất (vàng, slot quân, hàng đợi đầy, kẹt chỗ ra quân, điểm tập kết)
-//   - lệnh chuột phải thông minh, chế độ đặt nhà và phím tắt, luật thắng/thua
-//   - mô phỏng xác định (cùng kết quả mọi lần chạy) và stress ngẫu nhiên kiểm các bất biến
-//   - cây lấy gỗ (@tree), cây lấy quả (@fruit) và sa mạc (mã ô 4): đọc map, dựng ván, thợ chặt / hái / nộp đúng kho, cây cạn
-// Chạy: EconomyTests (thêm --gtest_filter=... để chọn). Số ván stress: biến môi trường ECONOMY_STRESS_SCENARIOS.
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
@@ -42,9 +32,6 @@
 #include "game/World.h"
 
 namespace {
-    // ---------------------------------------------------------------------------
-    // Dụng cụ chung
-    // ---------------------------------------------------------------------------
     struct Rng {
         std::uint32_t s;
         explicit Rng(std::uint32_t seed) : s(seed ? seed : 1u) {}
@@ -53,7 +40,6 @@ namespace {
         bool Chance(int percent) { return Int(1, 100) <= percent; }
     };
 
-    // '.' cỏ, ',' đất, '~' nước, '#' đá, 's' sa mạc.
     TileMap MakeMap(const std::vector<std::string>& rows) {
         TileMap m;
         m.rows = static_cast<int>(rows.size());
@@ -71,7 +57,6 @@ namespace {
 
     Waypoint Center(int row, int col) { return { (static_cast<float>(col) + 0.5f) * 64.0f, (static_cast<float>(row) + 0.5f) * 64.0f }; }
 
-    // Ván trống có kinh tế bật, đủ bảng loại mặc định.
     GameState MakeGame(const TileMap& map, int gold = 1000) {
         GameState g;
         g.map = map;
@@ -91,7 +76,6 @@ namespace {
         return g.AddUnit(p.x, p.y, team, UnitIdx(g, type));
     }
 
-    // Dựng sẵn một công trình xong ngay (miễn phí).
     Building& Prebuilt(GameState& g, const char* type, int row, int col, Team team = Team::Player) {
         PlaceResult r = PlaceResult::Ok;
         Building* b = PlaceBuilding(g, BuildIdx(g, type), row, col, team, true, &r);
@@ -104,7 +88,6 @@ namespace {
     void Run(GameState& g, int ticks) { for (int i = 0; i < ticks; ++i) StepSimulation(g, kTickDt); }
     void RunSeconds(GameState& g, float seconds) { Run(g, static_cast<int>(seconds * static_cast<float>(kTickRate))); }
 
-    // Chạy tới khi pred() đúng. Trả về số giây đã chạy, hoặc -1 nếu hết maxSeconds mà vẫn chưa đúng.
     float RunUntil(GameState& g, float maxSeconds, const std::function<bool()>& pred) {
         const int maxTicks = static_cast<int>(maxSeconds * static_cast<float>(kTickRate));
         for (int t = 0; t < maxTicks; ++t) {
@@ -120,7 +103,6 @@ namespace {
         return n;
     }
 
-    // Đoạn thẳng đi được với hitbox THẬT (40px), lấy mẫu mỗi 1px (độc lập với HasLineOfSight).
     bool DenseSafe(const TileMap& m, Waypoint a, Waypoint b) {
         const float len = std::hypot(b.x - a.x, b.y - a.y);
         const int n = std::max(1, static_cast<int>(std::ceil(len)));
@@ -131,7 +113,6 @@ namespace {
         return true;
     }
 
-    // Lớp ô bị chiếm của bản đồ có khớp ĐÚNG với các công trình và mỏ đang có không (không thừa, không thiếu).
     bool OccupancyConsistent(const GameState& g) {
         std::vector<char> expected(g.map.data.size(), 0);
         auto mark = [&](const Footprint& fp) {
@@ -139,8 +120,7 @@ namespace {
                 for (int c = fp.col; c < fp.col + fp.w; ++c)
                     if (r >= 0 && c >= 0 && r < g.map.rows && c < g.map.cols) {
                         char& cell = expected[static_cast<size_t>(r) * static_cast<size_t>(g.map.cols) + static_cast<size_t>(c)];
-                        if (cell) return false; // hai thực thể chồng lên nhau
-                        cell = 1;
+                        if (cell) return false;                        cell = 1;
                     }
             return true;
             };
@@ -152,7 +132,6 @@ namespace {
         return true;
     }
 
-    // Mọi ID (lính, công trình, mỏ) khác nhau, và mỗi danh sách sắp xếp tăng dần (điều kiện của tìm nhị phân).
     bool IdsUniqueAndSorted(const GameState& g) {
         std::set<EntityId> seen;
         auto check = [&](const auto& list) {
@@ -172,7 +151,6 @@ namespace {
         return p.string();
     }
 
-    // Tìm tệp dữ liệu từ thư mục chạy hoặc vài cấp thư mục cha (chạy từ build/, từ gốc dự án...).
     std::string FindDataFile(const std::string& relative) {
         const char* prefixes[] = { "", "../", "../../", "../../../" };
         for (const char* pre : prefixes) {
@@ -193,9 +171,6 @@ namespace {
     }
 }
 
-// ===========================================================================
-// 1. Lớp "ô bị chiếm" của TileMap
-// ===========================================================================
 TEST(TileMapOccupancy, BlocksWalkabilityButNotTerrain) {
     TileMap m = MakeMap(Blank(6, 6));
     m.SetFootprintOccupied(1, 1, 2, 3, true);
@@ -204,8 +179,7 @@ TEST(TileMapOccupancy, BlocksWalkabilityButNotTerrain) {
             const bool inside = (r >= 1 && r < 4 && c >= 1 && c < 3);
             EXPECT_EQ(m.IsOccupied(r, c), inside);
             EXPECT_EQ(m.IsWalkableTile(r, c), !inside);
-            EXPECT_TRUE(m.IsTerrainWalkable(r, c)); // địa hình vẫn là cỏ
-        }
+            EXPECT_TRUE(m.IsTerrainWalkable(r, c));        }
     }
     const Waypoint inside = Center(2, 1), outside = Center(2, 4);
     EXPECT_FALSE(m.CanBoxStandAt(inside.x, inside.y, kSquareSize));
@@ -223,8 +197,7 @@ TEST(TileMapOccupancy, RockAndWaterStayBlockedWhenUnoccupied) {
     m.SetOccupied(1, 1, false);
     EXPECT_FALSE(m.IsTerrainWalkable(0, 1));
     EXPECT_FALSE(m.IsTerrainWalkable(0, 2));
-    EXPECT_FALSE(m.IsWalkableTile(0, 1)); // bỏ đánh dấu một ô khác không làm nước đi được
-    EXPECT_TRUE(m.IsWalkableTile(1, 1));
+    EXPECT_FALSE(m.IsWalkableTile(0, 1));    EXPECT_TRUE(m.IsWalkableTile(1, 1));
 }
 
 TEST(TileMapOccupancy, EmptyOverlayAndOutOfRangeAreSafe) {
@@ -233,11 +206,9 @@ TEST(TileMapOccupancy, EmptyOverlayAndOutOfRangeAreSafe) {
     EXPECT_FALSE(m.IsOccupied(0, 0));
     EXPECT_FALSE(m.IsOccupied(-1, 0));
     EXPECT_FALSE(m.IsOccupied(0, 99));
-    m.SetOccupied(-1, 0, true);   // ngoài bản đồ: bỏ qua, không cấp phát, không sập
-    m.SetOccupied(0, 99, true);
+    m.SetOccupied(-1, 0, true);    m.SetOccupied(0, 99, true);
     EXPECT_TRUE(m.occupied.empty());
-    m.SetFootprintOccupied(2, 2, 5, 5, true); // phần ngoài bản đồ bị bỏ qua
-    EXPECT_EQ(m.occupied.size(), m.data.size());
+    m.SetFootprintOccupied(2, 2, 5, 5, true);    EXPECT_EQ(m.occupied.size(), m.data.size());
     EXPECT_TRUE(m.IsOccupied(3, 3));
     EXPECT_FALSE(m.IsOccupied(1, 1));
     m.ClearOccupancy();
@@ -251,22 +222,16 @@ TEST(TileMapOccupancy, OverlayIsCopiedWithTheMap) {
     TileMap b = a;
     EXPECT_TRUE(b.IsOccupied(1, 1));
     b.SetOccupied(1, 1, false);
-    EXPECT_TRUE(a.IsOccupied(1, 1)); // bản sao độc lập
-}
+    EXPECT_TRUE(a.IsOccupied(1, 1));}
 
-// ---------------------------------------------------------------------------
-// Đường đi tôn trọng ô bị chiếm
-// ---------------------------------------------------------------------------
 TEST(OccupancyPathing, PathGoesAroundBuilding) {
     TileMap m = MakeMap(Blank(9, 12));
     const Waypoint start = Center(3, 1), goal = Center(3, 10);
 
     const PathResult open = Pathfinder::Find(m, start.x, start.y, goal.x, goal.y);
     ASSERT_FALSE(open.points.empty());
-    EXPECT_EQ(open.points.size(), 1u); // đường thẳng
-
-    m.SetFootprintOccupied(0, 5, 2, 7, true); // bức tường rộng 2 ô, cao 7 ô (hàng 0..6), chừa hai hàng cuối
-    const PathResult around = Pathfinder::Find(m, start.x, start.y, goal.x, goal.y);
+    EXPECT_EQ(open.points.size(), 1u);
+    m.SetFootprintOccupied(0, 5, 2, 7, true);    const PathResult around = Pathfinder::Find(m, start.x, start.y, goal.x, goal.y);
     ASSERT_FALSE(around.points.empty());
     EXPECT_FALSE(around.partial);
     Waypoint prev = start;
@@ -275,7 +240,6 @@ TEST(OccupancyPathing, PathGoesAroundBuilding) {
         prev = p;
     }
     EXPECT_NEAR(around.points.back().x, goal.x, 0.01f);
-    // Phải vòng xuống tận hàng 7 mới qua được.
     float lowest = 0.0f;
     for (const auto& p : around.points) lowest = std::max(lowest, p.y);
     EXPECT_GE(lowest, 7.0f * 64.0f);
@@ -290,18 +254,15 @@ TEST(OccupancyPathing, GoalInsideBuildingSnapsToAdjacentTile) {
     ASSERT_FALSE(res.points.empty());
     const Waypoint end = res.points.back();
     EXPECT_TRUE(m.IsWalkableWorld(end.x, end.y));
-    // Kết thúc ngay cạnh công trình, không đè lên.
     const Footprint fp = Footprint::Make(4, 4, 3, 3, 64.0f);
     EXPECT_LE(fp.DistanceToPoint(end.x, end.y), 64.0f);
     EXPECT_FALSE(fp.ContainsPoint(end.x, end.y));
 }
 
 TEST(OccupancyPathing, EnclosedRegionIsPartial) {
-    // Vòng công trình khép kín quanh ô (4,4): vào trong không được, A* đi tới điểm gần nhất ở ngoài.
     TileMap m = MakeMap(Blank(9, 9));
     m.SetFootprintOccupied(3, 3, 3, 3, true);
-    m.SetOccupied(4, 4, false); // ô giữa trống nhưng bị bao kín
-    const Waypoint start = Center(0, 0), inner = Center(4, 4);
+    m.SetOccupied(4, 4, false);    const Waypoint start = Center(0, 0), inner = Center(4, 4);
     const PathResult res = Pathfinder::Find(m, start.x, start.y, inner.x, inner.y);
     EXPECT_TRUE(res.partial);
     for (const auto& p : res.points) EXPECT_FALSE(Footprint::Make(3, 3, 3, 3, 64.0f).ContainsPoint(p.x, p.y));
@@ -312,20 +273,17 @@ TEST(OccupancyPathing, FlowFieldAvoidsOccupiedTiles) {
     m.SetFootprintOccupied(2, 3, 4, 2, true);
     FlowField field;
     ASSERT_TRUE(field.Build(m, 6, 6, {}));
-    EXPECT_FALSE(field.Reaches(2, 3)); // ô bị chiếm không nối vào cây
-    EXPECT_TRUE(field.Reaches(0, 0));
+    EXPECT_FALSE(field.Reaches(2, 3));    EXPECT_TRUE(field.Reaches(0, 0));
     std::vector<Waypoint> path;
     ASSERT_TRUE(field.ExtractPath(0, 4, path));
     for (const auto& p : path) EXPECT_TRUE(m.IsWalkableWorld(p.x, p.y));
-    // Dựng cây VỀ một ô đang bị chiếm: thất bại.
     FlowField bad;
     EXPECT_FALSE(bad.Build(m, 2, 3, {}));
 }
 
 TEST(OccupancyPathing, UnitsCannotWalkIntoBuilding) {
     GameState g = OpenGame(8, 14);
-    Prebuilt(g, "House", 3, 6); // 2x2 ở giữa lối đi
-    Unit& u = AddUnit(g, Team::Player, Center(3, 1), "Soldier");
+    Prebuilt(g, "House", 3, 6);    Unit& u = AddUnit(g, Team::Player, Center(3, 1), "Soldier");
     const EntityId id = u.id;
     OrderMoveTo(g, u, Center(3, 11).x, Center(3, 11).y);
     int bad = 0;
@@ -339,9 +297,6 @@ TEST(OccupancyPathing, UnitsCannotWalkIntoBuilding) {
     EXPECT_NEAR(g.FindUnit(id)->x, Center(3, 11).x, 6.0f);
 }
 
-// ===========================================================================
-// 2. Dữ liệu: Data/units.txt (chỉ số mới) và Data/buildings.txt
-// ===========================================================================
 TEST(UnitTypeEconomy, ParsesNewKeys) {
     std::istringstream in("[Peon]\nhp = 40\ncost = 55\nsupply = 2\ntraintime = 7.5\nbuildspeed = 150\ncarry = 12\n");
     UnitTypeTable t;
@@ -361,8 +316,7 @@ TEST(UnitTypeEconomy, DefaultsForUnlistedKeys) {
     ASSERT_TRUE(t.LoadFromStream(in));
     EXPECT_EQ(t.Get(0).cost, 0);
     EXPECT_EQ(t.Get(0).supply, 1);
-    EXPECT_EQ(t.Get(0).buildSpeed, 0); // không phải thợ
-    EXPECT_GT(t.Get(0).trainTime, 0.0f);
+    EXPECT_EQ(t.Get(0).buildSpeed, 0);    EXPECT_GT(t.Get(0).trainTime, 0.0f);
 }
 
 TEST(UnitTypeEconomy, RejectsBadValuesAndKeepsOldTable) {
@@ -397,11 +351,9 @@ TEST(UnitTypeEconomy, ApplyTypeCopiesEconomyStats) {
 }
 
 TEST(UnitTypeEconomy, WorkerNeverAutoFights) {
-    // Thợ có aggro = 0: không tự lao vào kẻ địch đứng gần.
     GameState g = OpenGame();
     const EntityId id = AddUnit(g, Team::Player, Center(5, 5), "Worker").id;
-    AddUnit(g, Team::Enemy, Center(5, 6), "Grunt"); // thêm lính làm mất hiệu lực mọi Unit& cũ: chỉ giữ ID
-    RunSeconds(g, 1.0f);
+    AddUnit(g, Team::Enemy, Center(5, 6), "Grunt");    RunSeconds(g, 1.0f);
     EXPECT_FALSE(g.FindUnit(id)->HasTarget());
 }
 
@@ -428,8 +380,7 @@ TEST(BuildingData, ParsesAFullFile) {
     EXPECT_EQ(k.produces[0], "Worker");
     EXPECT_EQ(k.produces[1], "Soldier");
     EXPECT_EQ(k.produces[2], "Grunt");
-    const BuildingType& h = t.Get(t.IndexOf("Hut")); // mọi khóa lấy mặc định
-    EXPECT_FALSE(h.dropoff);
+    const BuildingType& h = t.Get(t.IndexOf("Hut"));    EXPECT_FALSE(h.dropoff);
     EXPECT_TRUE(h.produces.empty());
     EXPECT_EQ(h.supply, 0);
     EXPECT_EQ(t.IndexOf("Nope"), -1);
@@ -438,23 +389,14 @@ TEST(BuildingData, ParsesAFullFile) {
 TEST(BuildingData, RejectsBadInputWithLineNumber) {
     struct Case { const char* text; const char* expectInError; };
     const Case cases[] = {
-        { "width = 3\n", "dong 1" },                          // khóa ngoài [Loại]
-        { "[A]\nwidth = 0\n", "dong 2" },
+        { "width = 3\n", "dong 1" },        { "[A]\nwidth = 0\n", "dong 2" },
         { "[A]\nwidth = 9\n", "dong 2" },
         { "[A]\nheight = x\n", "dong 2" },
         { "[A]\nhp = 0\n", "dong 2" },
         { "[A]\ncost = -5\n", "dong 2" },
         { "[A]\nbuildtime = 0\n", "dong 2" },
         { "[A]\ndropoff = maybe\n", "dong 2" },
-        { "[A]\nproduces = A, A\n", "dong 2" },               // ghi trùng
-        { "[A]\nflavour = 1\n", "dong 2" },                   // khóa lạ
-        { "[A]\nwidth = 2\nwidth = 3\n", "dong 3" },          // khai báo trùng
-        { "[A]\n[A]\n", "dong 2" },                           // loại trùng
-        { "[A B]\n", "dong 1" },                              // tên có khoảng trắng
-        { "[A\n", "dong 1" },                                 // thiếu ]
-        { "[A]\nwidth\n", "dong 2" },                         // thiếu =
-        { "# chỉ có ghi chú\n", "khong co loai" },            // rỗng
-    };
+        { "[A]\nproduces = A, A\n", "dong 2" },        { "[A]\nflavour = 1\n", "dong 2" },        { "[A]\nwidth = 2\nwidth = 3\n", "dong 3" },        { "[A]\n[A]\n", "dong 2" },        { "[A B]\n", "dong 1" },        { "[A\n", "dong 1" },        { "[A]\nwidth\n", "dong 2" },        { "# chỉ có ghi chú\n", "khong co loai" },    };
     BuildingTypeTable t;
     t.LoadBuiltInDefaults();
     const int before = t.Count();
@@ -477,8 +419,7 @@ TEST(BuildingData, ValidateChecksProducedUnits) {
 
     std::istringstream in("[Fort]\nproduces = Worker, Dragon\n");
     BuildingTypeTable bad;
-    ASSERT_TRUE(bad.LoadFromStream(in)); // đọc được (chưa biết loại đơn vị) nhưng không hợp lệ
-    std::string err;
+    ASSERT_TRUE(bad.LoadFromStream(in));    std::string err;
     EXPECT_FALSE(bad.Validate(units, &err));
     EXPECT_NE(err.find("Dragon"), std::string::npos);
 }
@@ -497,11 +438,9 @@ TEST(BuildingData, ShippedDataFilesAreConsistent) {
     ASSERT_GE(units.IndexOf("Worker"), 0);
     EXPECT_GT(units.Get(units.IndexOf("Worker")).buildSpeed, 0);
     EXPECT_EQ(units.Get(units.IndexOf("Soldier")).buildSpeed, 0);
-    // Có ít nhất một kho, một công trình cấp slot quân, một công trình đẻ lính.
     bool dropoff = false, supply = false, trains = false;
     for (const auto& b : buildings.All()) { dropoff |= b.dropoff; supply |= b.supply > 0; trains |= !b.produces.empty(); }
     EXPECT_TRUE(dropoff && supply && trains);
-    // Dữ liệu dự phòng khớp với tệp (cùng tên loại, cùng giá và kích thước).
     BuildingTypeTable builtin;
     builtin.LoadBuiltInDefaults();
     for (const auto& b : builtin.All()) {
@@ -513,9 +452,6 @@ TEST(BuildingData, ShippedDataFilesAreConsistent) {
     }
 }
 
-// ===========================================================================
-// 3. Lệnh trong file map và dựng ván
-// ===========================================================================
 TEST(MapDirectives, ParsesGoldMineAndBuilding) {
     const std::string path = WriteTempMap("ok", MapText("@gold 250\n@mine 2 3 700\n@mine 5 5\n@building Townhall 1 1\n@building Barracks 6 2 enemy\n@spawn 8.5 8.5 Worker\n@enemy 9.5 9.5"));
     TileMap m;
@@ -534,8 +470,7 @@ TEST(MapDirectives, ParsesGoldMineAndBuilding) {
     EXPECT_EQ(m.buildings[1].row, 2);
     EXPECT_EQ(m.spawns.size(), 1u);
     EXPECT_EQ(m.enemySpawns.size(), 1u);
-    EXPECT_TRUE(m.occupied.empty()); // lớp ô bị chiếm thuộc ván đang chơi, chưa dựng
-}
+    EXPECT_TRUE(m.occupied.empty());}
 
 TEST(MapDirectives, OldDirectivesStillWork) {
     const std::string path = WriteTempMap("old", MapText("@spawn 2.5 2.5 Soldier\n@spawn 3.5 2.5\n@enemy 7.5 7.5 Grunt\n@target 8.5 8.5"));
@@ -560,8 +495,7 @@ TEST(MapDirectives, InvalidDirectivesFailAndLeaveMapUntouched) {
         "@spawn 1", "@spawn a b", "@spawn 1 2 Soldier extra", "@unknown 1 2", "@",
     };
     TileMap m = MakeMap(Blank(3, 3));
-    m.startGold = 77; // dấu hiệu để biết `m` có bị đụng tới không
-    for (const char* line : bad) {
+    m.startGold = 77;    for (const char* line : bad) {
         const std::string path = WriteTempMap("bad", MapText(line));
         TileMap before = m;
         EXPECT_FALSE(LoadTileMap(path, m)) << line;
@@ -624,16 +558,13 @@ TEST(WorldInit, BuildsEconomyFromMap) {
 }
 
 TEST(WorldInit, SkipsUnplaceableThings) {
-    // Loại lạ, mỏ đè nước, công trình đè công trình khác, mỏ đè công trình: bỏ qua hết, phần hợp lệ vẫn dựng.
     GameState g;
     g.unitTypes.LoadBuiltInDefaults();
     g.map = MakeMap({ "..........", "..........", "..~~......", "..~~......", "..........", "..........", "..........", ".........." });
     g.map.buildings = { { "Castle", 0, 0, Team::Player },{ "House", 0, 5, Team::Player },{ "House", 0, 5, Team::Player },{ "Barracks", 2, 2, Team::Player } };
     g.map.mines = { { 2, 2, 100 },{ 0, 5, 100 },{ 5, 0, 100 } };
     InitializeWorld(g);
-    EXPECT_EQ(g.buildings.size(), 1u);   // chỉ House đầu tiên ở (0,5)
-    EXPECT_EQ(g.resources.size(), 1u);   // chỉ mỏ ở (5,0)
-    EXPECT_TRUE(OccupancyConsistent(g));
+    EXPECT_EQ(g.buildings.size(), 1u);    EXPECT_EQ(g.resources.size(), 1u);    EXPECT_TRUE(OccupancyConsistent(g));
 }
 
 TEST(WorldInit, RestartResetsEverythingAndKeepsIdsUnique) {
@@ -644,14 +575,11 @@ TEST(WorldInit, RestartResetsEverythingAndKeepsIdsUnique) {
     const EntityId firstHall = g.buildings[0].id;
     Unit& w = *g.FindUnit(g.units[0].id);
     OrderGather(w, g.resources[0].id);
-    ASSERT_TRUE(IssueBuildOrder(g, BuildIdx(g, "House"), 6, 6) == false); // chưa chọn thợ nào
-    RunSeconds(g, 10.0f);
+    ASSERT_TRUE(IssueBuildOrder(g, BuildIdx(g, "House"), 6, 6) == false);    RunSeconds(g, 10.0f);
     g.Gold(Team::Player) = 12345;
-    InitializeWorld(g); // chơi lại
-    EXPECT_EQ(g.Gold(Team::Player), 200);
+    InitializeWorld(g);    EXPECT_EQ(g.Gold(Team::Player), 200);
     EXPECT_EQ(g.buildings.size(), 1u);
-    EXPECT_NE(g.buildings[0].id, firstHall); // ID không bao giờ dùng lại
-    EXPECT_EQ(g.resources[0].amount, 500);
+    EXPECT_NE(g.buildings[0].id, firstHall);    EXPECT_EQ(g.resources[0].amount, 500);
     EXPECT_EQ(g.units[0].job.kind, JobKind::None);
     EXPECT_TRUE(OccupancyConsistent(g));
     EXPECT_TRUE(IdsUniqueAndSorted(g));
@@ -688,8 +616,7 @@ TEST(WorldInit, EveryShippedMapHasTwoEnemyArchersAtTheirOwnSpots) {
         for (const auto& sp : g.map.enemySpawns) {
             if (sp.unitType != "Archer") continue;
             ++archers;
-            bool placed = false; // đứng đúng điểm ghi trong map (không bị dời vì đè nước / đá / vật khác)
-            for (const auto& u : g.units) {
+            bool placed = false;            for (const auto& u : g.units) {
                 placed = placed || (u.team == Team::Enemy && u.IsRanged() && std::hypot(u.x - sp.pos.x, u.y - sp.pos.y) < 1.0f);
             }
             EXPECT_TRUE(placed) << name << " archer at " << sp.pos.x << "," << sp.pos.y;
@@ -715,15 +642,12 @@ TEST(WorldInit, Map03IsPlayable) {
     for (const auto& u : g.units) if (u.team == Team::Player) (u.IsWorker() ? workers : soldiers)++;
     EXPECT_EQ(workers, 4);
     EXPECT_EQ(soldiers, 4);
-    EXPECT_EQ(g.CountUnits(Team::Enemy, true), 5);   // 3 Grunt + 2 Archer
-    int archers = 0;
+    EXPECT_EQ(g.CountUnits(Team::Enemy, true), 5);    int archers = 0;
     for (const auto& u : g.units) if (u.team == Team::Enemy && u.IsRanged()) ++archers;
     EXPECT_EQ(archers, 2);
     EXPECT_EQ(UnitsInsideWalls(g), 0);
     EXPECT_TRUE(OccupancyConsistent(g));
-    EXPECT_LE(SupplyUsed(g, Team::Player), SupplyCap(g, Team::Player)); // còn chỗ huấn luyện thêm
-
-    // Cho cả bốn thợ đi đào mỏ gần nhất: phải kiếm được vàng thật.
+    EXPECT_LE(SupplyUsed(g, Team::Player), SupplyCap(g, Team::Player));
     for (auto& u : g.units) if (u.team == Team::Player && u.IsWorker()) OrderGather(u, g.resources[0].id);
     const int before = g.Gold(Team::Player);
     RunSeconds(g, 60.0f);
@@ -731,9 +655,6 @@ TEST(WorldInit, Map03IsPlayable) {
     EXPECT_EQ(UnitsInsideWalls(g), 0);
 }
 
-// ===========================================================================
-// 4. Cây lấy gỗ, cây lấy quả và sa mạc
-// ===========================================================================
 TEST(Desert, IsWalkableAndBuildableLikeGrass) {
     const TileMap m = MakeMap({ "....ss", "....ss", "....ss", "....ss" });
     ASSERT_EQ(m.data[4], Tile::Desert);
@@ -741,8 +662,7 @@ TEST(Desert, IsWalkableAndBuildableLikeGrass) {
     EXPECT_TRUE(m.IsWalkableTile(3, 5));
     EXPECT_TRUE(m.CanBoxStandAt(Center(1, 4).x, Center(1, 4).y, kSquareSize));
     GameState g = MakeGame(m, 1000);
-    EXPECT_EQ(CheckPlacement(g, BuildIdx(g, "House"), 0, 4, Team::Player), PlaceResult::Ok);   // xây được lên sa mạc
-}
+    EXPECT_EQ(CheckPlacement(g, BuildIdx(g, "House"), 0, 4, Team::Player), PlaceResult::Ok);}
 
 TEST(Desert, UnitsCrossItNormally) {
     GameState g = MakeGame(MakeMap({ "...ssss...", "...ssss...", "...ssss...", "...ssss..." }));
@@ -767,8 +687,7 @@ TEST(MapDirectives, DesertCodeIsAcceptedAndCodeFiveIsNot) {
     EXPECT_EQ(m.data[2], Tile::Desert);
     EXPECT_EQ(m.data[5], Tile::Rock);
     TileMap other;
-    EXPECT_FALSE(LoadTileMap(WriteTempMap("desert_bad", "0 5\n"), other));   // mã 5 chưa có loại địa hình nào
-    EXPECT_TRUE(other.Empty());
+    EXPECT_FALSE(LoadTileMap(WriteTempMap("desert_bad", "0 5\n"), other));    EXPECT_TRUE(other.Empty());
 }
 
 TEST(MapDirectives, ParsesTreesAndFruit) {
@@ -784,15 +703,13 @@ TEST(MapDirectives, ParsesTreesAndFruit) {
     EXPECT_EQ(m.plants[2].kind, ResourceKind::Food);
     EXPECT_EQ(m.plants[2].amount, 30);
     EXPECT_EQ(m.plants[3].amount, kDefaultFruitAmount);
-    EXPECT_EQ(m.mines.size(), 1u);   // mỏ vàng vẫn đọc riêng như cũ
-}
+    EXPECT_EQ(m.mines.size(), 1u);}
 
 TEST(MapDirectives, InvalidTreeAndFruitFailAndLeaveMapUntouched) {
     const char* bad[] = { "@tree", "@tree 3", "@tree x y", "@tree 1 1 0", "@fruit 1 1 -4", "@fruit 1.5 2", "@tree 1 2 3 4", "@fruit 1 2 abc" };
     for (const char* line : bad) {
         TileMap m;
-        m.rows = 7;   // dấu hiệu "chưa bị đụng tới"
-        EXPECT_FALSE(LoadTileMap(WriteTempMap("badplant", MapText(line)), m)) << line;
+        m.rows = 7;        EXPECT_FALSE(LoadTileMap(WriteTempMap("badplant", MapText(line)), m)) << line;
         EXPECT_EQ(m.rows, 7) << line;
         EXPECT_TRUE(m.plants.empty()) << line;
     }
@@ -804,8 +721,7 @@ TEST(MapDirectives, TreesOutsideMapAreSkippedAndReloadResets) {
     ASSERT_EQ(m.plants.size(), 1u);
     EXPECT_EQ(m.plants[0].col, 2);
     ASSERT_TRUE(LoadTileMap(WriteTempMap("plants_none", MapText("@spawn 1.5 1.5")), m));
-    EXPECT_TRUE(m.plants.empty());   // nạp lại map khác thì cây cũ không còn
-}
+    EXPECT_TRUE(m.plants.empty());}
 
 TEST(ResourceKinds, SizesNamesAndRates) {
     EXPECT_EQ(ResourceTiles(ResourceKind::Gold), kMineTiles);
@@ -818,23 +734,19 @@ TEST(ResourceKinds, SizesNamesAndRates) {
     EXPECT_STREQ(ResourceName(ResourceKind::Wood), "Wood");
     EXPECT_STREQ(ResourceName(ResourceKind::Food), "Food");
     EXPECT_FLOAT_EQ(GatherRate(ResourceKind::Gold), kGatherPerSecond);
-    EXPECT_GT(GatherRate(ResourceKind::Food), GatherRate(ResourceKind::Gold));   // hái quả nhanh hơn đào vàng
-    EXPECT_LT(GatherRate(ResourceKind::Wood), GatherRate(ResourceKind::Gold));   // chặt gỗ chậm hơn
-}
+    EXPECT_GT(GatherRate(ResourceKind::Food), GatherRate(ResourceKind::Gold));    EXPECT_LT(GatherRate(ResourceKind::Wood), GatherRate(ResourceKind::Gold));}
 
 TEST(TreeNodes, OccupyOneTileAndFreeItWhenRemoved) {
     GameState g = OpenGame();
     const EntityId wood = g.AddResource(3, 4, 100, ResourceKind::Wood).id;
     const EntityId fruit = g.AddResource(6, 7, 60, ResourceKind::Food).id;
-    const EntityId mine = g.AddResource(9, 9, 500).id;   // không ghi loại = mỏ vàng như cũ
-    EXPECT_EQ(g.FindResource(wood)->fp.w, 1);
+    const EntityId mine = g.AddResource(9, 9, 500).id;    EXPECT_EQ(g.FindResource(wood)->fp.w, 1);
     EXPECT_EQ(g.FindResource(wood)->fp.h, 1);
     EXPECT_EQ(g.FindResource(fruit)->kind, ResourceKind::Food);
     EXPECT_EQ(g.FindResource(mine)->kind, ResourceKind::Gold);
     EXPECT_EQ(g.FindResource(mine)->fp.w, kMineTiles);
     EXPECT_TRUE(g.map.IsOccupied(3, 4));
-    EXPECT_FALSE(g.map.IsOccupied(3, 5));   // cây chỉ chiếm đúng một ô
-    EXPECT_FALSE(g.map.IsWalkableTile(3, 4));
+    EXPECT_FALSE(g.map.IsOccupied(3, 5));    EXPECT_FALSE(g.map.IsWalkableTile(3, 4));
     EXPECT_TRUE(OccupancyConsistent(g));
     EXPECT_TRUE(g.RemoveResource(wood));
     EXPECT_TRUE(g.map.IsWalkableTile(3, 4));
@@ -854,8 +766,7 @@ TEST(TreeNodes, UnitsPathAroundATree) {
         return !v->hasMoveGoal && v->path.empty() && !v->pathPending;
         });
     EXPECT_GE(t, 0.0f);
-    EXPECT_EQ(inside, 0);   // đi vòng qua cây, không bao giờ đứng lên ô của nó
-    EXPECT_NEAR(g.FindUnit(id)->x, goal.x, 6.0f);
+    EXPECT_EQ(inside, 0);    EXPECT_NEAR(g.FindUnit(id)->x, goal.x, 6.0f);
 }
 
 TEST(WorldInit, BuildsTreesAndFruitFromMap) {
@@ -864,8 +775,7 @@ TEST(WorldInit, BuildsTreesAndFruitFromMap) {
     g.buildingTypes.LoadBuiltInDefaults();
     ASSERT_TRUE(LoadTileMap(WriteTempMap("w_plants", MapText("@tree 2 3 80\n@fruit 5 5\n@tree 7 7")), g.map));
     InitializeWorld(g);
-    EXPECT_TRUE(g.economyActive);   // map chỉ có cây vẫn là ván có kinh tế (HUD hiện kho)
-    ASSERT_EQ(g.resources.size(), 3u);
+    EXPECT_TRUE(g.economyActive);    ASSERT_EQ(g.resources.size(), 3u);
     int wood = 0, food = 0;
     for (const auto& n : g.resources) {
         (n.kind == ResourceKind::Wood ? wood : food)++;
@@ -886,18 +796,10 @@ TEST(WorldInit, SkipsTreesOnWaterRockOrOverlappingThings) {
     g.unitTypes.LoadBuiltInDefaults();
     g.buildingTypes.LoadBuiltInDefaults();
     g.map = MakeMap({ "..........", "..~.......", "...#......", "..........", "..........", "..........", "..........", "..........", "..........", ".........." });
-    g.map.mines = { { 4, 4, 100 } };   // mỏ chiếm hàng 4-5, cột 4-5
-    g.map.plants = {
-        { ResourceKind::Wood, 1, 2, 50 },   // trên nước
-        { ResourceKind::Wood, 2, 3, 50 },   // trên đá
-        { ResourceKind::Food, 4, 5, 50 },   // đè lên mỏ
-        { ResourceKind::Food, 0, 9, 50 },   // hợp lệ
-        { ResourceKind::Wood, 0, 9, 50 },   // đè lên cây vừa đặt
-        { ResourceKind::Wood, 8, 3, 50 },   // hợp lệ
-    };
+    g.map.mines = { { 4, 4, 100 } };    g.map.plants = {
+        { ResourceKind::Wood, 1, 2, 50 },        { ResourceKind::Wood, 2, 3, 50 },        { ResourceKind::Food, 4, 5, 50 },        { ResourceKind::Food, 0, 9, 50 },        { ResourceKind::Wood, 0, 9, 50 },        { ResourceKind::Wood, 8, 3, 50 },    };
     InitializeWorld(g);
-    EXPECT_EQ(g.resources.size(), 3u);   // 1 mỏ + 2 cây hợp lệ
-    EXPECT_TRUE(OccupancyConsistent(g));
+    EXPECT_EQ(g.resources.size(), 3u);    EXPECT_TRUE(OccupancyConsistent(g));
 }
 
 TEST(WorldInit, RestartClearsWoodAndFood) {
@@ -936,7 +838,6 @@ TEST(WoodAndFood, WorkerChopsAndDeliversWoodNotGold) {
     EXPECT_GT(g.Wood(Team::Player), 0);
     EXPECT_EQ(g.Gold(Team::Player), 0);
     EXPECT_EQ(g.Food(Team::Player), 0);
-    // Bảo toàn: mọi gỗ đã chặt nằm trong kho hoặc trên tay thợ.
     const ResourceNode* node = g.FindResource(tree);
     const int taken = 60 - (node ? node->amount : 0);
     EXPECT_EQ(g.Wood(Team::Player) + g.FindUnit(w)->carrying, taken);
@@ -949,8 +850,7 @@ TEST(WoodAndFood, WorkerPicksFruitIntoFoodStock) {
     const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
     OrderGather(*g.FindUnit(w), fruit);
     RunSeconds(g, 60.0f);
-    EXPECT_EQ(g.Food(Team::Player), 40);   // hái hết cây quả, nộp đủ
-    EXPECT_EQ(g.Wood(Team::Player), 0);
+    EXPECT_EQ(g.Food(Team::Player), 40);    EXPECT_EQ(g.Wood(Team::Player), 0);
     EXPECT_EQ(g.Gold(Team::Player), 0);
     EXPECT_TRUE(g.resources.empty());
 }
@@ -965,10 +865,8 @@ TEST(WoodAndFood, DepletedTreeDisappearsAndFreesItsTile) {
     const float t = RunUntil(g, 60.0f, [&] { return g.resources.empty(); });
     EXPECT_GE(t, 0.0f);
     EXPECT_EQ(g.FindResource(tree), nullptr);
-    EXPECT_TRUE(g.map.IsWalkableTile(3, 9));   // chặt hết cây là mở được lối đi
-    EXPECT_TRUE(OccupancyConsistent(g));
-    RunSeconds(g, 30.0f);                      // nộp nốt rồi nghỉ
-    EXPECT_EQ(g.Wood(Team::Player), 20);
+    EXPECT_TRUE(g.map.IsWalkableTile(3, 9));    EXPECT_TRUE(OccupancyConsistent(g));
+    RunSeconds(g, 30.0f);    EXPECT_EQ(g.Wood(Team::Player), 20);
     EXPECT_EQ(g.FindUnit(w)->job.kind, JobKind::None);
 }
 
@@ -976,42 +874,33 @@ TEST(WoodAndFood, WoodcutterMovesToNextTreeNeverToAGoldMine) {
     GameState g = OpenGame(16, 24, 0);
     Prebuilt(g, "Townhall", 2, 2);
     const EntityId first = g.AddResource(3, 9, 10, ResourceKind::Wood).id;
-    g.AddResource(5, 9, 100, ResourceKind::Wood);        // cây thứ hai, ở gần
-    g.AddResource(3, 7, 1000);                           // mỏ vàng còn gần hơn cả cây thứ hai
-    const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
+    g.AddResource(5, 9, 100, ResourceKind::Wood);    g.AddResource(3, 7, 1000);    const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
     OrderGather(*g.FindUnit(w), first);
     RunSeconds(g, 90.0f);
-    EXPECT_EQ(g.Gold(Team::Player), 0);                  // chặt cây xong không tự đi đào vàng
-    EXPECT_EQ(g.FindResource(first), nullptr);
-    EXPECT_GT(g.Wood(Team::Player), 10);                 // đã sang cây thứ hai
-}
+    EXPECT_EQ(g.Gold(Team::Player), 0);    EXPECT_EQ(g.FindResource(first), nullptr);
+    EXPECT_GT(g.Wood(Team::Player), 10);}
 
 TEST(WoodAndFood, GoldMinerNeverWandersOffToTrees) {
     GameState g = OpenGame(16, 24, 0);
     Prebuilt(g, "Townhall", 2, 2);
-    g.AddResource(3, 8, 10);                             // mỏ vàng nhỏ
-    g.AddResource(5, 6, 100, ResourceKind::Wood);        // cây gần hơn mọi thứ khác
-    g.AddResource(5, 8, 100, ResourceKind::Food);
+    g.AddResource(3, 8, 10);    g.AddResource(5, 6, 100, ResourceKind::Wood);    g.AddResource(5, 8, 100, ResourceKind::Food);
     const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
     OrderGather(*g.FindUnit(w), g.resources[0].id);
     RunSeconds(g, 60.0f);
     EXPECT_EQ(g.Gold(Team::Player), 10);
     EXPECT_EQ(g.Wood(Team::Player), 0);
     EXPECT_EQ(g.Food(Team::Player), 0);
-    EXPECT_EQ(g.FindUnit(w)->job.kind, JobKind::None);   // hết mỏ vàng thì nghỉ
-}
+    EXPECT_EQ(g.FindUnit(w)->job.kind, JobKind::None);}
 
 TEST(WoodAndFood, CargoOfAnotherKindIsDeliveredBeforeSwitching) {
     GameState g = OpenGame(16, 24, 0);
     Prebuilt(g, "Townhall", 2, 2);
     const EntityId tree = g.AddResource(3, 9, 100, ResourceKind::Wood).id;
     const EntityId w = AddUnit(g, Team::Player, Center(6, 5), "Worker").id;
-    g.FindUnit(w)->carrying = 6;                         // đang mang 6 vàng
-    g.FindUnit(w)->carryKind = ResourceKind::Gold;
+    g.FindUnit(w)->carrying = 6;    g.FindUnit(w)->carryKind = ResourceKind::Gold;
     OrderGather(*g.FindUnit(w), tree);
     RunSeconds(g, 40.0f);
-    EXPECT_EQ(g.Gold(Team::Player), 6);                  // vàng cũ vào đúng kho vàng, không lẫn vào gỗ
-    EXPECT_GT(g.Wood(Team::Player), 0);
+    EXPECT_EQ(g.Gold(Team::Player), 6);    EXPECT_GT(g.Wood(Team::Player), 0);
 }
 
 TEST(WoodAndFood, RightClickOnTreeOrdersChopping) {
@@ -1058,8 +947,7 @@ TEST(WorldInit, Map04HasForestFruitAndDesert) {
     EXPECT_GT(desert, 50);
     InitializeWorld(g);
     EXPECT_TRUE(g.economyActive);
-    EXPECT_EQ(g.resources.size(), g.map.mines.size() + g.map.plants.size());   // không cây / mỏ nào bị bỏ qua vì đặt sai chỗ
-    int wood = 0, food = 0, gold = 0;
+    EXPECT_EQ(g.resources.size(), g.map.mines.size() + g.map.plants.size());    int wood = 0, food = 0, gold = 0;
     for (const auto& n : g.resources) {
         if (n.kind == ResourceKind::Wood) ++wood;
         else if (n.kind == ResourceKind::Food) ++food;
@@ -1072,7 +960,6 @@ TEST(WorldInit, Map04HasForestFruitAndDesert) {
     EXPECT_TRUE(OccupancyConsistent(g));
     EXPECT_TRUE(IdsUniqueAndSorted(g));
 
-    // Cho cả bốn thợ đi chặt cây gỗ đầu tiên: phải kiếm được gỗ thật, vàng giữ nguyên.
     EntityId tree = kNoEntity;
     for (const auto& n : g.resources) if (n.kind == ResourceKind::Wood) { tree = n.id; break; }
     ASSERT_NE(tree, kNoEntity);
@@ -1084,27 +971,18 @@ TEST(WorldInit, Map04HasForestFruitAndDesert) {
     EXPECT_EQ(UnitsInsideWalls(g), 0);
 }
 
-// ===========================================================================
-// Hit box: thợ làm việc bằng hit box (hình vuông nhỏ hơn ô vẽ, neo sát chân), không phải ô vẽ
-// ===========================================================================
 TEST(HitBoxWork, ReachIsTheHeadroomAboveTheHitBoxPlusSlack) {
     GameState g = OpenGame();
     Unit& w = AddUnit(g, Team::Player, Center(5, 5), "Worker");
     EXPECT_NEAR(WorkReach(w), (kSquareSize - kHitBoxSize) + kWorkReachSlack, 0.001f);
-    w.hitSize = 16.0f;                                    // hit box nhỏ hơn: khoảng trống phía trên lớn hơn, tầm với lớn theo
-    EXPECT_NEAR(WorkReach(w), (kSquareSize - 16.0f) + kWorkReachSlack, 0.001f);
+    w.hitSize = 16.0f;    EXPECT_NEAR(WorkReach(w), (kSquareSize - 16.0f) + kWorkReachSlack, 0.001f);
 }
 
 TEST(HitBoxWork, ApproachPointHugsTheResourceAndIsWithinReachOnEverySide) {
     GameState g = OpenGame(12, 12, 0);
     const ResourceNode tree = g.AddResource(5, 5, 100, ResourceKind::Wood);
-    struct Case { Waypoint from; Waypoint tile; float sx, sy; };   // (sx, sy): hướng từ ô kề về phía cây
-    const Case cases[] = {
-        { Center(1, 5), Center(4, 5), 0.0f, 1.0f },    // thợ ở phía bắc
-        { Center(9, 5), Center(6, 5), 0.0f, -1.0f },   // phía nam
-        { Center(5, 1), Center(5, 4), 1.0f, 0.0f },    // phía tây
-        { Center(5, 9), Center(5, 6), -1.0f, 0.0f },   // phía đông
-    };
+    struct Case { Waypoint from; Waypoint tile; float sx, sy; };    const Case cases[] = {
+        { Center(1, 5), Center(4, 5), 0.0f, 1.0f },        { Center(9, 5), Center(6, 5), 0.0f, -1.0f },        { Center(5, 1), Center(5, 4), 1.0f, 0.0f },        { Center(5, 9), Center(5, 6), -1.0f, 0.0f },    };
     for (const Case& c : cases) {
         Unit w = Unit(c.from.x, c.from.y, kSquareSize);
         w.ApplyType(g.unitTypes.Get(UnitIdx(g, "Worker")), UnitIdx(g, "Worker"));
@@ -1113,15 +991,13 @@ TEST(HitBoxWork, ApproachPointHugsTheResourceAndIsWithinReachOnEverySide) {
         EXPECT_NEAR(p.x, c.tile.x + c.sx * kApproachNudge, 0.01f);
         EXPECT_NEAR(p.y, c.tile.y + c.sy * kApproachNudge, 0.01f);
         EXPECT_TRUE(g.map.CanBoxStandAt(p.x, p.y, kPathClearance));
-        w.x = p.x; w.y = p.y;                              // thợ đứng đúng chỗ đó thì đã "tới nơi" (kể cả phía nam, nơi hit box ở xa nhất)
-        EXPECT_LE(w.HitGapToRect(tree.fp.left, tree.fp.top, tree.fp.right, tree.fp.bottom), WorkReach(w));
+        w.x = p.x; w.y = p.y;        EXPECT_LE(w.HitGapToRect(tree.fp.left, tree.fp.top, tree.fp.right, tree.fp.bottom), WorkReach(w));
     }
 }
 
 TEST(HitBoxWork, WorkerChopsAndMinesFromEverySideWithoutGivingUp) {
     struct Case { int row, col; };
-    const Case sides[] = { { 1, 5 }, { 9, 5 }, { 5, 1 }, { 5, 9 } };   // bắc, nam, tây, đông của cây ở (5,5)
-    for (const Case& s : sides) {
+    const Case sides[] = { { 1, 5 }, { 9, 5 }, { 5, 1 }, { 5, 9 } };    for (const Case& s : sides) {
         for (ResourceKind kind : { ResourceKind::Wood, ResourceKind::Gold }) {
             GameState g = OpenGame(12, 12, 0);
             const EntityId res = g.AddResource(5, 5, 100, kind).id;
@@ -1139,9 +1015,6 @@ TEST(HitBoxWork, WorkerChopsAndMinesFromEverySideWithoutGivingUp) {
     }
 }
 
-// ===========================================================================
-// Giá huấn luyện nhiều loại tài nguyên: Worker = 3 vàng + 30 thức ăn; Soldier, Archer = 3 vàng + 30 thức ăn + 30 gỗ
-// ===========================================================================
 TEST(TrainCostResources, ParsesWoodAndFoodCostKeys) {
     std::istringstream in("[Peon]\ncost = 3\nwoodcost = 30\nfoodcost = 25\nfood = 7\n");
     UnitTypeTable t;
@@ -1150,8 +1023,7 @@ TEST(TrainCostResources, ParsesWoodAndFoodCostKeys) {
     EXPECT_EQ(t.Get(0).cost, 3);
     EXPECT_EQ(t.Get(0).woodCost, 30);
     EXPECT_EQ(t.Get(0).foodCost, 25);
-    EXPECT_EQ(t.Get(0).food, 7);   // `food` (thức ăn trong xác) vẫn là khóa riêng
-}
+    EXPECT_EQ(t.Get(0).food, 7);}
 
 TEST(TrainCostResources, DefaultsAndDataFileMatchTheRequestedPrices) {
     UnitTypeTable builtIn;
@@ -1180,8 +1052,7 @@ TEST(TrainCostResources, EnqueueChargesGoldFoodAndWood) {
     g.Food(Team::Player) = 100;
     g.Wood(Team::Player) = 100;
     const EntityId bar = Prebuilt(g, "Barracks", 8, 8).id;
-    Prebuilt(g, "Townhall", 2, 2);   // slot quân
-    ASSERT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Soldier")), EnqueueResult::Ok);
+    Prebuilt(g, "Townhall", 2, 2);    ASSERT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Soldier")), EnqueueResult::Ok);
     EXPECT_EQ(g.Gold(Team::Player), 97);
     EXPECT_EQ(g.Food(Team::Player), 70);
     EXPECT_EQ(g.Wood(Team::Player), 70);
@@ -1192,8 +1063,7 @@ TEST(TrainCostResources, WorkerNeedsFoodButNoWood) {
     const EntityId hall = Prebuilt(g, "Townhall", 2, 2).id;
     g.Food(Team::Player) = 29;
     EXPECT_EQ(EnqueueUnit(g, hall, UnitIdx(g, "Worker")), EnqueueResult::NotEnoughFood);
-    EXPECT_EQ(g.Gold(Team::Player), 100);   // thiếu một loại thì không trừ gì
-    EXPECT_EQ(g.Food(Team::Player), 29);
+    EXPECT_EQ(g.Gold(Team::Player), 100);    EXPECT_EQ(g.Food(Team::Player), 29);
     g.Food(Team::Player) = 30;
     EXPECT_EQ(EnqueueUnit(g, hall, UnitIdx(g, "Worker")), EnqueueResult::Ok);
     EXPECT_EQ(g.Gold(Team::Player), 97);

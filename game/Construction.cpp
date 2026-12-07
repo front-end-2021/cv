@@ -5,19 +5,14 @@
 #include "game/Economy.h"
 #include "game/Fog.h"
 #include "game/PathService.h"
-
 namespace {
-    constexpr float kEvictStep = 8.0f;        // bước lấy mẫu khi tìm chỗ đứng cho lính bị đẩy ra (px)
-    constexpr int kEvictMaxRingTiles = 5;     // tìm trong bán kính ngần này ô
-
-    // Hộp 0,45 cạnh lính là cỡ TileMap::CanBoxStandAt dùng: lính "chạm" vùng nào thì không đứng được ở đó.
+    constexpr float kEvictStep = 8.0f;
+    constexpr int kEvictMaxRingTiles = 5;
     bool UnitTouchesFootprint(const Unit& u, const Footprint& fp) {
         const float half = kSquareSize * 0.45f;
         return fp.ContainsPoint(u.x - half, u.y - half) || fp.ContainsPoint(u.x + half, u.y - half) ||
                fp.ContainsPoint(u.x - half, u.y + half) || fp.ContainsPoint(u.x + half, u.y + half);
     }
-
-    // Đoạn thẳng (x0,y0)->(x1,y1) có cắt hình chữ nhật không (phương pháp "slab").
     bool SegmentHitsRect(float x0, float y0, float x1, float y1, float left, float top, float right, float bottom) {
         float tMin = 0.0f, tMax = 1.0f;
         const float d[2] = { x1 - x0, y1 - y0 };
@@ -39,8 +34,6 @@ namespace {
         }
         return true;
     }
-
-    // Chỗ đứng được gần (x, y) nhất. false nếu không có trong bán kính tìm.
     bool FindNearestStandable(const TileMap& map, float x, float y, Waypoint& out) {
         const float maxR = static_cast<float>(kEvictMaxRingTiles) * map.tileSize;
         float best = 1e30f;
@@ -58,17 +51,13 @@ namespace {
         return found;
     }
 }
-
 bool IsTileBuildable(const GameState& g, int row, int col) {
     return g.map.IsTerrainWalkable(row, col) && !g.map.IsOccupied(row, col);
 }
-
 PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, Team team, bool respectFog) {
     if (typeIndex < 0 || typeIndex >= g.buildingTypes.Count()) return PlaceResult::UnknownType;
     const BuildingType& type = g.buildingTypes.Get(typeIndex);
     if (row < 0 || col < 0 || row + type.height > g.map.rows || col + type.width > g.map.cols) return PlaceResult::OutOfMap;
-
-    // Sương mù chỉ ràng buộc phe ta (AI địch không có sương mù). Ô chưa khám phá phải xét TRƯỚC địa hình / chỗ bị chiếm: dưới lớp đen chưa ai biết có gì.
     const bool fogRule = respectFog && team == Team::Player && FogActive(g);
     if (fogRule) {
         for (int r = row; r < row + type.height; ++r) {
@@ -77,7 +66,6 @@ PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, 
             }
         }
     }
-
     bool occupied = false;
     for (int r = row; r < row + type.height; ++r) {
         for (int c = col; c < col + type.width; ++c) {
@@ -86,18 +74,16 @@ PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, 
         }
     }
     if (occupied) return PlaceResult::Occupied;
-
     const Footprint fp = Footprint::Make(row, col, type.width, type.height, g.map.tileSize);
     for (const auto& u : g.units) {
         if (!u.IsAlive() || u.team == team || !UnitTouchesFootprint(u, fp)) continue;
-        if (fogRule && !IsUnitVisibleToPlayer(g, u)) continue; // lính địch đang khuất trong sương mù: không biết nó ở đó nên không chặn (móng đè lên thì nó bị đẩy ra)
+        if (fogRule && !IsUnitVisibleToPlayer(g, u)) continue;
         return PlaceResult::EnemyInWay;
     }
     return PlaceResult::Ok;
 }
-
 Building* PlaceBuilding(GameState& g, int typeIndex, int row, int col, Team team, bool prebuilt, PlaceResult* result) {
-    PlaceResult r = CheckPlacement(g, typeIndex, row, col, team, !prebuilt); // dựng sẵn từ file map thì không xét sương mù
+    PlaceResult r = CheckPlacement(g, typeIndex, row, col, team, !prebuilt);
     int cost = 0;
     if (r == PlaceResult::Ok) {
         cost = g.buildingTypes.Get(typeIndex).cost;
@@ -105,7 +91,6 @@ Building* PlaceBuilding(GameState& g, int typeIndex, int row, int col, Team team
     }
     if (result) *result = r;
     if (r != PlaceResult::Ok) return nullptr;
-
     if (!prebuilt) Spend(g, team, cost);
     Building& b = g.AddBuilding(typeIndex, row, col, team, prebuilt);
     const Footprint fp = b.fp;
@@ -113,7 +98,6 @@ Building* PlaceBuilding(GameState& g, int typeIndex, int row, int col, Team team
     ReplanPathsCrossing(g, fp);
     return &b;
 }
-
 bool CancelConstruction(GameState& g, EntityId buildingId) {
     const Building* b = g.FindBuilding(buildingId);
     if (!b || b->complete) return false;
@@ -123,7 +107,6 @@ bool CancelConstruction(GameState& g, EntityId buildingId) {
     Refund(g, team, refund);
     return true;
 }
-
 bool DestroyBuilding(GameState& g, EntityId buildingId) {
     const Building* b = g.FindBuilding(buildingId);
     if (!b) return false;
@@ -134,7 +117,6 @@ bool DestroyBuilding(GameState& g, EntityId buildingId) {
     Refund(g, team, refund);
     return true;
 }
-
 void EvictTrappedUnits(GameState& g) {
     for (auto& u : g.units) {
         if (!u.IsAlive() || g.map.CanBoxStandAt(u.x, u.y, kSquareSize)) continue;
@@ -149,9 +131,7 @@ void EvictTrappedUnits(GameState& g) {
         }
     }
 }
-
 void ReplanPathsCrossing(GameState& g, const Footprint& fp) {
-    // Lính đi sát công trình cũng phải tránh nó một khoảng bằng nửa ô vẽ phình dùng khi tìm đường.
     const float margin = kPathClearance * 0.5f + 2.0f;
     for (auto& u : g.units) {
         if (!u.IsAlive() || u.path.empty()) continue;
@@ -166,23 +146,20 @@ void ReplanPathsCrossing(GameState& g, const Footprint& fp) {
             py = wp.y;
         }
         if (!hit) continue;
-
         if (u.hasMoveGoal) {
-            RequestPath(g, u, u.moveGoal.x, u.moveGoal.y, PathPurpose::Unstick); // vẫn đi theo đường cũ cho tới khi có đường mới
+            RequestPath(g, u, u.moveGoal.x, u.moveGoal.y, PathPurpose::Unstick);
         }
         else {
-            u.path.clear(); // đang đuổi theo mục tiêu: UpdateUnit xin đường mới ở tick kế tiếp
+            u.path.clear();
             u.repathTimer = 0.0f;
         }
     }
 }
-
 bool ApplyConstructionWork(Building& b, const Unit& worker, float dt) {
     if (b.complete || worker.BuildSpeed <= 0) return false;
     const float seconds = dt * static_cast<float>(worker.BuildSpeed) / 100.0f;
     return b.AdvanceConstruction(seconds / std::max(0.1f, b.buildTime));
 }
-
 const char* DescribePlaceResult(PlaceResult r) {
     switch (r) {
     case PlaceResult::Ok: return "";

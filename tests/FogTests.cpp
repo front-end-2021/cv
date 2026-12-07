@@ -1,15 +1,3 @@
-// Kiểm thử "Fog of war" (bước 5, game/Fog.*, cùng chỗ nối vào Orders / Ai / Render / Minimap / Simulation / World). Không cần cửa sổ / SDL thật. Gồm:
-//   - tắt (mặc định) thì mọi truy vấn coi như thấy hết; bật mà lưới chưa dựng hoặc lệch bản đồ thì cũng coi như tắt, rồi tự dựng lại
-//   - ResetFog dựng lưới toàn ô chưa khám phá; UpdateFog mở hình tròn quanh lính / công trình (kể cả móng) phe ta, bán kính tối thiểu một ô, lính chết và phe địch không cho tầm nhìn
-//   - ô đã khám phá không bao giờ quay về chưa khám phá; ô hết được nhìn thì thành "đã khám phá"
-//   - lính địch chỉ thấy khi đứng trên ô đang nhìn; công trình địch nhớ "đã từng thấy" (còn vẽ khi khuất); mỏ theo ô đã khám phá
-//   - bấm chuột / lệnh phải chuột và tự chọn mục tiêu của lính phe ta không thấy kẻ địch khuất (AI địch không có sương mù nhưng bị vật che chặn đường nhìn: xem AiTests)
-//   - StepSimulation tự cập nhật sương mù khi lính đi; InitializeWorld dựng lưới và mở sẵn tầm nhìn xuất phát; bật / tắt giữ phần đã khám phá
-//   - minimap: BuildMinimapFog khít với từng ô, bản đồ lớn (ô nhỏ hơn 1 pixel) vẫn phủ đúng; vẽ không crash
-//   - đường nhìn (FogSight): đá / cây / công trình che, nước và mỏ vàng không che, chặt cây thì mở tầm nhìn, công trình nhìn ra từ trong lòng nó
-//   - luật đặt nhà xét sương mù (FogPlacement): không đặt lên ô chưa khám phá, lính địch khuất không chặn, phe địch và công trình dựng sẵn không bị ràng buộc
-//   - stress ngẫu nhiên so với bản tính vét cạn độc lập (hình tròn bị đá / cây / công trình che, trí nhớ, công trình địch đã thấy)
-// Chạy: FogTests (thêm --gtest_filter=... để chọn). Số ván stress: biến môi trường FOG_STRESS_SCENARIOS (mặc định 40).
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
@@ -57,8 +45,7 @@ namespace {
 
     GameState MakeGame(int rows = 16, int cols = 24) {
         GameState g;
-        g.map = MakeOpenMap(rows, cols);   // mặc định 1536 x 1024 px
-        g.unitTypes.LoadBuiltInDefaults();
+        g.map = MakeOpenMap(rows, cols);        g.unitTypes.LoadBuiltInDefaults();
         g.buildingTypes.LoadBuiltInDefaults();
         g.economyActive = true;
         g.Gold(Team::Player) = 1000;
@@ -75,7 +62,6 @@ namespace {
         ResetFog(g);
     }
 
-    // Trả về ID (không phải tham chiếu): AddBuilding kế tiếp làm tham chiếu Building cũ mất hiệu lực, nên lấy lại bằng B() khi cần dùng.
     EntityId PlaceNow(GameState& g, const char* type, int row, int col, Team team, bool prebuilt = true) {
         PlaceResult r = PlaceResult::Ok;
         Building* b = PlaceBuilding(g, g.buildingTypes.IndexOf(type), row, col, team, prebuilt, &r);
@@ -86,12 +72,9 @@ namespace {
 
     void Teleport(Unit& u, Waypoint p) { u.x = p.x; u.y = p.y; }
 
-    // Bản tính vét cạn độc lập với Fog.cpp và Sight.cpp: ô (row, col) nằm trong hình tròn của nguồn nào đó VÀ đường nhìn tới tâm ô không bị ô che nào chặn (tính bằng double).
-    // Trả về 1 = thấy, 0 = không thấy, -1 = quá sát biên (hai cách làm tròn float có thể khác nhau, hoặc đường nhìn chỉ sượt qua cạnh / góc vật che: bỏ qua không so).
     struct Source {
         double x, y, r;
-        bool hasRect;                   // công trình: các ô của chính nó không che nó
-        int row, col, w, h;
+        bool hasRect;        int row, col, w, h;
     };
     struct BlockerTile { int row, col; };
     std::vector<Source> Sources(const GameState& g) {
@@ -104,7 +87,6 @@ namespace {
         }
         return out;
     }
-    // Mọi ô che tầm nhìn, dựng thẳng từ dữ liệu ván (đá, công trình của cả hai phe, cây gỗ / cây quả; mỏ vàng và nước thì không), không qua TileMap::BlocksSight.
     std::vector<BlockerTile> Blockers(const GameState& g) {
         std::vector<BlockerTile> out;
         for (int r = 0; r < g.map.rows; ++r) {
@@ -121,7 +103,6 @@ namespace {
         }
         return out;
     }
-    // Đoạn từ (sx, sy) tới tâm ô (tr, tc) cắt các hình vuông ô che (trừ ô đứng, ô đích, ô của chính công trình): cắt xuyên qua -> 0; chỉ chạm cạnh / góc -> -1; không chạm -> 1.
     int OracleSight(const std::vector<BlockerTile>& blockers, const Source& s, int tr, int tc) {
         const double p0[2] = { s.x / kTile, s.y / kTile };
         const double p1[2] = { tc + 0.5, tr + 0.5 };
@@ -148,9 +129,7 @@ namespace {
                 }
             }
             if (!hit) continue;
-            if ((tMax - tMin) * length > 2e-3) return 0;   // đi xuyên qua hình vuông
-            verdict = -1;                                   // chỉ sượt qua
-        }
+            if ((tMax - tMin) * length > 2e-3) return 0;            verdict = -1;        }
         return verdict;
     }
     int OracleVisible(const std::vector<Source>& src, const std::vector<BlockerTile>& blockers, int row, int col) {
@@ -171,9 +150,6 @@ namespace {
     int Rank(FogState s) { return static_cast<int>(s); }
 }
 
-// ---------------------------------------------------------------------------
-// Tắt / chưa dựng lưới: coi như thấy hết
-// ---------------------------------------------------------------------------
 
 TEST(Fog, DisabledByDefaultEverythingIsSeen) {
     GameState g = MakeGame();
@@ -191,8 +167,7 @@ TEST(Fog, DisabledByDefaultEverythingIsSeen) {
     EXPECT_TRUE(IsBuildingVisibleToPlayer(g, eb));
     EXPECT_TRUE(IsFootprintExplored(g, eb.fp));
     EXPECT_TRUE(IsFootprintVisible(g, eb.fp));
-    UpdateFog(g);                                   // không làm gì
-    EXPECT_TRUE(g.fog.cells.empty());
+    UpdateFog(g);    EXPECT_TRUE(g.fog.cells.empty());
     MinimapView v = MakeMinimapView(g.map, 0.0f, 0.0f, 176.0f, 116.0f);
     EXPECT_TRUE(BuildMinimapFog(g, v).empty());
 }
@@ -201,11 +176,9 @@ TEST(Fog, EnabledButGridMissingBehavesAsOffUntilUpdated) {
     GameState g = MakeGame();
     const EntityId enemy = SpawnAt(g, Center(8, 20), Team::Enemy);
     SpawnAt(g, Center(8, 2), Team::Player);
-    g.fog.enabled = true;                            // chưa ResetFog: chưa có lưới
-    EXPECT_FALSE(FogActive(g));
+    g.fog.enabled = true;    EXPECT_FALSE(FogActive(g));
     EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, enemy)));
-    UpdateFog(g);                                    // tự dựng lưới
-    EXPECT_TRUE(FogActive(g));
+    UpdateFog(g);    EXPECT_TRUE(FogActive(g));
     EXPECT_EQ(g.fog.rows, 16);
     EXPECT_EQ(g.fog.cols, 24);
     EXPECT_FALSE(IsUnitVisibleToPlayer(g, U(g, enemy)));
@@ -213,15 +186,13 @@ TEST(Fog, EnabledButGridMissingBehavesAsOffUntilUpdated) {
 
 TEST(Fog, ResetBuildsAnUnexploredGridMatchingTheMap) {
     GameState g = MakeGame();
-    EnableFog(g);                                    // không có lính nào: không ô nào được mở
-    ASSERT_TRUE(FogActive(g));
+    EnableFog(g);    ASSERT_TRUE(FogActive(g));
     EXPECT_EQ(g.fog.cells.size(), static_cast<size_t>(16 * 24));
     for (int row = 0; row < 16; ++row) {
         for (int col = 0; col < 24; ++col) EXPECT_EQ(FogAtTile(g, row, col), FogState::Unexplored);
     }
     EXPECT_FALSE(IsTileExplored(g, 0, 0));
-    EXPECT_EQ(FogAtTile(g, -1, 0), FogState::Unexplored);        // ngoài bản đồ
-    EXPECT_EQ(FogAtTile(g, 0, 24), FogState::Unexplored);
+    EXPECT_EQ(FogAtTile(g, -1, 0), FogState::Unexplored);    EXPECT_EQ(FogAtTile(g, 0, 24), FogState::Unexplored);
     EXPECT_FALSE(IsPointVisible(g, -10.0f, 10.0f));
     EXPECT_FALSE(IsPointVisible(g, 99999.0f, 10.0f));
 }
@@ -236,16 +207,12 @@ TEST(Fog, EmptyMapIsHandled) {
     EXPECT_EQ(FogAtTile(g, 0, 0), FogState::Visible);
 }
 
-// ---------------------------------------------------------------------------
-// Tầm nhìn
-// ---------------------------------------------------------------------------
 
 TEST(FogVision, AUnitOpensADiscOfItsVisionRadius) {
     GameState g = MakeGame();
     const EntityId id = SpawnAt(g, Center(8, 12), Team::Player);
     EnableFog(g);
-    const float r = U(g, id).Vision / kTile;         // bán kính tính bằng ô; lính đứng đúng tâm ô nên phép thử chính xác
-    ASSERT_GT(r, 1.0f);
+    const float r = U(g, id).Vision / kTile;    ASSERT_GT(r, 1.0f);
     int visible = 0;
     for (int row = 0; row < 16; ++row) {
         for (int col = 0; col < 24; ++col) {
@@ -261,13 +228,11 @@ TEST(FogVision, AUnitOpensADiscOfItsVisionRadius) {
 
 TEST(FogVision, TheTileUnderAUnitIsAlwaysVisibleEvenWithZeroVision) {
     GameState g = MakeGame();
-    const EntityId id = SpawnAt(g, { 12.0f * kTile + 1.0f, 8.0f * kTile + 1.0f }, Team::Player);   // sát góc ô
-    U(g, id).Vision = 0.0f;
+    const EntityId id = SpawnAt(g, { 12.0f * kTile + 1.0f, 8.0f * kTile + 1.0f }, Team::Player);    U(g, id).Vision = 0.0f;
     EnableFog(g);
     EXPECT_TRUE(IsTileVisible(g, 8, 12));
     EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, id)));
-    EXPECT_FALSE(IsTileVisible(g, 8, 14));           // cách hai ô: ngoài bán kính tối thiểu (một ô)
-    EXPECT_FALSE(IsTileVisible(g, 10, 12));
+    EXPECT_FALSE(IsTileVisible(g, 8, 14));    EXPECT_FALSE(IsTileVisible(g, 10, 12));
 }
 
 TEST(FogVision, AHugeVisionRadiusRevealsTheWholeMapWithoutOverflow) {
@@ -303,16 +268,13 @@ TEST(FogVision, DeadUnitsAndEnemiesGiveNoVision) {
 TEST(FogVision, PlayerBuildingsRevealIncludingFoundations) {
     GameState g = MakeGame();
     PlaceNow(g, "Townhall", 2, 2, Team::Player);
-    const EntityId scout = SpawnAt(g, Center(12, 20), Team::Player);   // móng chỉ đặt được lên ô đã khám phá, nên cho lính ghé qua đó trước
-    EnableFog(g);
+    const EntityId scout = SpawnAt(g, Center(12, 20), Team::Player);    EnableFog(g);
     EXPECT_TRUE(IsTileVisible(g, 3, 3));
-    Teleport(U(g, scout), Center(3, 8));                                // lính quay về: chỗ định xây còn "đã khám phá" chứ không còn đang nhìn
-    UpdateFog(g);
+    Teleport(U(g, scout), Center(3, 8));    UpdateFog(g);
     EXPECT_FALSE(IsTileVisible(g, 12, 20));
     EXPECT_TRUE(IsTileExplored(g, 12, 20));
 
-    const EntityId foundation = PlaceNow(g, "House", 12, 20, Team::Player, false);   // móng đang xây cũng cho tầm nhìn
-    ASSERT_FALSE(B(g, foundation).complete);
+    const EntityId foundation = PlaceNow(g, "House", 12, 20, Team::Player, false);    ASSERT_FALSE(B(g, foundation).complete);
     UpdateFog(g);
     EXPECT_TRUE(IsTileVisible(g, 12, 20));
     EXPECT_TRUE(IsTileVisible(g, 3, 3));
@@ -325,9 +287,6 @@ TEST(FogVision, EnemyBuildingsGiveNoVision) {
     EXPECT_FALSE(IsTileExplored(g, 8, 8));
 }
 
-// ---------------------------------------------------------------------------
-// Trí nhớ: ô đã khám phá
-// ---------------------------------------------------------------------------
 
 TEST(FogMemory, LeavingAnAreaTurnsItExploredNotUnexplored) {
     GameState g = MakeGame();
@@ -344,9 +303,7 @@ TEST(FogMemory, LeavingAnAreaTurnsItExploredNotUnexplored) {
             if (was == FogState::Visible && now != FogState::Visible) { EXPECT_EQ(now, FogState::Explored); }
         }
     }
-    EXPECT_EQ(FogAtTile(g, 8, 2), FogState::Explored);       // chỗ cũ: nhớ nhưng không còn thấy
-    EXPECT_EQ(FogAtTile(g, 8, 20), FogState::Visible);       // chỗ mới
-    EXPECT_TRUE(IsTileExplored(g, 8, 2));
+    EXPECT_EQ(FogAtTile(g, 8, 2), FogState::Explored);    EXPECT_EQ(FogAtTile(g, 8, 20), FogState::Visible);    EXPECT_TRUE(IsTileExplored(g, 8, 2));
     EXPECT_FALSE(IsTileVisible(g, 8, 2));
 }
 
@@ -370,11 +327,9 @@ TEST(FogMemory, ToggleKeepsWhatWasExplored) {
     UpdateFog(g);
     SetFogEnabled(g, false);
     EXPECT_FALSE(FogActive(g));
-    EXPECT_TRUE(IsTileVisible(g, 0, 0));                     // tắt: thấy hết
-    SetFogEnabled(g, true);
+    EXPECT_TRUE(IsTileVisible(g, 0, 0));    SetFogEnabled(g, true);
     EXPECT_TRUE(FogActive(g));
-    EXPECT_EQ(FogAtTile(g, 8, 2), FogState::Explored);       // phần đã khám phá còn nguyên
-    EXPECT_EQ(FogAtTile(g, 8, 20), FogState::Visible);
+    EXPECT_EQ(FogAtTile(g, 8, 2), FogState::Explored);    EXPECT_EQ(FogAtTile(g, 8, 20), FogState::Visible);
     EXPECT_EQ(FogAtTile(g, 0, 10), FogState::Unexplored);
 }
 
@@ -383,10 +338,8 @@ TEST(FogMemory, ChangingTheMapSizeRebuildsTheGridInsteadOfOverrunning) {
     SpawnAt(g, Center(8, 2), Team::Player);
     EnableFog(g);
     ASSERT_TRUE(FogActive(g));
-    g.map = MakeOpenMap(20, 30);                             // bản đồ đổi cỡ mà chưa ResetFog
-    EXPECT_FALSE(FogActive(g));
-    EXPECT_EQ(FogAtTile(g, 19, 29), FogState::Visible);      // lưới cũ không được dùng nên coi như tắt
-    UpdateFog(g);
+    g.map = MakeOpenMap(20, 30);    EXPECT_FALSE(FogActive(g));
+    EXPECT_EQ(FogAtTile(g, 19, 29), FogState::Visible);    UpdateFog(g);
     EXPECT_TRUE(FogActive(g));
     EXPECT_EQ(g.fog.rows, 20);
     EXPECT_EQ(g.fog.cols, 30);
@@ -394,9 +347,6 @@ TEST(FogMemory, ChangingTheMapSizeRebuildsTheGridInsteadOfOverrunning) {
     EXPECT_EQ(FogAtTile(g, 19, 29), FogState::Unexplored);
 }
 
-// ---------------------------------------------------------------------------
-// Thấy / không thấy: lính địch, công trình địch, mỏ
-// ---------------------------------------------------------------------------
 
 TEST(FogEntities, EnemyUnitsAreSeenOnlyOnVisibleTiles) {
     GameState g = MakeGame();
@@ -408,15 +358,11 @@ TEST(FogEntities, EnemyUnitsAreSeenOnlyOnVisibleTiles) {
     EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, near)));
     EXPECT_FALSE(IsUnitVisibleToPlayer(g, U(g, far)));
 
-    Teleport(U(g, me), Center(8, 12));                        // đi xa khỏi kẻ gần, lại gần kẻ xa
-    UpdateFog(g);
-    EXPECT_FALSE(IsUnitVisibleToPlayer(g, U(g, near)));       // tile nhớ nhưng không còn thấy: không thấy lính
-    EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, far)));
-    EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, me)));          // lính phe ta luôn thấy
-
+    Teleport(U(g, me), Center(8, 12));    UpdateFog(g);
+    EXPECT_FALSE(IsUnitVisibleToPlayer(g, U(g, near)));    EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, far)));
+    EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, me)));
     g.fog.enabled = false;
-    EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, near)));        // tắt sương mù: thấy hết
-}
+    EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, near)));}
 
 TEST(FogEntities, EnemyBuildingsAreRememberedOnceSeen) {
     GameState g = MakeGame();
@@ -432,24 +378,18 @@ TEST(FogEntities, EnemyBuildingsAreRememberedOnceSeen) {
     EXPECT_TRUE(IsBuildingVisibleToPlayer(g, seen));
     EXPECT_FALSE(hidden.seenByPlayer);
     EXPECT_FALSE(IsBuildingVisibleToPlayer(g, hidden));
-    EXPECT_TRUE(IsBuildingVisibleToPlayer(g, mine));           // công trình phe ta luôn có
-
-    Teleport(U(g, me), Center(1, 20));                         // đi hẳn khỏi tầm nhìn của nhà địch thứ nhất
-    UpdateFog(g);
+    EXPECT_TRUE(IsBuildingVisibleToPlayer(g, mine));
+    Teleport(U(g, me), Center(1, 20));    UpdateFog(g);
     EXPECT_FALSE(IsFootprintVisible(g, seen.fp));
     EXPECT_TRUE(IsFootprintExplored(g, seen.fp));
-    EXPECT_TRUE(IsBuildingVisibleToPlayer(g, seen));           // vẫn nhớ
-    EXPECT_FALSE(IsBuildingVisibleToPlayer(g, hidden));        // chưa từng thấy
-
-    ResetFog(g);                                               // ván mới: quên hết
-    EXPECT_FALSE(IsBuildingVisibleToPlayer(g, seen));
+    EXPECT_TRUE(IsBuildingVisibleToPlayer(g, seen));    EXPECT_FALSE(IsBuildingVisibleToPlayer(g, hidden));
+    ResetFog(g);    EXPECT_FALSE(IsBuildingVisibleToPlayer(g, seen));
 }
 
 TEST(FogEntities, AnyFootprintTileSeenCountsAsSeeing) {
     GameState g = MakeGame();
     SpawnAt(g, Center(2, 2), Team::Player);
-    const EntityId bigId = PlaceNow(g, "Townhall", 2, 7, Team::Enemy);      // chỉ ô cạnh trái nằm trong tầm nhìn (5 ô từ tâm lính)
-    const Building& big = B(g, bigId);
+    const EntityId bigId = PlaceNow(g, "Townhall", 2, 7, Team::Enemy);    const Building& big = B(g, bigId);
     ASSERT_GE(big.fp.w, 2);
     EnableFog(g);
     EXPECT_TRUE(IsTileVisible(g, big.fp.row, big.fp.col));
@@ -473,13 +413,9 @@ TEST(FogEntities, MinesFollowExploredTiles) {
 
     Teleport(U(g, me), Center(12, 20));
     UpdateFog(g);
-    EXPECT_TRUE(IsFootprintExplored(g, mine.fp));              // đã biết có mỏ ở đó
-    EXPECT_FALSE(IsFootprintVisible(g, mine.fp));
+    EXPECT_TRUE(IsFootprintExplored(g, mine.fp));    EXPECT_FALSE(IsFootprintVisible(g, mine.fp));
 }
 
-// ---------------------------------------------------------------------------
-// Lệnh và tự chọn mục tiêu
-// ---------------------------------------------------------------------------
 
 TEST(FogOrders, YouCannotClickAnEnemyYouCannotSee) {
     GameState g = MakeGame();
@@ -492,8 +428,7 @@ TEST(FogOrders, YouCannotClickAnEnemyYouCannotSee) {
     EXPECT_EQ(a->id, visible);
     EXPECT_TRUE(FindEnemyAt(g, U(g, hidden).x, U(g, hidden).y) == nullptr);
 
-    g.fog.enabled = false;                                     // tắt sương mù: bấm trúng được như cũ
-    Unit* b = FindEnemyAt(g, U(g, hidden).x, U(g, hidden).y);
+    g.fog.enabled = false;    Unit* b = FindEnemyAt(g, U(g, hidden).x, U(g, hidden).y);
     ASSERT_TRUE(b != nullptr);
     EXPECT_EQ(b->id, hidden);
 }
@@ -507,8 +442,7 @@ TEST(FogOrders, RightClickOnAHiddenEnemyJustMoves) {
     EnableFog(g);
 
     IssueSmartOrder(g, U(g, hidden).x, U(g, hidden).y);
-    EXPECT_FALSE(U(g, me).HasTarget());                        // chỉ là lệnh đi tới chỗ đó, không khóa mục tiêu
-
+    EXPECT_FALSE(U(g, me).HasTarget());
     IssueSmartOrder(g, U(g, visible).x, U(g, visible).y);
     EXPECT_TRUE(U(g, me).HasTarget());
     EXPECT_EQ(U(g, me).attackTargetId, visible);
@@ -517,14 +451,11 @@ TEST(FogOrders, RightClickOnAHiddenEnemyJustMoves) {
 TEST(FogOrders, PlayerUnitsDoNotAutoTargetWhatTheyCannotSeeButEnemiesStillSeeThem) {
     GameState g = MakeGame();
     const EntityId me = SpawnAt(g, Center(8, 2), Team::Player);
-    const EntityId foe = SpawnAt(g, { Center(8, 2).x + 150.0f, Center(8, 2).y }, Team::Enemy);   // cách 150px: trong tầm phát hiện 192
-    U(g, me).Vision = 0.0f;                                     // tầm nhìn bị đặt nhỏ hơn tầm phát hiện: kẻ địch ở ô thứ hai không được thấy
-    EnableFog(g);
+    const EntityId foe = SpawnAt(g, { Center(8, 2).x + 150.0f, Center(8, 2).y }, Team::Enemy);    U(g, me).Vision = 0.0f;    EnableFog(g);
     ASSERT_FALSE(IsUnitVisibleToPlayer(g, U(g, foe)));
 
     EXPECT_TRUE(FindNearestFoe(g, U(g, me), 192.0f) == nullptr);
-    Unit* seesMe = FindNearestFoe(g, U(g, foe), 192.0f);        // AI địch không bị sương mù
-    ASSERT_TRUE(seesMe != nullptr);
+    Unit* seesMe = FindNearestFoe(g, U(g, foe), 192.0f);    ASSERT_TRUE(seesMe != nullptr);
     EXPECT_EQ(seesMe->id, me);
 
     g.fog.enabled = false;
@@ -538,8 +469,7 @@ TEST(FogOrders, FindFoeInReachAlsoRespectsTheFog) {
     const EntityId me = SpawnAt(g, Center(8, 2), Team::Player);
     const EntityId foe = SpawnAt(g, { Center(8, 2).x + 300.0f, Center(8, 2).y }, Team::Enemy);
     U(g, me).Vision = 0.0f;
-    U(g, me).Range = 500.0f;                                    // đánh tới được kẻ ở xa, nhưng không nhìn thấy nó
-    ASSERT_TRUE(U(g, me).InAttackRange(U(g, foe)));
+    U(g, me).Range = 500.0f;    ASSERT_TRUE(U(g, me).InAttackRange(U(g, foe)));
     EnableFog(g);
     ASSERT_FALSE(IsUnitVisibleToPlayer(g, U(g, foe)));
     EXPECT_TRUE(FindFoeInReach(g, U(g, me)) == nullptr);
@@ -547,17 +477,13 @@ TEST(FogOrders, FindFoeInReachAlsoRespectsTheFog) {
     EXPECT_TRUE(FindFoeInReach(g, U(g, me)) != nullptr);
 }
 
-// ---------------------------------------------------------------------------
-// Mô phỏng và ván mới
-// ---------------------------------------------------------------------------
 
 TEST(FogSimulation, StepSimulationKeepsTheFogCurrent) {
     GameState g = MakeGame();
     const EntityId me = SpawnAt(g, Center(8, 2), Team::Player);
     EnableFog(g);
     Teleport(U(g, me), Center(8, 20));
-    StepSimulation(g, kTickDt);                                 // không gọi UpdateFog bằng tay
-    EXPECT_EQ(FogAtTile(g, 8, 20), FogState::Visible);
+    StepSimulation(g, kTickDt);    EXPECT_EQ(FogAtTile(g, 8, 20), FogState::Visible);
     EXPECT_EQ(FogAtTile(g, 8, 2), FogState::Explored);
 }
 
@@ -572,16 +498,14 @@ TEST(FogSimulation, WalkingUnitExploresTheRowItCrosses) {
     }
     ASSERT_LT(std::hypot(U(g, me).x - Center(8, 20).x, U(g, me).y - Center(8, 20).y), 12.0f);
     for (int col = 0; col <= 23; ++col) EXPECT_TRUE(IsTileExplored(g, 8, col)) << "col " << col;
-    EXPECT_FALSE(IsTileExplored(g, 0, 10));                     // chưa đi qua gần
-    EXPECT_TRUE(IsTileVisible(g, 8, 20));
+    EXPECT_FALSE(IsTileExplored(g, 0, 10));    EXPECT_TRUE(IsTileVisible(g, 8, 20));
     EXPECT_FALSE(IsTileVisible(g, 8, 4));
 }
 
 TEST(FogSimulation, ADeadUnitStopsRevealing) {
     GameState g = MakeGame();
     const EntityId me = SpawnAt(g, Center(8, 2), Team::Player);
-    SpawnAt(g, Center(8, 20), Team::Player);                    // một lính khác còn sống ở chỗ xa
-    EnableFog(g);
+    SpawnAt(g, Center(8, 20), Team::Player);    EnableFog(g);
     ASSERT_TRUE(IsTileVisible(g, 8, 2));
     U(g, me).HpValue = 0;
     StepSimulation(g, kTickDt);
@@ -596,22 +520,18 @@ TEST(FogWorld, InitializeWorldBuildsTheGridAndOpensTheStartingView) {
     g.fog.enabled = true;
     InitializeWorld(g);
     ASSERT_TRUE(FogActive(g));
-    EXPECT_TRUE(g.fog.enabled);                                 // cờ bật / tắt giữ nguyên
-    EXPECT_TRUE(IsTileVisible(g, 2, 2));                        // khung hình đầu tiên đã thấy quanh lính xuất phát
-    EXPECT_FALSE(IsTileExplored(g, 12, 20));
+    EXPECT_TRUE(g.fog.enabled);    EXPECT_TRUE(IsTileVisible(g, 2, 2));    EXPECT_FALSE(IsTileExplored(g, 12, 20));
     for (const auto& u : g.units) {
         if (u.team == Team::Enemy) { EXPECT_FALSE(IsUnitVisibleToPlayer(g, u)); }
         else { EXPECT_TRUE(IsUnitVisibleToPlayer(g, u)); }
     }
 
-    g.map = MakeOpenMap(10, 12);                                // ván mới trên bản đồ khác cỡ
-    g.map.spawns = { { Center(5, 5), "" } };
+    g.map = MakeOpenMap(10, 12);    g.map.spawns = { { Center(5, 5), "" } };
     InitializeWorld(g);
     EXPECT_EQ(g.fog.rows, 10);
     EXPECT_EQ(g.fog.cols, 12);
     EXPECT_TRUE(IsTileVisible(g, 5, 5));
-    EXPECT_EQ(FogAtTile(g, 0, 11), FogState::Unexplored);       // không còn dấu vết của ván trước
-}
+    EXPECT_EQ(FogAtTile(g, 0, 11), FogState::Unexplored);}
 
 TEST(FogWorld, InitializeWorldLeavesAFogThatIsOffAlone) {
     GameState g = MakeGame();
@@ -623,9 +543,6 @@ TEST(FogWorld, InitializeWorldLeavesAFogThatIsOffAlone) {
     for (const auto& u : g.units) EXPECT_TRUE(IsUnitVisibleToPlayer(g, u));
 }
 
-// ---------------------------------------------------------------------------
-// Minimap
-// ---------------------------------------------------------------------------
 
 namespace {
     bool Contains(const SDL_FRect& r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
@@ -637,8 +554,7 @@ TEST(FogMinimap, EveryNonVisibleTileIsCoveredExactlyOnceWithItsOwnState) {
     const EntityId wanderer = SpawnAt(g, Center(2, 2), Team::Player);
     EnableFog(g);
     Teleport(U(g, wanderer), Center(13, 20));
-    UpdateFog(g);                                               // có đủ ba trạng thái
-    const MinimapView v = MakeMinimapView(g.map, 10.0f, 500.0f, 240.0f, 160.0f);
+    UpdateFog(g);    const MinimapView v = MakeMinimapView(g.map, 10.0f, 500.0f, 240.0f, 160.0f);
     const std::vector<MinimapFogCell> cells = BuildMinimapFog(g, v);
     ASSERT_FALSE(cells.empty());
     int seen[3] = { 0, 0, 0 };
@@ -665,8 +581,7 @@ TEST(FogMinimap, EveryNonVisibleTileIsCoveredExactlyOnceWithItsOwnState) {
 }
 
 TEST(FogMinimap, AllUnexploredCoversTheWholeBoxEvenWhenTilesAreTinyOnTheMinimap) {
-    GameState g = MakeGame(300, 300);                           // 300 x 300 ô trên khung 176 x 116: mỗi ô nhỏ hơn 1 pixel
-    EnableFog(g);
+    GameState g = MakeGame(300, 300);    EnableFog(g);
     const MinimapView v = MakeMinimapView(g.map, 4.0f, 4.0f, 176.0f, 116.0f);
     const std::vector<MinimapFogCell> cells = BuildMinimapFog(g, v);
     ASSERT_FALSE(cells.empty());
@@ -706,8 +621,7 @@ TEST(FogMinimap, FogCellsDoNotOverlapOnABigMap) {
 TEST(FogMinimap, FogLayerFitsTheTerrainLayerEdgeForEdge) {
     GameState g = MakeGame();
     for (int row = 0; row < 16; ++row) {
-        for (int col = 0; col < 24; ++col) g.map.data[static_cast<size_t>(row) * 24 + static_cast<size_t>(col)] = ((row + col) % 2) ? Tile::Grass : Tile::Water;   // bàn cờ: mỗi hình địa hình đúng một ô
-    }
+        for (int col = 0; col < 24; ++col) g.map.data[static_cast<size_t>(row) * 24 + static_cast<size_t>(col)] = ((row + col) % 2) ? Tile::Grass : Tile::Water;    }
     SpawnAt(g, Center(8, 12), Team::Player);
     EnableFog(g);
     const MinimapView v = MakeMinimapView(g.map, 0.0f, 0.0f, 176.0f, 116.0f);
@@ -715,7 +629,6 @@ TEST(FogMinimap, FogLayerFitsTheTerrainLayerEdgeForEdge) {
     ASSERT_EQ(terrain.size(), static_cast<size_t>(16 * 24));
     const auto fog = BuildMinimapFog(g, v);
     ASSERT_FALSE(fog.empty());
-    // Mỗi hình sương mù là hợp của các hình địa hình liền nhau trên một hàng: cạnh trái trùng cạnh trái của một hình, cạnh phải trùng cạnh phải của một hình, cùng cạnh trên và dưới.
     for (const auto& f : fog) {
         bool leftOk = false, rightOk = false;
         for (const auto& t : terrain) {
@@ -739,9 +652,6 @@ TEST(FogMinimap, HiddenMinimapOrInactiveFogGivesNothing) {
     EXPECT_TRUE(BuildMinimapFog(g, v).empty());
 }
 
-// ---------------------------------------------------------------------------
-// Vẽ không crash (renderer rỗng)
-// ---------------------------------------------------------------------------
 
 TEST(FogRender, DrawingWithFogNeverCrashes) {
     GameState g = MakeGame();
@@ -772,14 +682,10 @@ TEST(FogRender, DrawingWithFogNeverCrashes) {
     SUCCEED();
 }
 
-// ---------------------------------------------------------------------------
-// Đường nhìn: đá, cây, công trình che tầm nhìn (Sight.h)
-// ---------------------------------------------------------------------------
 namespace {
     void SetRock(GameState& g, int row, int col) { g.map.data[static_cast<size_t>(row) * static_cast<size_t>(g.map.cols) + static_cast<size_t>(col)] = Tile::Rock; }
     void SetFog(GameState& g, int row, int col, FogState s) { g.fog.cells[static_cast<size_t>(row) * static_cast<size_t>(g.fog.cols) + static_cast<size_t>(col)] = s; }
 
-    // Một lính phe ta đứng ở Center(8, 4), tầm nhìn 400 px (6,25 ô): nhìn tới hết cột 10 trên cùng hàng nếu không bị che.
     EntityId Watcher(GameState& g) {
         const EntityId id = SpawnAt(g, Center(8, 4), Team::Player);
         U(g, id).Vision = 400.0f;
@@ -793,13 +699,8 @@ TEST(FogSight, ARockWallHidesWhatIsBehindItButShowsItsOwnFace) {
     Watcher(g);
     EnableFog(g);
     EXPECT_TRUE(IsTileVisible(g, 8, 7));
-    EXPECT_TRUE(IsTileVisible(g, 8, 8));                  // mặt tường thấy được
-    EXPECT_FALSE(IsTileVisible(g, 8, 9));                 // sau tường thì không dù còn trong bán kính
-    EXPECT_FALSE(IsTileVisible(g, 8, 10));
-    EXPECT_FALSE(IsTileVisible(g, 7, 9));                 // (ô chéo này nằm trong bán kính nếu không có tường: xem test kế)
-    EXPECT_EQ(FogAtTile(g, 8, 10), FogState::Unexplored); // và chưa khám phá được
-    EXPECT_TRUE(IsTileVisible(g, 8, 0));                  // phía sau lưng lính vẫn thấy
-}
+    EXPECT_TRUE(IsTileVisible(g, 8, 8));    EXPECT_FALSE(IsTileVisible(g, 8, 9));    EXPECT_FALSE(IsTileVisible(g, 8, 10));
+    EXPECT_FALSE(IsTileVisible(g, 7, 9));    EXPECT_EQ(FogAtTile(g, 8, 10), FogState::Unexplored);    EXPECT_TRUE(IsTileVisible(g, 8, 0));}
 
 TEST(FogSight, WithoutTheWallTheSameSpotIsSeen) {
     GameState g = MakeGame();
@@ -820,21 +721,17 @@ TEST(FogSight, WaterDoesNotHideAnything) {
 TEST(FogSight, ABuildingHidesTheUnitsBehindItButNotThoseBesideIt) {
     GameState g = MakeGame();
     Watcher(g);
-    const EntityId houseId = PlaceNow(g, "House", 8, 8, Team::Enemy);         // nhà 1x1 ở hàng 8, cột 8
-    const EntityId behind = SpawnAt(g, Center(8, 10), Team::Enemy);
+    const EntityId houseId = PlaceNow(g, "House", 8, 8, Team::Enemy);    const EntityId behind = SpawnAt(g, Center(8, 10), Team::Enemy);
     const EntityId beside = SpawnAt(g, Center(5, 8), Team::Enemy);
     EnableFog(g);
-    EXPECT_FALSE(IsUnitVisibleToPlayer(g, U(g, behind)));                     // còn trong bán kính nhưng nằm sau nhà địch
-    EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, beside)));
-    EXPECT_TRUE(IsBuildingVisibleToPlayer(g, B(g, houseId)));                 // mặt trước của nhà thì thấy
-}
+    EXPECT_FALSE(IsUnitVisibleToPlayer(g, U(g, behind)));    EXPECT_TRUE(IsUnitVisibleToPlayer(g, U(g, beside)));
+    EXPECT_TRUE(IsBuildingVisibleToPlayer(g, B(g, houseId)));}
 
 TEST(FogSight, APlayerBuildingBlocksVisionTooIncludingFoundations) {
     GameState g = MakeGame(16, 24);
     Watcher(g);
     const EntityId house = PlaceNow(g, "House", 8, 8, Team::Player);
-    B(g, house).Vision = 0.0f;                            // để chính nhà không tự soi sáng chỗ sau lưng nó
-    EnableFog(g);
+    B(g, house).Vision = 0.0f;    EnableFog(g);
     EXPECT_FALSE(IsTileVisible(g, 8, 10));
     EXPECT_TRUE(IsTileVisible(g, 8, 8));
 }
@@ -845,21 +742,18 @@ TEST(FogSight, TreesHideWhatIsBehindThemButGoldMinesDoNot) {
         Watcher(g);
         g.AddResource(8, 8, 100, ResourceKind::Wood);
         EnableFog(g);
-        EXPECT_TRUE(IsTileVisible(g, 8, 8));              // chính cái cây thấy được
+        EXPECT_TRUE(IsTileVisible(g, 8, 8));        EXPECT_FALSE(IsTileVisible(g, 8, 10));
+    }
+    {
+        GameState g = MakeGame();
+        Watcher(g);
+        g.AddResource(8, 8, 100, ResourceKind::Food);        EnableFog(g);
         EXPECT_FALSE(IsTileVisible(g, 8, 10));
     }
     {
         GameState g = MakeGame();
         Watcher(g);
-        g.AddResource(8, 8, 100, ResourceKind::Food);     // cây quả cũng che
-        EnableFog(g);
-        EXPECT_FALSE(IsTileVisible(g, 8, 10));
-    }
-    {
-        GameState g = MakeGame();
-        Watcher(g);
-        g.AddResource(7, 8, 500, ResourceKind::Gold);     // mỏ 2x2 chiếm (7..8, 8..9): không che
-        EnableFog(g);
+        g.AddResource(7, 8, 500, ResourceKind::Gold);        EnableFog(g);
         EXPECT_TRUE(IsTileVisible(g, 8, 10));
     }
 }
@@ -870,28 +764,19 @@ TEST(FogSight, ChoppingTheTreeDownOpensTheViewAndMemoryKeepsWhatWasSeen) {
     const EntityId tree = g.AddResource(8, 8, 100, ResourceKind::Wood).id;
     EnableFog(g);
     EXPECT_EQ(FogAtTile(g, 8, 10), FogState::Unexplored);
-    ASSERT_TRUE(g.RemoveResource(tree));                  // cây bị đốn hết gỗ
-    UpdateFog(g);
+    ASSERT_TRUE(g.RemoveResource(tree));    UpdateFog(g);
     EXPECT_EQ(FogAtTile(g, 8, 10), FogState::Visible);
-    g.AddResource(8, 8, 100, ResourceKind::Wood);         // (một cây mới mọc lên: chỉ để thử trí nhớ)
-    UpdateFog(g);
-    EXPECT_EQ(FogAtTile(g, 8, 10), FogState::Explored);   // đã thấy rồi thì không quay về chưa khám phá
-}
+    g.AddResource(8, 8, 100, ResourceKind::Wood);    UpdateFog(g);
+    EXPECT_EQ(FogAtTile(g, 8, 10), FogState::Explored);}
 
 TEST(FogSight, ABuildingSeesAllAroundItselfButNotThroughItsNeighbours) {
     GameState g = MakeGame();
-    const EntityId town = PlaceNow(g, "Townhall", 6, 6, Team::Player);   // 3x3: hàng 6-8, cột 6-8; tâm ở (7,5; 7,5) theo ô
-    B(g, town).Vision = 450.0f;
+    const EntityId town = PlaceNow(g, "Townhall", 6, 6, Team::Player);    B(g, town).Vision = 450.0f;
     EnableFog(g);
-    EXPECT_TRUE(IsTileVisible(g, 7, 12));                 // nhìn ra khỏi chính các ô của nó
-    EXPECT_TRUE(IsTileVisible(g, 7, 3));
+    EXPECT_TRUE(IsTileVisible(g, 7, 12));    EXPECT_TRUE(IsTileVisible(g, 7, 3));
     EXPECT_TRUE(IsTileVisible(g, 2, 7));
-    PlaceNow(g, "House", 7, 10, Team::Enemy);             // nhà địch 1x1 chắn bên phải: hàng 7, cột 10
-    UpdateFog(g);
-    EXPECT_TRUE(IsTileVisible(g, 7, 10));                 // thấy mặt nhà
-    EXPECT_FALSE(IsTileVisible(g, 7, 13));                // nhưng không thấy sau nó
-    EXPECT_TRUE(IsTileVisible(g, 2, 7));                  // hướng khác vẫn mở
-}
+    PlaceNow(g, "House", 7, 10, Team::Enemy);    UpdateFog(g);
+    EXPECT_TRUE(IsTileVisible(g, 7, 10));    EXPECT_FALSE(IsTileVisible(g, 7, 13));    EXPECT_TRUE(IsTileVisible(g, 2, 7));}
 
 TEST(FogSight, AnEnemyBuildingBehindAWallIsNotSeenUntilTheWallIsPassed) {
     GameState g = MakeGame();
@@ -903,11 +788,7 @@ TEST(FogSight, AnEnemyBuildingBehindAWallIsNotSeenUntilTheWallIsPassed) {
     EXPECT_FALSE(IsFootprintExplored(g, B(g, house).fp));
 }
 
-// ---------------------------------------------------------------------------
-// Luật đặt nhà xét sương mù
-// ---------------------------------------------------------------------------
 namespace {
-    // Townhall của ta ở (2,2) mở sẵn vùng quanh nó; (12,20) ở xa nên chưa khám phá.
     GameState FogPlacementGame() {
         GameState g = MakeGame();
         PlaceNow(g, "Townhall", 2, 2, Team::Player);
@@ -927,15 +808,13 @@ TEST(FogPlacement, UnexploredGroundCannotBeBuiltOn) {
     PlaceResult r = PlaceResult::Ok;
     EXPECT_TRUE(PlaceBuilding(g, House(g), 12, 20, Team::Player, false, &r) == nullptr);
     EXPECT_EQ(r, PlaceResult::Unexplored);
-    EXPECT_EQ(g.Gold(Team::Player), gold);                // thất bại thì không tốn vàng
-    EXPECT_EQ(g.buildings.size(), buildings);
+    EXPECT_EQ(g.Gold(Team::Player), gold);    EXPECT_EQ(g.buildings.size(), buildings);
 }
 
 TEST(FogPlacement, OneUnexploredTileInTheFootprintIsEnoughToRefuse) {
     GameState g = FogPlacementGame();
     for (int r = 10; r < 13; ++r) for (int c = 10; c < 13; ++c) SetFog(g, r, c, FogState::Explored);
-    EXPECT_EQ(CheckPlacement(g, House(g), 11, 11, Team::Player), PlaceResult::Ok);          // ô (11, 11) đã khám phá
-    SetFog(g, 11, 11, FogState::Unexplored);
+    EXPECT_EQ(CheckPlacement(g, House(g), 11, 11, Team::Player), PlaceResult::Ok);    SetFog(g, 11, 11, FogState::Unexplored);
     EXPECT_EQ(CheckPlacement(g, House(g), 11, 11, Team::Player), PlaceResult::Unexplored);
 }
 
@@ -946,48 +825,36 @@ TEST(FogPlacement, ExploredFoggedGroundAndVisibleGroundAreBothFine) {
     SetFog(g, 13, 20, FogState::Explored);
     SetFog(g, 13, 21, FogState::Explored);
     EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player), PlaceResult::Ok);
-    EXPECT_EQ(CheckPlacement(g, House(g), 6, 2, Team::Player), PlaceResult::Ok);             // gần Townhall: đang nhìn thấy
-    ASSERT_TRUE(IsTileVisible(g, 6, 2));
+    EXPECT_EQ(CheckPlacement(g, House(g), 6, 2, Team::Player), PlaceResult::Ok);    ASSERT_TRUE(IsTileVisible(g, 6, 2));
 }
 
 TEST(FogPlacement, FogOffAndTheEnemyAndMapBuildingsAreNotBound) {
     GameState g = FogPlacementGame();
-    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Enemy), PlaceResult::Ok);            // AI địch không có sương mù
-    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player, false), PlaceResult::Ok);    // respectFog = false
-    PlaceResult r = PlaceResult::Unexplored;
-    EXPECT_TRUE(PlaceBuilding(g, House(g), 12, 20, Team::Player, true, &r) != nullptr);      // công trình dựng sẵn từ file map
-    EXPECT_EQ(r, PlaceResult::Ok);
+    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Enemy), PlaceResult::Ok);    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player, false), PlaceResult::Ok);    PlaceResult r = PlaceResult::Unexplored;
+    EXPECT_TRUE(PlaceBuilding(g, House(g), 12, 20, Team::Player, true, &r) != nullptr);    EXPECT_EQ(r, PlaceResult::Ok);
     g.Gold(Team::Enemy) = 1000;
-    EXPECT_TRUE(PlaceBuilding(g, House(g), 12, 12, Team::Enemy, false, &r) != nullptr);          // phe địch đặt móng ở chỗ ta chưa khám phá
-    g.fog.enabled = false;                                                                    // tắt sương mù: luật cũ
-    EXPECT_EQ(CheckPlacement(g, House(g), 4, 20, Team::Player), PlaceResult::Ok);
+    EXPECT_TRUE(PlaceBuilding(g, House(g), 12, 12, Team::Enemy, false, &r) != nullptr);    g.fog.enabled = false;    EXPECT_EQ(CheckPlacement(g, House(g), 4, 20, Team::Player), PlaceResult::Ok);
 }
 
 TEST(FogPlacement, UnexploredIsReportedBeforeTerrainAndOccupancyNoLeaks) {
     GameState g = FogPlacementGame();
     g.map.data[static_cast<size_t>(12) * static_cast<size_t>(g.map.cols) + 20] = Tile::Water;
     g.AddResource(14, 20, 500, ResourceKind::Gold);
-    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player), PlaceResult::Unexplored);   // không lộ có nước dưới lớp đen
-    EXPECT_EQ(CheckPlacement(g, House(g), 14, 20, Team::Player), PlaceResult::Unexplored);   // cũng không lộ có mỏ
-    SetFog(g, 12, 20, FogState::Explored);
+    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player), PlaceResult::Unexplored);    EXPECT_EQ(CheckPlacement(g, House(g), 14, 20, Team::Player), PlaceResult::Unexplored);    SetFog(g, 12, 20, FogState::Explored);
     SetFog(g, 12, 21, FogState::Explored);
     SetFog(g, 13, 20, FogState::Explored);
     SetFog(g, 13, 21, FogState::Explored);
-    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player), PlaceResult::BadTerrain);   // khám phá rồi thì mới báo địa hình
-}
+    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player), PlaceResult::BadTerrain);}
 
 TEST(FogPlacement, AHiddenEnemyUnitDoesNotBlockButAVisibleOneDoes) {
     GameState g = FogPlacementGame();
     for (int r = 11; r < 14; ++r) for (int c = 19; c < 23; ++c) SetFog(g, r, c, FogState::Explored);
     const EntityId enemy = SpawnAt(g, Center(12, 20), Team::Enemy);
-    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player), PlaceResult::Ok);           // khuất trong sương mù: không biết nó ở đó
-    SetFog(g, 12, 20, FogState::Visible);
-    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player), PlaceResult::EnemyInWay);   // đang nhìn thấy nó: chặn như luật cũ
-    SetFog(g, 12, 20, FogState::Explored);
+    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player), PlaceResult::Ok);    SetFog(g, 12, 20, FogState::Visible);
+    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player), PlaceResult::EnemyInWay);    SetFog(g, 12, 20, FogState::Explored);
     PlaceResult r = PlaceResult::Unexplored;
     ASSERT_TRUE(PlaceBuilding(g, House(g), 12, 20, Team::Player, false, &r) != nullptr);
-    EXPECT_TRUE(g.map.CanBoxStandAt(U(g, enemy).x, U(g, enemy).y, kSquareSize));             // lính địch bị đẩy ra khỏi móng, không kẹt trong đó
-}
+    EXPECT_TRUE(g.map.CanBoxStandAt(U(g, enemy).x, U(g, enemy).y, kSquareSize));}
 
 TEST(FogPlacement, TheBuildOrderRefusesUnexploredGroundAndSpendsNothing) {
     GameState g = FogPlacementGame();
@@ -999,8 +866,7 @@ TEST(FogPlacement, TheBuildOrderRefusesUnexploredGroundAndSpendsNothing) {
     EXPECT_EQ(r, PlaceResult::Unexplored);
     EXPECT_EQ(g.Gold(Team::Player), gold);
     ASSERT_TRUE(IsTileExplored(g, 7, 4));
-    EXPECT_TRUE(IssueBuildOrder(g, House(g), 6, 3, &r));                                     // chỗ đã khám phá (sát Townhall) thì được
-    EXPECT_EQ(r, PlaceResult::Ok);
+    EXPECT_TRUE(IssueBuildOrder(g, House(g), 6, 3, &r));    EXPECT_EQ(r, PlaceResult::Ok);
     EXPECT_LT(g.Gold(Team::Player), gold);
 }
 
@@ -1011,25 +877,18 @@ TEST(FogPlacement, TheGhostShowsRedAndSaysWhy) {
     ASSERT_TRUE(BeginPlacement(g, House(g)));
     g.camera.x = 0.0f;
     g.camera.y = 0.0f;
-    UpdatePlacement(g, 20.5f * 64.0f, 12.5f * 64.0f);                                        // chuột trỏ vào vùng chưa khám phá: nhà 1x1 ở ô (12, 20)
-    EXPECT_EQ(g.placement.row, 12);
+    UpdatePlacement(g, 20.5f * 64.0f, 12.5f * 64.0f);    EXPECT_EQ(g.placement.row, 12);
     EXPECT_EQ(g.placement.col, 20);
     EXPECT_EQ(g.placement.status, PlaceResult::Unexplored);
     EXPECT_TRUE(std::string(DescribePlaceResult(g.placement.status)).find("unexplored") != std::string::npos);
-    RenderGame(nullptr, g, 1280, 720);                                                       // bóng mờ đỏ vẽ không crash
-    EXPECT_FALSE(ConfirmPlacement(g));
+    RenderGame(nullptr, g, 1280, 720);    EXPECT_FALSE(ConfirmPlacement(g));
     EXPECT_GT(g.noticeTimer, 0.0f);
     EXPECT_TRUE(g.notice.find("unexplored") != std::string::npos);
-    EXPECT_TRUE(g.placement.active);                                                         // vẫn đang đặt nhà, chọn chỗ khác được
-    UpdatePlacement(g, 3.5f * 64.0f, 6.5f * 64.0f);                                          // ô (6, 3): sát Townhall, đã khám phá
-    EXPECT_EQ(g.placement.row, 6);
+    EXPECT_TRUE(g.placement.active);    UpdatePlacement(g, 3.5f * 64.0f, 6.5f * 64.0f);    EXPECT_EQ(g.placement.row, 6);
     EXPECT_EQ(g.placement.col, 3);
     EXPECT_EQ(g.placement.status, PlaceResult::Ok);
 }
 
-// ---------------------------------------------------------------------------
-// Stress: so với bản tính vét cạn độc lập
-// ---------------------------------------------------------------------------
 
 TEST(FogStress, RandomScenariosMatchTheBruteForceOracle) {
     const char* env = std::getenv("FOG_STRESS_SCENARIOS");
@@ -1049,13 +908,11 @@ TEST(FogStress, RandomScenariosMatchTheBruteForceOracle) {
             PlaceResult r;
             PlaceBuilding(g, g.buildingTypes.IndexOf("House"), rng.Int(0, rows - 3), rng.Int(0, cols - 3), rng.Chance(30) ? Team::Player : Team::Enemy, true, &r);
         }
-        // Vật che: đá rải rác (kể cả có khi lính đứng ngay trên), cây gỗ / cây quả, và vài mỏ vàng (mỏ vàng không che).
         for (int i = rng.Int(0, rows * cols / 14); i > 0; --i) g.map.data[static_cast<size_t>(rng.Int(0, rows - 1)) * static_cast<size_t>(cols) + static_cast<size_t>(rng.Int(0, cols - 1))] = Tile::Rock;
         for (int i = rng.Int(0, 8); i > 0; --i) g.AddResource(rng.Int(0, rows - 1), rng.Int(0, cols - 1), 100, rng.Chance(70) ? ResourceKind::Wood : ResourceKind::Food);
         for (int i = rng.Int(0, 2); i > 0; --i) g.AddResource(rng.Int(0, rows - 3), rng.Int(0, cols - 3), 500, ResourceKind::Gold);
         EnableFog(g);
 
-        // Trí nhớ theo dõi từ trạng thái ngay sau EnableFog (ResetFog đã mở tầm nhìn ban đầu).
         std::vector<char> everVisible(static_cast<size_t>(rows) * static_cast<size_t>(cols), 0);
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < cols; ++col) {
@@ -1067,7 +924,6 @@ TEST(FogStress, RandomScenariosMatchTheBruteForceOracle) {
             if (g.buildings[i].team != Team::Player && IsFootprintVisible(g, g.buildings[i].fp)) { buildingEverSeen[i] = 1; }
         }
         for (int step = 0; step < 60; ++step) {
-            // Lính đi chỗ khác (dịch chuyển), có khi chết; lính địch cũng dịch chuyển.
             for (EntityId id : players) {
                 Unit* u = g.FindUnit(id);
                 if (!u) continue;
@@ -1094,7 +950,6 @@ TEST(FogStress, RandomScenariosMatchTheBruteForceOracle) {
                     ASSERT_EQ(st != FogState::Unexplored, ever != 0) << "memory sc " << sc << " step " << step << " tile " << row << "," << col;
                 }
             }
-            // Lính phe ta còn sống luôn thấy mình; lính địch thấy được khi và chỉ khi đứng trên ô đang nhìn.
             for (const auto& u : g.units) {
                 if (u.team == Team::Player) {
                     ASSERT_TRUE(IsUnitVisibleToPlayer(g, u));
@@ -1104,7 +959,6 @@ TEST(FogStress, RandomScenariosMatchTheBruteForceOracle) {
                     ASSERT_EQ(IsUnitVisibleToPlayer(g, u), IsTileVisible(g, static_cast<int>(std::floor(u.y / kTile)), static_cast<int>(std::floor(u.x / kTile))));
                 }
             }
-            // Công trình địch: đã từng có ô nào của nó được nhìn thấy thì còn được vẽ, và ngược lại.
             for (size_t i = 0; i < g.buildings.size(); ++i) {
                 const Building& b = g.buildings[i];
                 if (b.team == Team::Player) { ASSERT_TRUE(IsBuildingVisibleToPlayer(g, b)); continue; }

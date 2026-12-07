@@ -1,10 +1,3 @@
-// Kiểm thử clip animation khai báo trong Data/units.txt (thay cho bảng kClips hard-code trước đây), không cần cửa sổ / SDL thật:
-//   - ClipSet: giá trị mặc định giữ đúng như bảng cũ; UnitType, bảng dự phòng và Unit chưa gán loại đều dùng mặc định
-//   - đọc các khóa idle|walk|attack|dead .frames / .fps và attack.hit: mặc định, ghi đè từng loại, thứ tự khóa tùy ý
-//   - từ chối giá trị sai kèm số dòng; kiểm tra chéo attack.hit < attack.frames; bảng cũ giữ nguyên khi lỗi
-//   - Unit::ApplyType chép clip; thời điểm trúng đòn / hết đòn / xác tan theo clip của TỪNG loại (cả khi chạy mô phỏng thật)
-//   - Data/units.txt đi kèm hợp lệ và khớp bảng dự phòng
-// Chạy: AnimationTests (thêm --gtest_filter=... để chọn).
 #include <gtest/gtest.h>
 #include <cstdio>
 #include <fstream>
@@ -33,7 +26,6 @@ namespace {
         return true;
     }
 
-    // Đọc một đoạn văn bản bảng loại đơn vị; true nếu hợp lệ.
     bool Load(UnitTypeTable& t, const std::string& text, std::string* err = nullptr) {
         std::istringstream in(text);
         return t.LoadFromStream(in, err);
@@ -50,8 +42,6 @@ namespace {
         return "";
     }
 
-    // Ba loại chỉ khác nhau ở clip (Quick: mặc định, trúng đòn lúc 0,3 giây; Slow: clip đánh dài 2 giây, trúng đòn lúc 1,5 giây,
-    // clip chết dài 2 giây) cộng một bia tập không đánh trả.
     constexpr const char* kTypesText =
         "[Quick]\naggro = 0\n"
         "[Slow]\naggro = 0\nattack.frames = 20\nattack.fps = 10\nattack.hit = 15\ndead.frames = 12\ndead.fps = 6\n"
@@ -66,17 +56,12 @@ namespace {
         return m;
     }
 
-    // Sự kiện animation chỉ được xét theo từng tick nên không bao giờ SỚM hơn lý thuyết (earliest), nhưng có thể trễ vài tick:
-    // hết đòn / hết clip chết được xét ở đầu lần cập nhật kế tiếp, cộng sai số tích lũy của float.
     void ExpectOnTime(float measured, float earliest, int maxLateTicks, const std::string& label) {
         EXPECT_GE(measured, earliest - 1e-3f) << label;
         EXPECT_LE(measured, earliest + static_cast<float>(maxLateTicks) * kTickDt + 1e-3f) << label;
     }
 }
 
-// ===========================================================================
-// 1. Giá trị mặc định
-// ===========================================================================
 TEST(ClipDefaults, MatchTheOldHardCodedTable) {
     struct Row { UnitState s; int frames; float fps; bool loop; int hit; };
     const Row rows[] = {
@@ -104,13 +89,9 @@ TEST(ClipDefaults, UnitTypeBuiltInTableAndUntypedUnitUseThem) {
     builtin.LoadBuiltInDefaults();
     for (const auto& t : builtin.All()) EXPECT_TRUE(SameClips(t.clips, def)) << t.name;
 
-    const Unit untyped(0.0f, 0.0f, kSquareSize); // chưa ApplyType: vẫn animation được như trước
-    EXPECT_TRUE(SameClips(untyped.clips, def));
+    const Unit untyped(0.0f, 0.0f, kSquareSize);    EXPECT_TRUE(SameClips(untyped.clips, def));
 }
 
-// ===========================================================================
-// 2. Đọc dữ liệu
-// ===========================================================================
 TEST(ClipParsing, ReadsEveryKeyAndNeverTouchesLoop) {
     UnitTypeTable t;
     std::string err;
@@ -127,17 +108,14 @@ TEST(ClipParsing, ReadsEveryKeyAndNeverTouchesLoop) {
     EXPECT_EQ(c[UnitState::Attack].hitFrame, 6);
     EXPECT_EQ(c[UnitState::Dead].frameCount, 10);
     EXPECT_FLOAT_EQ(c[UnitState::Dead].fps, 8.0f);
-    // Lặp / không lặp là logic của trạng thái, không đổi theo dữ liệu.
     EXPECT_TRUE(c[UnitState::Idle].loop);
     EXPECT_TRUE(c[UnitState::Walk].loop);
     EXPECT_FALSE(c[UnitState::Attack].loop);
     EXPECT_FALSE(c[UnitState::Dead].loop);
-    // Các clip không có khung trúng đòn.
     EXPECT_EQ(c[UnitState::Idle].hitFrame, -1);
     EXPECT_EQ(c[UnitState::Walk].hitFrame, -1);
     EXPECT_EQ(c[UnitState::Dead].hitFrame, -1);
-    EXPECT_EQ(t.Get(0).hpMax, 70); // khóa thường vẫn đọc bình thường cạnh khóa clip
-}
+    EXPECT_EQ(t.Get(0).hpMax, 70);}
 
 TEST(ClipParsing, UnlistedKeysKeepDefaults) {
     UnitTypeTable t;
@@ -164,9 +142,7 @@ TEST(ClipParsing, EachTypeHasItsOwnClips) {
     EXPECT_EQ(fast.clips[UnitState::Attack].frameCount, def[UnitState::Attack].frameCount);
     EXPECT_EQ(slow.clips[UnitState::Attack].frameCount, 20);
     EXPECT_EQ(slow.clips[UnitState::Attack].hitFrame, 15);
-    EXPECT_FLOAT_EQ(slow.clips[UnitState::Walk].fps, def[UnitState::Walk].fps); // không rò từ loại trước
-    EXPECT_TRUE(SameClips(plain.clips, def));                                    // loại không ghi gì: toàn mặc định
-}
+    EXPECT_FLOAT_EQ(slow.clips[UnitState::Walk].fps, def[UnitState::Walk].fps);    EXPECT_TRUE(SameClips(plain.clips, def));}
 
 TEST(ClipParsing, KeyOrderDoesNotMatter) {
     UnitTypeTable a, b;
@@ -193,28 +169,15 @@ TEST(ClipParsing, RejectsBadValuesWithLineNumberAndKeepsOldTable) {
     struct Case { const char* text; const char* expectInError; };
     const Case cases[] = {
         { "[A]\nidle.frames = 0\n", "dong 2" },
-        { "[A]\nidle.frames = 65\n", "dong 2" },            // vượt kMaxClipFrames
-        { "[A]\nidle.frames = 2.5\n", "dong 2" },           // phải là số nguyên
-        { "[A]\nidle.frames = abc\n", "dong 2" },
-        { "[A]\nwalk.fps = 0\n", "dong 2" },                // fps = 0: clip không chạy, đòn đánh không bao giờ kết thúc
-        { "[A]\nwalk.fps = -1\n", "dong 2" },
-        { "[A]\nwalk.fps = 121\n", "dong 2" },              // vượt kMaxClipFps
-        { "[A]\nwalk.fps = fast\n", "dong 2" },
-        { "[A]\nattack.hit = -1\n", "dong 2" },             // đòn đánh phải có khung trúng đòn
-        { "[A]\nattack.hit = 64\n", "dong 2" },
-        { "[A]\nidle.hit = 1\n", "dong 2" },                // chỉ clip đánh mới có khung trúng đòn
-        { "[A]\ndead.hit = 1\n", "dong 2" },
-        { "[A]\nidle.loop = false\n", "dong 2" },           // lặp hay không là logic game, không chỉnh bằng dữ liệu
-        { "[A]\nattack.loop = true\n", "dong 2" },
-        { "[A]\nidle.frame = 3\n", "dong 2" },              // gõ sai tên trường
-        { "[A]\nsleep.frames = 3\n", "dong 2" },            // không có trạng thái này
-        { "[A]\n.frames = 3\n", "dong 2" },
+        { "[A]\nidle.frames = 65\n", "dong 2" },        { "[A]\nidle.frames = 2.5\n", "dong 2" },        { "[A]\nidle.frames = abc\n", "dong 2" },
+        { "[A]\nwalk.fps = 0\n", "dong 2" },        { "[A]\nwalk.fps = -1\n", "dong 2" },
+        { "[A]\nwalk.fps = 121\n", "dong 2" },        { "[A]\nwalk.fps = fast\n", "dong 2" },
+        { "[A]\nattack.hit = -1\n", "dong 2" },        { "[A]\nattack.hit = 64\n", "dong 2" },
+        { "[A]\nidle.hit = 1\n", "dong 2" },        { "[A]\ndead.hit = 1\n", "dong 2" },
+        { "[A]\nidle.loop = false\n", "dong 2" },        { "[A]\nattack.loop = true\n", "dong 2" },
+        { "[A]\nidle.frame = 3\n", "dong 2" },        { "[A]\nsleep.frames = 3\n", "dong 2" },        { "[A]\n.frames = 3\n", "dong 2" },
         { "[A]\nattack.frames =\n", "dong 2" },
-        { "[A]\nwalk.fps = 5\nwalk.fps = 6\n", "dong 3" },  // khai báo trùng
-        // Kiểm tra chéo: báo ở dòng [TênLoại] của loại bị lỗi.
-        { "[A]\nattack.hit = 5\n", "dong 1" },              // mặc định attack.frames = 5 nên khung 5 nằm ngoài clip
-        { "[A]\nattack.frames = 3\n", "dong 1" },           // attack.hit mặc định 3 nằm ngoài clip 3 khung
-        { "[A]\nhp = 5\n[B]\nattack.frames = 2\n", "dong 3" },
+        { "[A]\nwalk.fps = 5\nwalk.fps = 6\n", "dong 3" },        { "[A]\nattack.hit = 5\n", "dong 1" },        { "[A]\nattack.frames = 3\n", "dong 1" },        { "[A]\nhp = 5\n[B]\nattack.frames = 2\n", "dong 3" },
         { "[A]\nattack.frames = 4\nattack.hit = 4\n[B]\n", "dong 1" },
     };
     UnitTypeTable t;
@@ -238,9 +201,6 @@ TEST(ClipParsing, HitFrameOutsideTheClipNamesTheTypeAndKeys) {
     EXPECT_TRUE(t.Empty());
 }
 
-// ===========================================================================
-// 3. Unit dùng clip của loại mình
-// ===========================================================================
 TEST(ClipUnit, ApplyTypeCopiesTheClipsAndReapplyReplacesThem) {
     UnitTypeTable t;
     ASSERT_TRUE(Load(t, kTypesText));
@@ -270,8 +230,7 @@ TEST(ClipUnit, HitAndEndOfSwingFollowTheUnitsOwnClip) {
     for (const Row& r : rows) {
         Unit attacker(0.0f, 0.0f, kSquareSize);
         attacker.ApplyType(Type(t, r.type), t.IndexOf(r.type));
-        attacker.Cooldown = 1000.0f; // chỉ một đòn trong cả phép thử: hết clip là về Idle chứ không vung tiếp
-        const Unit target(30.0f, 0.0f, kSquareSize);
+        attacker.Cooldown = 1000.0f;        const Unit target(30.0f, 0.0f, kSquareSize);
 
         int hits = 0;
         float hitTime = -1.0f, endTime = -1.0f;
@@ -316,8 +275,7 @@ TEST(ClipUnit, LoopingClipsCycleThroughTheTypesFrameCount) {
     idle.ApplyType(t.Get(0), 0);
     Unit walker(0.0f, 0.0f, kSquareSize);
     walker.ApplyType(t.Get(0), 0);
-    walker.path.assign({ Waypoint{ 5000.0f, 0.0f } }); // có đường đi: UpdateState chuyển sang Walk (không tự di chuyển)
-
+    walker.path.assign({ Waypoint{ 5000.0f, 0.0f } });
     std::set<int> idleFrames, walkFrames;
     for (int k = 0; k < 4 * kTickRate; ++k) {
         idle.UpdateState(kTickDt, nullptr, false);
@@ -331,9 +289,6 @@ TEST(ClipUnit, LoopingClipsCycleThroughTheTypesFrameCount) {
     EXPECT_EQ(walkFrames, (std::set<int>{ 0, 1, 2 }));
 }
 
-// ===========================================================================
-// 4. Mô phỏng thật: Simulation dùng clip của từng đơn vị
-// ===========================================================================
 TEST(ClipSimulation, DamageLandsAtEachTypesOwnHitFrame) {
     GameState g;
     g.map = OpenMap(12, 12);
@@ -341,8 +296,6 @@ TEST(ClipSimulation, DamageLandsAtEachTypesOwnHitFrame) {
     const auto add = [&](const char* type, Team team, float x, float y) {
         return g.AddUnit(x, y, team, g.unitTypes.IndexOf(type)).id;
     };
-    // Hai cặp đánh nhau song song, cách nhau 40 px: trong tầm đánh (khoảng hở giữa hai hit box 40 - 24 = 16 px <= range 20),
-    // nên không ai phải đi tới gần hơn trước khi vung đòn.
     const EntityId quick = add("Quick", Team::Player, 200.0f, 200.0f);
     const EntityId dummyQ = add("Dummy", Team::Enemy, 240.0f, 200.0f);
     const EntityId slow = add("Slow", Team::Player, 200.0f, 500.0f);
@@ -360,9 +313,7 @@ TEST(ClipSimulation, DamageLandsAtEachTypesOwnHitFrame) {
         if (firstQ < 0.0f && dq->HpValue < dq->HpMax) firstQ = now;
         if (firstS < 0.0f && ds->HpValue < ds->HpMax) firstS = now;
     }
-    ExpectOnTime(firstQ, 0.3f, 2, "Quick"); // clip mặc định: khung 3 / 10 fps
-    ExpectOnTime(firstS, 1.5f, 2, "Slow");  // clip riêng: khung 15 / 10 fps
-}
+    ExpectOnTime(firstQ, 0.3f, 2, "Quick");    ExpectOnTime(firstS, 1.5f, 2, "Slow");}
 
 TEST(ClipSimulation, CorpseIsRemovedAfterTheTypesDeadClip) {
     GameState g;
@@ -373,8 +324,7 @@ TEST(ClipSimulation, CorpseIsRemovedAfterTheTypesDeadClip) {
     };
     const EntityId quick = add("Quick", Team::Player, 200.0f, 200.0f);
     const EntityId slow = add("Slow", Team::Player, 200.0f, 500.0f);
-    add("Dummy", Team::Player, 600.0f, 200.0f); // người đứng xem: mỗi phe còn ít nhất một người
-    add("Dummy", Team::Enemy, 600.0f, 500.0f);
+    add("Dummy", Team::Player, 600.0f, 200.0f);    add("Dummy", Team::Enemy, 600.0f, 500.0f);
     g.FindUnit(quick)->HpValue = 0;
     g.FindUnit(slow)->HpValue = 0;
 
@@ -385,13 +335,8 @@ TEST(ClipSimulation, CorpseIsRemovedAfterTheTypesDeadClip) {
         if (goneQ < 0.0f && g.FindUnit(quick) == nullptr) goneQ = now;
         if (goneS < 0.0f && g.FindUnit(slow) == nullptr) goneS = now;
     }
-    ExpectOnTime(goneQ, 4.0f / 6.0f, 2, "Quick"); // clip mặc định: 4 khung / 6 fps
-    ExpectOnTime(goneS, 2.0f, 2, "Slow");         // clip riêng: 12 khung / 6 fps
-}
+    ExpectOnTime(goneQ, 4.0f / 6.0f, 2, "Quick");    ExpectOnTime(goneS, 2.0f, 2, "Slow");}
 
-// ===========================================================================
-// 5. Dữ liệu đi kèm
-// ===========================================================================
 TEST(ClipData, ShippedUnitsFileDeclaresValidClipsAndMatchesBuiltIns) {
     const std::string path = FindDataFile("Data/units.txt");
     if (path.empty()) { std::printf("      (skip: Data/units.txt not found)\n"); return; }
@@ -414,7 +359,6 @@ TEST(ClipData, ShippedUnitsFileDeclaresValidClipsAndMatchesBuiltIns) {
         EXPECT_LT(attack.hitFrame, attack.frameCount) << u.name;
     }
 
-    // Dữ liệu dự phòng khớp với tệp (cùng tên loại, cùng clip): chạy không có file vẫn ra đúng hoạt ảnh.
     UnitTypeTable builtin;
     builtin.LoadBuiltInDefaults();
     for (const auto& b : builtin.All()) {

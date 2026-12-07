@@ -1,12 +1,3 @@
-// Kiểm thử "Thông báo bị tấn công" (bước 5, game/Alerts.*). Không cần cửa sổ / SDL thật. Gồm:
-//   - RegisterAttackAlert: tạo cảnh báo + dòng chữ, gộp đòn trúng gần nhau, giữ riêng chỗ xa, chọn cảnh báo gần nhất, đầy thì bỏ cái cũ nhất, chặn tọa độ hỏng
-//   - UpdateAlerts: già đi, hết hạn, dòng chữ đếm lùi; ClearAlerts; AlertPhase / AlertFade
-//   - FocusCameraOnLastAlert (phím Tab): chưa bị đánh, đưa camera tới chỗ bị đánh (kẹp trong bản đồ, chừa phần đáy HUD), nhớ chỗ đó kể cả khi cảnh báo đã hết hạn
-//   - ComputeAlertMarker: trong / ngoài màn hình, mũi tên nằm trên mép thu vào, đúng hướng, vùng nhìn rỗng
-//   - nối với mô phỏng (StepSimulation): địch đánh lính phe ta thì có cảnh báo; phe ta đánh địch, đòn 0 sát thương hay hai bên cùng phe thì không; trận đánh liên tục chỉ có một cảnh báo;
-//     đòn giết chết nạn nhân vẫn báo; cảnh báo già theo tick; ván mới xóa hết
-//   - vẽ không crash (cảnh báo trong / ngoài màn hình, cửa sổ nhỏ, minimap) và stress ngẫu nhiên các bất biến
-// Chạy: AlertTests (thêm --gtest_filter=... để chọn). Số ván stress: biến môi trường ALERT_STRESS_SCENARIOS (mặc định 60).
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <cmath>
@@ -46,8 +37,7 @@ namespace {
 
     GameState MakeGame() {
         GameState g;
-        g.map = MakeOpenMap(16, 24);   // 1536 x 1024 px
-        g.unitTypes.LoadBuiltInDefaults();
+        g.map = MakeOpenMap(16, 24);        g.unitTypes.LoadBuiltInDefaults();
         g.buildingTypes.LoadBuiltInDefaults();
         return g;
     }
@@ -62,7 +52,6 @@ namespace {
         for (int i = 0; i < ticks; ++i) StepSimulation(g, kTickDt);
     }
 
-    // Lính phe ta (Soldier) và kẻ địch (Grunt) đứng sát nhau (hai hitbox 40px chạm nhau): địch tự đánh ngay khi quét thấy.
     struct Duel { EntityId player; EntityId enemy; };
     Duel MakeDuel(GameState& g, float x = 400.0f, float y = 400.0f) {
         Duel d;
@@ -75,9 +64,6 @@ namespace {
     constexpr int kH = 720;
 }
 
-// ---------------------------------------------------------------------------
-// RegisterAttackAlert / UpdateAlerts
-// ---------------------------------------------------------------------------
 
 TEST(Alerts, StartsEmpty) {
     GameState g = MakeGame();
@@ -118,44 +104,35 @@ TEST(Alerts, NearbyHitsMergeIntoOneAlertAndRefreshIt) {
     ASSERT_EQ(g.alerts.size(), 1u);
     EXPECT_NEAR(g.alerts[0].age, 2.0f, 1e-4f);
 
-    RegisterAttackAlert(g, 100.0f + kAlertMergeRadius - 1.0f, 100.0f, false);   // ngay trong bán kính gộp
-    ASSERT_EQ(g.alerts.size(), 1u);
-    EXPECT_EQ(g.alerts[0].age, 0.0f);                                           // trẻ lại
-    EXPECT_EQ(g.alerts[0].hits, 2);
-    EXPECT_EQ(g.alerts[0].x, 100.0f + kAlertMergeRadius - 1.0f);                // dời về chỗ vừa bị đánh
-    EXPECT_EQ(g.lastAlertPos.x, 100.0f + kAlertMergeRadius - 1.0f);
+    RegisterAttackAlert(g, 100.0f + kAlertMergeRadius - 1.0f, 100.0f, false);    ASSERT_EQ(g.alerts.size(), 1u);
+    EXPECT_EQ(g.alerts[0].age, 0.0f);    EXPECT_EQ(g.alerts[0].hits, 2);
+    EXPECT_EQ(g.alerts[0].x, 100.0f + kAlertMergeRadius - 1.0f);    EXPECT_EQ(g.lastAlertPos.x, 100.0f + kAlertMergeRadius - 1.0f);
 }
 
 TEST(Alerts, FarHitsMakeSeparateAlerts) {
     GameState g = MakeGame();
     RegisterAttackAlert(g, 100.0f, 100.0f, false);
-    RegisterAttackAlert(g, 100.0f + kAlertMergeRadius + 1.0f, 100.0f, false);   // vừa quá bán kính gộp
-    EXPECT_EQ(g.alerts.size(), 2u);
+    RegisterAttackAlert(g, 100.0f + kAlertMergeRadius + 1.0f, 100.0f, false);    EXPECT_EQ(g.alerts.size(), 2u);
 }
 
 TEST(Alerts, BannerOnlyForNewAlerts) {
     GameState g = MakeGame();
     RegisterAttackAlert(g, 100.0f, 100.0f, false);
-    UpdateAlerts(g, kAlertBannerTime + 0.1f);                // dòng chữ đã tắt, cảnh báo còn sống
-    ASSERT_EQ(g.alerts.size(), 1u);
+    UpdateAlerts(g, kAlertBannerTime + 0.1f);    ASSERT_EQ(g.alerts.size(), 1u);
     EXPECT_EQ(g.alertTextTimer, 0.0f);
 
-    RegisterAttackAlert(g, 150.0f, 100.0f, false);           // cùng chỗ: gộp, không báo lại bằng chữ
-    EXPECT_EQ(g.alertTextTimer, 0.0f);
+    RegisterAttackAlert(g, 150.0f, 100.0f, false);    EXPECT_EQ(g.alertTextTimer, 0.0f);
 
-    RegisterAttackAlert(g, 1200.0f, 900.0f, false);          // chỗ khác: cảnh báo mới -> chữ hiện lại
-    EXPECT_EQ(g.alerts.size(), 2u);
+    RegisterAttackAlert(g, 1200.0f, 900.0f, false);    EXPECT_EQ(g.alerts.size(), 2u);
     EXPECT_EQ(g.alertTextTimer, kAlertBannerTime);
 }
 
 TEST(Alerts, MergesIntoTheNearestWhenSeveralAreInRange) {
     GameState g = MakeGame();
     RegisterAttackAlert(g, 0.0f, 0.0f, false);
-    RegisterAttackAlert(g, 600.0f, 0.0f, false);             // cách cái đầu 600 > bán kính gộp: cảnh báo riêng
-    ASSERT_EQ(g.alerts.size(), 2u);
+    RegisterAttackAlert(g, 600.0f, 0.0f, false);    ASSERT_EQ(g.alerts.size(), 2u);
 
-    RegisterAttackAlert(g, 250.0f, 0.0f, false);             // cách A 250, cách B 350: cả hai trong tầm, gần A hơn
-    ASSERT_EQ(g.alerts.size(), 2u);
+    RegisterAttackAlert(g, 250.0f, 0.0f, false);    ASSERT_EQ(g.alerts.size(), 2u);
     EXPECT_EQ(g.alerts[0].x, 250.0f);
     EXPECT_EQ(g.alerts[0].hits, 2);
     EXPECT_EQ(g.alerts[1].x, 600.0f);
@@ -175,14 +152,11 @@ TEST(Alerts, BuildingFlagSticksOnceSet) {
 TEST(Alerts, FullListEvictsTheOldest) {
     GameState g = MakeGame();
     for (size_t i = 0; i < kMaxAlerts; ++i) {
-        RegisterAttackAlert(g, static_cast<float>(i) * 1000.0f, 0.0f, false);   // mỗi cái một chỗ xa nhau
-        UpdateAlerts(g, 0.1f);                                                  // cái tạo trước già hơn
-    }
+        RegisterAttackAlert(g, static_cast<float>(i) * 1000.0f, 0.0f, false);        UpdateAlerts(g, 0.1f);    }
     ASSERT_EQ(g.alerts.size(), kMaxAlerts);
     RegisterAttackAlert(g, 99999.0f, 0.0f, false);
     ASSERT_EQ(g.alerts.size(), kMaxAlerts);
-    for (const auto& a : g.alerts) EXPECT_NE(a.x, 0.0f);                        // cái cũ nhất (x = 0) đã bị bỏ
-    EXPECT_EQ(g.alerts.back().x, 99999.0f);
+    for (const auto& a : g.alerts) EXPECT_NE(a.x, 0.0f);    EXPECT_EQ(g.alerts.back().x, 99999.0f);
 }
 
 TEST(Alerts, NonFiniteCoordinatesAreIgnored) {
@@ -201,8 +175,7 @@ TEST(Alerts, AgeAndExpire) {
     EXPECT_EQ(g.alerts.size(), 1u);
     UpdateAlerts(g, 0.2f);
     EXPECT_TRUE(g.alerts.empty());
-    EXPECT_TRUE(g.hasLastAlert);                // vẫn nhớ chỗ bị đánh cho phím Tab
-    EXPECT_EQ(g.lastAlertPos.x, 100.0f);
+    EXPECT_TRUE(g.hasLastAlert);    EXPECT_EQ(g.lastAlertPos.x, 100.0f);
 }
 
 TEST(Alerts, BannerTimerCountsDownAndNeverGoesNegative) {
@@ -212,8 +185,7 @@ TEST(Alerts, BannerTimerCountsDownAndNeverGoesNegative) {
     EXPECT_NEAR(g.alertTextTimer, kAlertBannerTime - 1.0f, 1e-4f);
     UpdateAlerts(g, 10.0f);
     EXPECT_EQ(g.alertTextTimer, 0.0f);
-    UpdateAlerts(g, -5.0f);                     // dt âm bị coi như 0
-    EXPECT_EQ(g.alertTextTimer, 0.0f);
+    UpdateAlerts(g, -5.0f);    EXPECT_EQ(g.alertTextTimer, 0.0f);
 }
 
 TEST(Alerts, ClearForgetsEverything) {
@@ -242,16 +214,12 @@ TEST(Alerts, PhaseAndFade) {
     a.age = kAlertLifetime;
     EXPECT_NEAR(AlertFade(a), 0.0f, 1e-6f);
     a.age = kAlertLifetime * 3.0f;
-    EXPECT_NEAR(AlertFade(a), 0.0f, 1e-6f);     // kẹp ở 0, không âm
-    for (float age = 0.0f; age < 12.0f; age += 0.07f) {
+    EXPECT_NEAR(AlertFade(a), 0.0f, 1e-6f);    for (float age = 0.0f; age < 12.0f; age += 0.07f) {
         a.age = age;
         EXPECT_TRUE(AlertPhase(a) >= 0.0f && AlertPhase(a) < 1.0f) << "age " << age;
     }
 }
 
-// ---------------------------------------------------------------------------
-// Phím Tab: đưa camera tới chỗ bị đánh gần nhất
-// ---------------------------------------------------------------------------
 
 TEST(AlertFocus, NothingToJumpToSaysSo) {
     GameState g = MakeGame();
@@ -265,13 +233,9 @@ TEST(AlertFocus, NothingToJumpToSaysSo) {
 }
 
 TEST(AlertFocus, CentersOnTheLastAttackWithinTheMapAndAboveTheHud) {
-    GameState g = MakeGame();                   // bản đồ 1536 x 1024
-    g.camera.bottomInset = kHudPanelHeight;     // vùng nhìn thấy là 1280 x (720 - 132)
-    RegisterAttackAlert(g, 1000.0f, 600.0f, false);
+    GameState g = MakeGame();    g.camera.bottomInset = kHudPanelHeight;    RegisterAttackAlert(g, 1000.0f, 600.0f, false);
     ASSERT_TRUE(FocusCameraOnLastAlert(g, kW, kH));
-    EXPECT_NEAR(g.camera.x, 256.0f, 1e-3f);                                       // 1000 - 640 = 360, kẹp ở 1536 - 1280
-    EXPECT_NEAR(g.camera.y, 600.0f - (kH - kHudPanelHeight) * 0.5f, 1e-3f);       // 306
-}
+    EXPECT_NEAR(g.camera.x, 256.0f, 1e-3f);    EXPECT_NEAR(g.camera.y, 600.0f - (kH - kHudPanelHeight) * 0.5f, 1e-3f);}
 
 TEST(AlertFocus, ClampsAtTheMapCorner) {
     GameState g = MakeGame();
@@ -291,8 +255,7 @@ TEST(AlertFocus, StillWorksAfterTheAlertExpired) {
     UpdateAlerts(g, kAlertLifetime + 1.0f);
     ASSERT_TRUE(g.alerts.empty());
     EXPECT_TRUE(FocusCameraOnLastAlert(g, kW, kH));
-    EXPECT_NEAR(g.camera.x, 60.0f, 1e-3f);      // 700 - 640
-}
+    EXPECT_NEAR(g.camera.x, 60.0f, 1e-3f);}
 
 TEST(AlertFocus, GoesToTheNewestAttack) {
     GameState g = MakeGame();
@@ -300,12 +263,8 @@ TEST(AlertFocus, GoesToTheNewestAttack) {
     RegisterAttackAlert(g, 200.0f, 200.0f, false);
     RegisterAttackAlert(g, 1400.0f, 900.0f, false);
     ASSERT_TRUE(FocusCameraOnLastAlert(g, kW, kH));
-    EXPECT_EQ(g.camera.x, 256.0f);              // chỗ thứ hai, kẹp ở lề phải
-}
+    EXPECT_EQ(g.camera.x, 256.0f);}
 
-// ---------------------------------------------------------------------------
-// ComputeAlertMarker
-// ---------------------------------------------------------------------------
 
 namespace {
     AttackAlert At(float x, float y) { AttackAlert a; a.x = x; a.y = y; return a; }
@@ -338,27 +297,23 @@ TEST(AlertMarker, ViewEdgesAreHalfOpen) {
 TEST(AlertMarker, ArrowSitsOnTheInsetEdgeFacingTheAlert) {
     const float cx = kViewW * 0.5f, cy = kViewH * 0.5f;
     {
-        const AlertMarker m = ComputeAlertMarker(At(3000.0f, cy), 0.0f, 0.0f, kViewW, kViewH, kMargin);   // bên phải
-        EXPECT_FALSE(m.onScreen);
+        const AlertMarker m = ComputeAlertMarker(At(3000.0f, cy), 0.0f, 0.0f, kViewW, kViewH, kMargin);        EXPECT_FALSE(m.onScreen);
         EXPECT_NEAR(m.x, kViewW - kMargin, 1e-3f);
         EXPECT_NEAR(m.y, cy, 1e-3f);
         EXPECT_NEAR(m.dirX, 1.0f, 1e-5f);
         EXPECT_NEAR(m.dirY, 0.0f, 1e-5f);
     }
     {
-        const AlertMarker m = ComputeAlertMarker(At(-1000.0f, cy), 0.0f, 0.0f, kViewW, kViewH, kMargin);  // bên trái
-        EXPECT_NEAR(m.x, kMargin, 1e-3f);
+        const AlertMarker m = ComputeAlertMarker(At(-1000.0f, cy), 0.0f, 0.0f, kViewW, kViewH, kMargin);        EXPECT_NEAR(m.x, kMargin, 1e-3f);
         EXPECT_NEAR(m.dirX, -1.0f, 1e-5f);
     }
     {
-        const AlertMarker m = ComputeAlertMarker(At(cx, -500.0f), 0.0f, 0.0f, kViewW, kViewH, kMargin);   // phía trên
-        EXPECT_NEAR(m.y, kMargin, 1e-3f);
+        const AlertMarker m = ComputeAlertMarker(At(cx, -500.0f), 0.0f, 0.0f, kViewW, kViewH, kMargin);        EXPECT_NEAR(m.y, kMargin, 1e-3f);
         EXPECT_NEAR(m.x, cx, 1e-3f);
         EXPECT_NEAR(m.dirY, -1.0f, 1e-5f);
     }
     {
-        const AlertMarker m = ComputeAlertMarker(At(cx, 2000.0f), 0.0f, 0.0f, kViewW, kViewH, kMargin);   // phía dưới (dưới vùng nhìn thấy: sau bảng HUD)
-        EXPECT_NEAR(m.y, kViewH - kMargin, 1e-3f);
+        const AlertMarker m = ComputeAlertMarker(At(cx, 2000.0f), 0.0f, 0.0f, kViewW, kViewH, kMargin);        EXPECT_NEAR(m.y, kViewH - kMargin, 1e-3f);
         EXPECT_NEAR(m.dirY, 1.0f, 1e-5f);
     }
 }
@@ -366,8 +321,7 @@ TEST(AlertMarker, ArrowSitsOnTheInsetEdgeFacingTheAlert) {
 TEST(AlertMarker, DiagonalAlertProjectsOntoTheNearerEdge) {
     const AlertMarker m = ComputeAlertMarker(At(3000.0f, 3000.0f), 0.0f, 0.0f, kViewW, kViewH, kMargin);
     EXPECT_FALSE(m.onScreen);
-    EXPECT_NEAR(m.y, kViewH - kMargin, 1e-2f);          // hình chữ nhật dẹt: chạm mép dưới trước
-    EXPECT_GT(m.x, kMargin);
+    EXPECT_NEAR(m.y, kViewH - kMargin, 1e-2f);    EXPECT_GT(m.x, kMargin);
     EXPECT_LT(m.x, kViewW - kMargin);
 }
 
@@ -376,8 +330,7 @@ TEST(AlertMarker, EmptyViewDrawsNothing) {
     EXPECT_FALSE(m.onScreen);
     EXPECT_EQ(m.dirX, 0.0f);
     EXPECT_EQ(m.dirY, 0.0f);
-    const AlertMarker n = ComputeAlertMarker(At(50.0f, 50.0f), 0.0f, 0.0f, 800.0f, -10.0f, kMargin);     // HUD cao hơn cửa sổ
-    EXPECT_FALSE(n.onScreen);
+    const AlertMarker n = ComputeAlertMarker(At(50.0f, 50.0f), 0.0f, 0.0f, 800.0f, -10.0f, kMargin);    EXPECT_FALSE(n.onScreen);
     EXPECT_EQ(n.dirX, 0.0f);
 }
 
@@ -411,16 +364,12 @@ TEST(AlertMarker, RandomOffscreenAlertsAlwaysLandOnTheInsetBorderOnTheRightRay) 
         const bool onBorder = std::abs(m.x - kMargin) < 1e-2f || std::abs(m.x - (vw - kMargin)) < 1e-2f ||
             std::abs(m.y - kMargin) < 1e-2f || std::abs(m.y - (vh - kMargin)) < 1e-2f;
         EXPECT_TRUE(onBorder) << "marker " << m.x << "," << m.y << " in view " << vw << "x" << vh;
-        // Điểm đặt mũi tên nằm trên tia từ tâm tới cảnh báo: tích có hướng ~ 0 và cùng chiều.
         const float rx = m.x - cx, ry = m.y - cy;
         EXPECT_NEAR(rx * m.dirY - ry * m.dirX, 0.0f, 0.05f);
         EXPECT_GE(rx * m.dirX + ry * m.dirY, -1e-3f);
     }
 }
 
-// ---------------------------------------------------------------------------
-// Nối với mô phỏng
-// ---------------------------------------------------------------------------
 
 TEST(AlertSimulation, EnemyHittingAPlayerUnitRaisesAnAlertAtThatUnit) {
     GameState g = MakeGame();
@@ -433,8 +382,7 @@ TEST(AlertSimulation, EnemyHittingAPlayerUnitRaisesAnAlertAtThatUnit) {
     ASSERT_TRUE(raised);
     ASSERT_EQ(g.alerts.size(), 1u);
     const Unit& soldier = U(g, d.player);
-    EXPECT_LT(soldier.HpValue, soldier.HpMax);                      // thật sự đã bị đánh
-    EXPECT_NEAR(g.alerts[0].x, soldier.x, 1.0f);
+    EXPECT_LT(soldier.HpValue, soldier.HpMax);    EXPECT_NEAR(g.alerts[0].x, soldier.x, 1.0f);
     EXPECT_NEAR(g.alerts[0].y, soldier.y, 1.0f);
     EXPECT_FALSE(g.alerts[0].building);
     EXPECT_TRUE(g.hasLastAlert);
@@ -445,12 +393,10 @@ TEST(AlertSimulation, EnemyHittingAPlayerUnitRaisesAnAlertAtThatUnit) {
 TEST(AlertSimulation, PlayerHittingAnEnemyDoesNotAlert) {
     GameState g = MakeGame();
     const Duel d = MakeDuel(g);
-    U(g, d.enemy).Damage = 0;                                       // địch không đánh trả được
-    U(g, d.player).OrderAttack(d.enemy);
+    U(g, d.enemy).Damage = 0;    U(g, d.player).OrderAttack(d.enemy);
     const int hpBefore = U(g, d.enemy).HpValue;
     Steps(g, 200);
-    EXPECT_LT(U(g, d.enemy).HpValue, hpBefore);                     // phe ta thật sự đã đánh địch
-    EXPECT_TRUE(g.alerts.empty());
+    EXPECT_LT(U(g, d.enemy).HpValue, hpBefore);    EXPECT_TRUE(g.alerts.empty());
     EXPECT_FALSE(g.hasLastAlert);
 }
 
@@ -467,8 +413,7 @@ TEST(AlertSimulation, ZeroDamageHitsDoNotAlert) {
 TEST(AlertSimulation, EnemyFightingEnemyDoesNotAlert) {
     GameState g = MakeGame();
     SpawnAt(g, 400.0f, 400.0f, Team::Enemy);
-    SpawnAt(g, 440.0f, 400.0f, Team::Enemy);                        // cùng phe: không đánh nhau
-    Steps(g, 200);
+    SpawnAt(g, 440.0f, 400.0f, Team::Enemy);    Steps(g, 200);
     EXPECT_TRUE(g.alerts.empty());
 }
 
@@ -476,29 +421,22 @@ TEST(AlertSimulation, ContinuousFightKeepsASingleFreshAlertWithEveryHitCounted) 
     GameState g = MakeGame();
     const Duel d = MakeDuel(g);
     Unit& soldier = U(g, d.player);
-    soldier.HpMax = soldier.HpValue = 100000;                       // trụ được cả trận
-    soldier.Damage = 0;                                             // phe ta không đánh trả: địch đánh mãi, ta chỉ chịu đòn
-    const int perHit = std::max(1, U(g, d.enemy).Damage - soldier.Armor);
-    Steps(g, 300);                                                  // 10 giây
-    ASSERT_EQ(g.alerts.size(), 1u);
+    soldier.HpMax = soldier.HpValue = 100000;    soldier.Damage = 0;    const int perHit = std::max(1, U(g, d.enemy).Damage - soldier.Armor);
+    Steps(g, 300);    ASSERT_EQ(g.alerts.size(), 1u);
     const int taken = 100000 - U(g, d.player).HpValue;
     ASSERT_GT(taken, 0);
     EXPECT_EQ(taken % perHit, 0);
-    EXPECT_EQ(g.alerts[0].hits, taken / perHit);                    // mỗi đòn trúng đúng một lần gộp
-    EXPECT_GE(g.alerts[0].hits, 5);
-    EXPECT_LE(g.alerts[0].age, U(g, d.enemy).Cooldown + 0.2f);      // vừa bị đánh cách đây chưa tới một nhịp
-}
+    EXPECT_EQ(g.alerts[0].hits, taken / perHit);    EXPECT_GE(g.alerts[0].hits, 5);
+    EXPECT_LE(g.alerts[0].age, U(g, d.enemy).Cooldown + 0.2f);}
 
 TEST(AlertSimulation, KillingBlowStillAlertsAtTheSpotWhereTheUnitFell) {
     GameState g = MakeGame();
     const Duel d = MakeDuel(g);
     Unit& soldier = U(g, d.player);
-    soldier.HpMax = soldier.HpValue = 3;                            // một đòn là chết
-    soldier.Damage = 0;
+    soldier.HpMax = soldier.HpValue = 3;    soldier.Damage = 0;
     const float x = soldier.x, y = soldier.y;
     Steps(g, 120);
-    const Unit* fallen = g.FindUnit(d.player);                      // xác có thể đã tan khỏi danh sách
-    EXPECT_TRUE(fallen == nullptr || !fallen->IsAlive());
+    const Unit* fallen = g.FindUnit(d.player);    EXPECT_TRUE(fallen == nullptr || !fallen->IsAlive());
     ASSERT_EQ(g.alerts.size(), 1u);
     EXPECT_NEAR(g.alerts[0].x, x, 1.0f);
     EXPECT_NEAR(g.alerts[0].y, y, 1.0f);
@@ -507,8 +445,7 @@ TEST(AlertSimulation, KillingBlowStillAlertsAtTheSpotWhereTheUnitFell) {
 TEST(AlertSimulation, AlertsAgeWithTicksAndExpire) {
     GameState g = MakeGame();
     RegisterAttackAlert(g, 500.0f, 500.0f, false);
-    Steps(g, kTickRate);                                            // một giây mô phỏng
-    ASSERT_EQ(g.alerts.size(), 1u);
+    Steps(g, kTickRate);    ASSERT_EQ(g.alerts.size(), 1u);
     EXPECT_NEAR(g.alerts[0].age, 1.0f, 0.02f);
     EXPECT_NEAR(g.alertTextTimer, kAlertBannerTime - 1.0f, 0.02f);
     Steps(g, static_cast<int>(kAlertLifetime) * kTickRate);
@@ -537,23 +474,15 @@ TEST(AlertSimulation, NewMatchClearsAlerts) {
     EXPECT_EQ(g.alertTextTimer, 0.0f);
 }
 
-// ---------------------------------------------------------------------------
-// Vẽ không crash (renderer rỗng) và stress
-// ---------------------------------------------------------------------------
 
 TEST(AlertRender, DrawingWithAlertsNeverCrashes) {
     GameState g = MakeGame();
     SpawnAt(g, 300.0f, 300.0f, Team::Player);
-    RegisterAttackAlert(g, 300.0f, 300.0f, false);                  // trong màn hình
-    RegisterAttackAlert(g, 1500.0f, 1000.0f, true);                 // ngoài màn hình (camera ở 0, 0)
-    RegisterAttackAlert(g, 5.0f, 5.0f, false);                      // sát góc
-    g.camera.bottomInset = kHudPanelHeight;
+    RegisterAttackAlert(g, 300.0f, 300.0f, false);    RegisterAttackAlert(g, 1500.0f, 1000.0f, true);    RegisterAttackAlert(g, 5.0f, 5.0f, false);    g.camera.bottomInset = kHudPanelHeight;
     RenderGame(nullptr, g, kW, kH);
     RenderGame(nullptr, g, 640, 480);
     RenderGame(nullptr, g, 320, 200);
-    RenderGame(nullptr, g, 100, 100);                               // nhỏ hơn cả bảng HUD
-    g.placement.active = true;                                      // dòng chế độ và dòng cảnh báo cùng hiện
-    g.placement.buildingType = 0;
+    RenderGame(nullptr, g, 100, 100);    g.placement.active = true;    g.placement.buildingType = 0;
     RenderGame(nullptr, g, kW, kH);
     RenderGame(nullptr, g, 400, 300);
     g.debugMode = true;

@@ -5,16 +5,12 @@
 #include <sstream>
 #include "DataParse.h"
 #include "UnitType.h"
-
 namespace {
     using dataparse::ParseBool;
     using dataparse::ParseFloat;
     using dataparse::ParseInt;
     using dataparse::Trim;
-
-    constexpr int kMaxFootprint = 8; // công trình rộng/cao tối đa ngần này ô
-
-    // Gán `value` cho khóa `key` của `t`. Trả về chuỗi lỗi (rỗng nếu thành công).
+    constexpr int kMaxFootprint = 8;
     std::string SetField(BuildingType& t, const std::string& key, const std::string& value) {
         auto setInt = [&](int& field, int minValue, int maxValue) -> std::string {
             int v = 0;
@@ -62,23 +58,19 @@ namespace {
         return "khoa khong ro: '" + key + "'";
     }
 }
-
 bool BuildingTypeTable::LoadFromStream(std::istream& in, std::string* error) {
     std::vector<BuildingType> parsed;
-    std::vector<std::string> seenKeys; // các khóa đã gặp trong loại hiện tại (chặn khai báo trùng)
+    std::vector<std::string> seenKeys;
     std::string line;
     int lineNo = 0;
-
     auto fail = [&](const std::string& why) {
         if (error) *error = "dong " + std::to_string(lineNo) + ": " + why;
         return false;
         };
-
     while (std::getline(in, line)) {
         ++lineNo;
         const std::string text = Trim(line);
         if (text.empty() || text[0] == '#') continue;
-
         if (text[0] == '[') {
             if (text.back() != ']') return fail("thieu dau ']'");
             const std::string name = Trim(text.substr(1, text.size() - 2));
@@ -93,7 +85,6 @@ bool BuildingTypeTable::LoadFromStream(std::istream& in, std::string* error) {
             seenKeys.clear();
             continue;
         }
-
         if (parsed.empty()) return fail("khoa nam ngoai [TenLoai]");
         const auto eq = text.find('=');
         if (eq == std::string::npos) return fail("can co dang 'khoa = gia tri'");
@@ -107,7 +98,6 @@ bool BuildingTypeTable::LoadFromStream(std::istream& in, std::string* error) {
         if (!err.empty()) return fail(err);
         seenKeys.push_back(key);
     }
-
     if (parsed.empty()) {
         if (error) *error = "khong co loai cong trinh nao";
         return false;
@@ -115,7 +105,6 @@ bool BuildingTypeTable::LoadFromStream(std::istream& in, std::string* error) {
     types_ = std::move(parsed);
     return true;
 }
-
 bool BuildingTypeTable::LoadFromFile(const std::string& path, std::string* error) {
     std::ifstream file(path);
     if (!file.is_open()) {
@@ -124,11 +113,9 @@ bool BuildingTypeTable::LoadFromFile(const std::string& path, std::string* error
     }
     return LoadFromStream(file, error);
 }
-
 void BuildingTypeTable::LoadBuiltInDefaults() {
     types_.clear();
-
-    BuildingType hall; // trụ sở: kho chứa, đẻ thợ, cấp nhiều slot quân
+    BuildingType hall;
     hall.name = "Townhall";
     hall.width = 3;
     hall.height = 3;
@@ -140,8 +127,7 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     hall.dropoff = true;
     hall.produces = { "Worker" };
     types_.push_back(hall);
-
-    BuildingType house; // nhà: chỉ để nới giới hạn quân
+    BuildingType house;
     house.name = "House";
     house.width = 1;
     house.height = 1;
@@ -150,8 +136,7 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     house.buildTime = 20.0f;
     house.supply = 8;
     types_.push_back(house);
-
-    BuildingType barracks; // trại lính
+    BuildingType barracks;
     barracks.name = "Barracks";
     barracks.width = 3;
     barracks.height = 2;
@@ -161,7 +146,6 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     barracks.produces = { "Soldier", "Archer" };
     types_.push_back(barracks);
 }
-
 bool BuildingTypeTable::Validate(const UnitTypeTable& units, std::string* error) const {
     for (const auto& t : types_) {
         for (const auto& name : t.produces) {
@@ -173,7 +157,6 @@ bool BuildingTypeTable::Validate(const UnitTypeTable& units, std::string* error)
     }
     return true;
 }
-
 int BuildingTypeTable::IndexOf(const std::string& name) const {
     for (size_t i = 0; i < types_.size(); ++i) {
         if (types_[i].name == name) return static_cast<int>(i);

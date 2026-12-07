@@ -4,7 +4,6 @@ project(MiniRTS LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Tự tải và build SDL3 (cần Git và internet ở lần cấu hình đầu tiên). Build tĩnh để không phải copy SDL3.dll cạnh file .exe.
 set(SDL_STATIC ON  CACHE BOOL "" FORCE)
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 
@@ -12,14 +11,11 @@ include(FetchContent)
 FetchContent_Declare(
     SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
-    GIT_TAG        release-3.2.0   # có thể đổi sang bản mới hơn trên trang Releases của SDL
+    GIT_TAG        release-3.2.0
     GIT_SHALLOW    TRUE
 )
 FetchContent_MakeAvailable(SDL3)
 
-# ==============================================================================
-# 1. THƯ VIỆN LÕI DÙNG CHUNG (Biên dịch 1 lần duy nhất cho cả Game và Tests)
-# ==============================================================================
 set(MINIRTS_CORE_SOURCES
     Common.h Tile.h Path.h PathGrid.h DataParse.h
     TileMap.h TileMap.cpp
@@ -71,9 +67,6 @@ if(MSVC)
     target_compile_options(MiniRTSCore PRIVATE /utf-8 /W4)
 endif()
 
-# ==============================================================================
-# 2. FILE THỰC THI GAME CHÍNH
-# ==============================================================================
 # Chưa dùng WIN32 để còn thấy cửa sổ console và SDL_Log khi học.
 add_executable(MiniRTS
     main.cpp
@@ -85,10 +78,6 @@ if(MSVC)
     target_compile_options(MiniRTS PRIVATE /utf-8 /W4)
 endif()
 
-# ==============================================================================
-# 3. BỘ KIỂM THỬ UNIT TEST (GoogleTest)
-# ==============================================================================
-# Mặc định BẬT:
 option(MINIRTS_BUILD_TESTS "Build bo kiem thu unit test MiniRTS" ON)
 if(MINIRTS_BUILD_TESTS)
     FetchContent_Declare(
@@ -117,7 +106,6 @@ if(MINIRTS_BUILD_TESTS)
         endif()
     endfunction()
 
-    # 1. Target AiTests dùng GoogleTest
     add_minirts_test(AiTests tests/AiTests.cpp GTest::gtest_main)
 
     # 2. Target PathingTests (tự viết main để giữ cờ --bench)
@@ -154,9 +142,5 @@ if(MINIRTS_BUILD_TESTS)
     add_minirts_test(WildlifeTests tests/WildlifeTests.cpp GTest::gtest_main)
 endif()
 
-# ==============================================================================
-# 4. TÀI NGUYÊN (ASSETS)
-# ==============================================================================
-# Sao chép thư mục Maps và Data vào thư mục chạy của executable.
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/Maps DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/Data DESTINATION ${CMAKE_CURRENT_BINARY_DIR})

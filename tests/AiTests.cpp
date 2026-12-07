@@ -27,9 +27,6 @@ namespace {
     void Kill(GameState& g, EntityId id) { U(g, id).HpValue = 0; }
 }
 
-// ===========================================================================
-// FindNearestFoe
-// ===========================================================================
 TEST(FindNearestFoeTest, NoUnitsOtherThanSelf_ReturnsNull) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
@@ -93,8 +90,7 @@ TEST(FindNearestFoeTest, FoeOutsideRadius_ReturnsNull) {
 TEST(FindNearestFoeTest, FoeExactlyOnRadius_IsIncluded) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    const EntityId foe = Add(g, Team::Enemy, 60, 80); // khoảng cách đúng 100
-    const Unit* r = FindNearestFoe(g, U(g, self), 100.0f);
+    const EntityId foe = Add(g, Team::Enemy, 60, 80);    const Unit* r = FindNearestFoe(g, U(g, self), 100.0f);
     EXPECT_TRUE(r != nullptr && r->id == foe);
 }
 
@@ -146,9 +142,6 @@ TEST(FindNearestFoeTest, EqualDistance_ReturnsOneOfTied) {
     EXPECT_TRUE(r->id == a || r->id == b);
 }
 
-// ===========================================================================
-// AutoAcquireTarget — điều kiện thoát sớm
-// ===========================================================================
 TEST(AutoAcquireTest, DeadUnit_DoesNothing) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Enemy, 0, 0);
@@ -157,8 +150,7 @@ TEST(AutoAcquireTest, DeadUnit_DoesNothing) {
     U(g, self).scanTimer = 0.0f;
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
-    EXPECT_EQ(U(g, self).scanTimer, 0.0f); // không chạm vào bộ đếm quét
-}
+    EXPECT_EQ(U(g, self).scanTimer, 0.0f);}
 
 TEST(AutoAcquireTest, StateDeadButHpPositive_DoesNothing) {
     GameState g = MakeGame();
@@ -169,9 +161,6 @@ TEST(AutoAcquireTest, StateDeadButHpPositive_DoesNothing) {
     EXPECT_TRUE(!U(g, self).HasTarget());
 }
 
-// ===========================================================================
-// AutoAcquireTarget — bộ nhớ "mục tiêu không với tới"
-// ===========================================================================
 TEST(AutoAcquireTargetTest, UnreachableTimer_CountsDown) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
@@ -202,12 +191,10 @@ TEST(AutoAcquireTargetTest, UnreachableFoeIgnoredWhileRemembered_ThenReacquiredA
     u.unreachableTargetId = foe;
     u.unreachableTimer = 0.5f;
 
-    AutoAcquireTarget(g, u, 0.1f);         // còn nhớ -> bỏ qua
-    EXPECT_TRUE(!u.HasTarget());
+    AutoAcquireTarget(g, u, 0.1f);    EXPECT_TRUE(!u.HasTarget());
 
     u.scanTimer = 0.0f;
-    AutoAcquireTarget(g, u, 0.5f);         // hết hạn -> được chọn lại
-    EXPECT_EQ(u.attackTargetId, foe);
+    AutoAcquireTarget(g, u, 0.5f);    EXPECT_EQ(u.attackTargetId, foe);
 }
 
 TEST(AutoAcquireTargetTest, ScanSkipsUnreachableFoe_PicksAnother) {
@@ -222,16 +209,12 @@ TEST(AutoAcquireTargetTest, ScanSkipsUnreachableFoe_PicksAnother) {
     EXPECT_EQ(u.attackTargetId, other);
 }
 
-// ===========================================================================
-// AutoAcquireTarget — mục tiêu hiện có
-// ===========================================================================
 TEST(AutoAcquireTargetTest, TargetDied_ClearsOrder) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
     const EntityId foe = Add(g, Team::Enemy, 100, 0);
     U(g, self).OrderAttack(foe, false);
-    U(g, self).scanTimer = 10.0f; // chặn bước quét để chỉ kiểm tra việc xóa lệnh
-    Kill(g, foe);
+    U(g, self).scanTimer = 10.0f;    Kill(g, foe);
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
     EXPECT_TRUE(!U(g, self).autoTarget);
@@ -240,8 +223,7 @@ TEST(AutoAcquireTargetTest, TargetDied_ClearsOrder) {
 TEST(AutoAcquireTargetTest, TargetRemovedFromWorld_ClearsOrder) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    U(g, self).OrderAttack(12345, true); // ID không tồn tại
-    U(g, self).scanTimer = 10.0f;
+    U(g, self).OrderAttack(12345, true);    U(g, self).scanTimer = 10.0f;
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
 }
@@ -262,13 +244,11 @@ TEST(AutoAcquireTargetTest, AutoTargetWithinLeash_KeepsTargetAndSkipsScan) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Enemy, 0, 0);
     const EntityId foe = Add(g, Team::Player, kLeash - 1.0f, 0);
-    Add(g, Team::Player, 30, 0);             // kẻ gần hơn nhưng không được đổi mục tiêu
-    U(g, self).OrderAttack(foe, true);
+    Add(g, Team::Player, 30, 0);    U(g, self).OrderAttack(foe, true);
     U(g, self).scanTimer = 0.0f;
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_EQ(U(g, self).attackTargetId, foe);
-    EXPECT_EQ(U(g, self).scanTimer, 0.0f);     // thoát trước bước quét
-}
+    EXPECT_EQ(U(g, self).scanTimer, 0.0f);}
 
 TEST(AutoAcquireTargetTest, AutoTargetBeyondLeash_GivesUpAndForgetsGrudge) {
     GameState g = MakeGame();
@@ -296,15 +276,11 @@ TEST(AutoAcquireTargetTest, PlayerOrderedTargetBeyondLeash_IsKept) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
     const EntityId foe = Add(g, Team::Enemy, kLeash * 3.0f, 0);
-    U(g, self).OrderAttack(foe, false);       // lệnh của người chơi: đuổi tới cùng
-    AutoAcquireTarget(g, U(g, self), kDt);
+    U(g, self).OrderAttack(foe, false);    AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_EQ(U(g, self).attackTargetId, foe);
     EXPECT_TRUE(!U(g, self).autoTarget);
 }
 
-// ===========================================================================
-// AutoAcquireTarget — lính phe ta đang theo lệnh đi
-// ===========================================================================
 TEST(AutoAcquireTargetTest, PlayerWithMoveGoal_DoesNotAcquire) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
@@ -332,19 +308,16 @@ TEST(AutoAcquireTargetTest, PlayerWithMoveGoal_DoesNotRetaliate) {
     U(g, self).lastAttackerId = attacker;
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
-    EXPECT_EQ(U(g, self).lastAttackerId, attacker); // mối thù vẫn được giữ cho tới khi dừng lại
-}
+    EXPECT_EQ(U(g, self).lastAttackerId, attacker);}
 
 TEST(AutoAcquireTargetTest, EnemyWithMoveGoal_StillAcquires) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Enemy, 0, 0);
     const EntityId foe = Add(g, Team::Player, 50, 0);
-    U(g, self).StartMoveOrder(500, 500);     // ví dụ: đang về nhà
-    AutoAcquireTarget(g, U(g, self), kDt);
+    U(g, self).StartMoveOrder(500, 500);    AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_EQ(U(g, self).attackTargetId, foe);
     EXPECT_TRUE(U(g, self).autoTarget);
-    EXPECT_TRUE(!U(g, self).hasMoveGoal);          // OrderAttack hủy lệnh đi
-}
+    EXPECT_TRUE(!U(g, self).hasMoveGoal);}
 
 TEST(AutoAcquireTargetTest, IdlePlayer_DefendsItself) {
     GameState g = MakeGame();
@@ -355,16 +328,12 @@ TEST(AutoAcquireTargetTest, IdlePlayer_DefendsItself) {
     EXPECT_TRUE(U(g, self).autoTarget);
 }
 
-// ===========================================================================
-// AutoAcquireTarget — đánh trả
-// ===========================================================================
 TEST(AutoAcquireTargetTest, Retaliates_EvenOutsideAggroButWithinLeash) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Enemy, 0, 0);
     const EntityId attacker = Add(g, Team::Player, (kAggro + kLeash) * 0.5f, 0);
     U(g, self).lastAttackerId = attacker;
-    U(g, self).scanTimer = 10.0f;            // đánh trả không phụ thuộc chu kỳ quét
-    AutoAcquireTarget(g, U(g, self), kDt);
+    U(g, self).scanTimer = 10.0f;    AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_EQ(U(g, self).attackTargetId, attacker);
     EXPECT_TRUE(U(g, self).autoTarget);
 }
@@ -436,9 +405,6 @@ TEST(AutoAcquireTargetTest, TakeDamageThenRetaliate_EndToEnd) {
     EXPECT_EQ(U(g, self).attackTargetId, attacker);
 }
 
-// ===========================================================================
-// AutoAcquireTarget — quét định kỳ
-// ===========================================================================
 TEST(AutoAcquireTargetTest, ScanTimerNotElapsed_NoScan) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
@@ -462,8 +428,7 @@ TEST(AutoAcquireTargetTest, ScanTimerElapsed_AcquiresAndResetsTimer) {
 TEST(AutoAcquireTargetTest, ScanFindsNothing_ResetsTimer) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    Add(g, Team::Enemy, kAggro + 50.0f, 0);   // ngoài tầm phát hiện
-    AutoAcquireTarget(g, U(g, self), kDt);
+    Add(g, Team::Enemy, kAggro + 50.0f, 0);    AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
     EXPECT_EQ(U(g, self).scanTimer, kScanInterval);
 }
@@ -473,8 +438,7 @@ TEST(AutoAcquireTargetTest, ScanUsesUnitAggroRange) {
     const EntityId self = Add(g, Team::Player, 0, 0);
     const EntityId foe = Add(g, Team::Enemy, 300, 0);
     AutoAcquireTarget(g, U(g, self), kDt);
-    EXPECT_TRUE(!U(g, self).HasTarget());           // 300 > kAggro
-
+    EXPECT_TRUE(!U(g, self).HasTarget());
     U(g, self).AggroRange = 400.0f;
     U(g, self).scanTimer = 0.0f;
     AutoAcquireTarget(g, U(g, self), kDt);
@@ -484,23 +448,16 @@ TEST(AutoAcquireTargetTest, ScanUsesUnitAggroRange) {
 TEST(AutoAcquireTargetTest, ScansAtMostEveryInterval) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    AutoAcquireTarget(g, U(g, self), kDt);    // lần quét đầu: không có ai
-    EXPECT_EQ(U(g, self).scanTimer, kScanInterval);
+    AutoAcquireTarget(g, U(g, self), kDt);    EXPECT_EQ(U(g, self).scanTimer, kScanInterval);
 
-    const EntityId foe = Add(g, Team::Enemy, 50, 0); // kẻ địch xuất hiện ngay sau đó
-    int ticks = 0;
+    const EntityId foe = Add(g, Team::Enemy, 50, 0);    int ticks = 0;
     while (!U(g, self).HasTarget() && ticks < 100) { AutoAcquireTarget(g, U(g, self), kDt); ++ticks; }
     EXPECT_EQ(U(g, self).attackTargetId, foe);
-    // Phải đợi đủ kScanInterval (khoảng 6 tick ở 30 tick/giây), không sớm hơn và không trễ quá 1 tick
-    // (cho phép sai số làm tròn số thực khi trừ dần bộ đếm).
     const float waited = static_cast<float>(ticks) * kDt;
     EXPECT_TRUE(waited >= kScanInterval - 1e-4f);
     EXPECT_TRUE(waited <= kScanInterval + kDt + 1e-4f);
 }
 
-// ===========================================================================
-// AutoAcquireTarget — AI quay về chỗ cũ
-// ===========================================================================
 static EntityId MakeEnemyAwayFromHome(GameState& g, float homeDist) {
     const EntityId self = Add(g, Team::Enemy, 0, 0);
     Unit& u = U(g, self);
@@ -567,8 +524,7 @@ TEST(AutoAcquireTargetTest, EnemyAlreadyHeadingHome_NoDuplicateRequest) {
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_EQ(g.pathQueue.size(), 1);
     for (int i = 0; i < 30; ++i) AutoAcquireTarget(g, U(g, self), kDt);
-    EXPECT_EQ(g.pathQueue.size(), 1);           // hasMoveGoal = true -> không xin thêm đường
-}
+    EXPECT_EQ(g.pathQueue.size(), 1);}
 
 TEST(AutoAcquireTargetTest, EnemyFollowingPath_DoesNotRequestHome) {
     GameState g = MakeGame();
@@ -589,8 +545,7 @@ TEST(AutoAcquireTargetTest, EnemyMidAttackAnimation_DoesNotReturnHome) {
 TEST(AutoAcquireTargetTest, EnemyWaitingForScan_DoesNotReturnHome) {
     GameState g = MakeGame();
     const EntityId self = MakeEnemyAwayFromHome(g, 500.0f);
-    U(g, self).scanTimer = 1.0f;              // chưa tới lượt quét -> chưa kết luận "hết việc"
-    AutoAcquireTarget(g, U(g, self), kDt);
+    U(g, self).scanTimer = 1.0f;    AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(g.pathQueue.empty());
 }
 
@@ -608,18 +563,12 @@ TEST(AutoAcquireTargetTest, EnemyGivesUpChase_ThenHeadsHome) {
     const EntityId self = MakeEnemyAwayFromHome(g, 500.0f);
     const EntityId foe = Add(g, Team::Player, kLeash + 50.0f, 0);
     U(g, self).OrderAttack(foe, true);
-    AutoAcquireTarget(g, U(g, self), kDt);    // bỏ cuộc, quét không thấy ai trong tầm, về nhà
-    EXPECT_TRUE(!U(g, self).HasTarget());
+    AutoAcquireTarget(g, U(g, self), kDt);    EXPECT_TRUE(!U(g, self).HasTarget());
     EXPECT_TRUE(U(g, self).hasMoveGoal);
     EXPECT_EQ(g.pathQueue.size(), 1);
 }
 
-// ===========================================================================
-// FindFoeInReach: chỉ xét kẻ thù mà lính đánh tới được mà không phải di chuyển (dùng cho Hold position)
-// ===========================================================================
 namespace {
-    // Hai lính cùng cỡ hit box (nhỏ hơn ô vẽ, neo sát chân): đánh tới được khi tâm hit box cách nhau tối đa Range + kHitBoxSize.
-    // Hai lính cùng hàng (cùng y) thì khoảng cách tâm hit box cũng bằng khoảng cách giữa hai tâm ô vẽ.
     float ReachCenters(const GameState& g, EntityId id) { return g.FindUnit(id)->Range + kHitBoxSize; }
 }
 
@@ -657,8 +606,7 @@ TEST(FindFoeInReachTest, FoeJustOutsideReach_ReturnsNull) {
 TEST(FindFoeInReachTest, FoeInsideAggroButOutsideReach_OnlyFindNearestFoeSeesIt) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    const EntityId foe = Add(g, Team::Enemy, 120, 0);   // trong aggro (200) nhưng xa hơn tầm đánh (60)
-    EXPECT_EQ(FindFoeInReach(g, U(g, self)), nullptr);
+    const EntityId foe = Add(g, Team::Enemy, 120, 0);    EXPECT_EQ(FindFoeInReach(g, U(g, self)), nullptr);
     const Unit* r = FindNearestFoe(g, U(g, self), kAggro);
     ASSERT_NE(r, nullptr);
     EXPECT_EQ(r->id, foe);
@@ -677,8 +625,7 @@ TEST(FindFoeInReachTest, PicksNearestOfSeveralInReach) {
     const EntityId self = Add(g, Team::Player, 0, 0);
     Add(g, Team::Enemy, ReachCenters(g, self) - 4.0f, 0);
     const EntityId nearest = Add(g, Team::Enemy, 0, ReachCenters(g, self) - 12.0f);
-    Add(g, Team::Enemy, 500, 0);                         // ngoài tầm: không được xét
-    const Unit* r = FindFoeInReach(g, U(g, self));
+    Add(g, Team::Enemy, 500, 0);    const Unit* r = FindFoeInReach(g, U(g, self));
     ASSERT_NE(r, nullptr);
     EXPECT_EQ(r->id, nearest);
 }
@@ -698,21 +645,15 @@ TEST(FindFoeInReachTest, LongerRangeReachesFurther) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
     const EntityId foe = Add(g, Team::Enemy, 140, 0);
-    EXPECT_EQ(FindFoeInReach(g, U(g, self)), nullptr);   // Range mặc định 20
-    U(g, self).Range = 120.0f;                           // như lính bắn cung: 120 + 24 (hit box) = 144 >= 140
-    const Unit* r = FindFoeInReach(g, U(g, self));
+    EXPECT_EQ(FindFoeInReach(g, U(g, self)), nullptr);    U(g, self).Range = 120.0f;    const Unit* r = FindFoeInReach(g, U(g, self));
     ASSERT_NE(r, nullptr);
     EXPECT_EQ(r->id, foe);
 }
 
-// ===========================================================================
-// AutoAcquireTarget — Hold position
-// ===========================================================================
 TEST(AutoAcquireHoldTest, FoeInAggroButOutOfReach_IsIgnored) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    Add(g, Team::Enemy, 120, 0);                  // lính thường sẽ đuổi theo; lính giữ vị trí thì không
-    U(g, self).OrderHold();
+    Add(g, Team::Enemy, 120, 0);    U(g, self).OrderHold();
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
     EXPECT_TRUE(U(g, self).IsHolding());
@@ -727,8 +668,7 @@ TEST(AutoAcquireHoldTest, FoeInReach_IsAttacked) {
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_EQ(U(g, self).attackTargetId, foe);
     EXPECT_TRUE(U(g, self).autoTarget);
-    EXPECT_TRUE(U(g, self).IsHolding());          // đánh tự chọn không làm mất chế độ giữ vị trí
-    EXPECT_TRUE(!U(g, self).hasMoveGoal);
+    EXPECT_TRUE(U(g, self).IsHolding());    EXPECT_TRUE(!U(g, self).hasMoveGoal);
 }
 
 TEST(AutoAcquireHoldTest, TargetThatLeftReach_IsDroppedWithoutChasing) {
@@ -738,9 +678,7 @@ TEST(AutoAcquireHoldTest, TargetThatLeftReach_IsDroppedWithoutChasing) {
     U(g, self).OrderHold();
     AutoAcquireTarget(g, U(g, self), kDt);
     ASSERT_EQ(U(g, self).attackTargetId, foe);
-    U(g, foe).x = 150.0f;                         // kẻ địch lùi ra khỏi tầm đánh (vẫn trong aggro)
-    U(g, self).scanTimer = 10.0f;                 // không cho quét lại trong lượt này
-    AutoAcquireTarget(g, U(g, self), kDt);
+    U(g, foe).x = 150.0f;    U(g, self).scanTimer = 10.0f;    AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
     EXPECT_TRUE(U(g, self).path.empty());
     EXPECT_TRUE(!U(g, self).pathPending);
@@ -754,12 +692,10 @@ TEST(AutoAcquireHoldTest, TargetOutOfReachDuringSwing_IsKeptUntilSwingEnds) {
     const EntityId foe = Add(g, Team::Enemy, ReachCenters(g, self) - 4.0f, 0);
     U(g, self).OrderHold();
     U(g, self).OrderAttack(foe, true);
-    U(g, self).state = UnitState::Attack;         // đang vung đòn: bỏ mục tiêu lúc này sẽ làm mất sát thương
-    U(g, foe).x = 150.0f;
+    U(g, self).state = UnitState::Attack;    U(g, foe).x = 150.0f;
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_EQ(U(g, self).attackTargetId, foe);
-    U(g, self).state = UnitState::Idle;           // đòn đã xong
-    U(g, self).scanTimer = 10.0f;
+    U(g, self).state = UnitState::Idle;    U(g, self).scanTimer = 10.0f;
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
 }
@@ -779,10 +715,7 @@ TEST(AutoAcquireHoldTest, OrderHoldWhileChasing_KeepsTargetOnlyIfInReach) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
     const EntityId far = Add(g, Team::Enemy, 150, 0);
-    U(g, self).OrderAttack(far, false);           // người chơi đang ra lệnh đuổi theo
-    U(g, self).OrderHold();                       // rồi bấm H
-    EXPECT_TRUE(U(g, self).autoTarget);           // thành mục tiêu "tự chọn" để bị bỏ khi ngoài tầm
-    U(g, self).scanTimer = 10.0f;
+    U(g, self).OrderAttack(far, false);    U(g, self).OrderHold();    EXPECT_TRUE(U(g, self).autoTarget);    U(g, self).scanTimer = 10.0f;
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
 }
@@ -790,19 +723,16 @@ TEST(AutoAcquireHoldTest, OrderHoldWhileChasing_KeepsTargetOnlyIfInReach) {
 TEST(AutoAcquireHoldTest, Retaliates_OnlyAgainstAttackerInReach) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    Add(g, Team::Enemy, 30, 0);                   // kẻ gần hơn
-    const EntityId attacker = Add(g, Team::Enemy, 0, ReachCenters(g, self) - 2.0f);
+    Add(g, Team::Enemy, 30, 0);    const EntityId attacker = Add(g, Team::Enemy, 0, ReachCenters(g, self) - 2.0f);
     U(g, self).OrderHold();
     U(g, self).lastAttackerId = attacker;
     AutoAcquireTarget(g, U(g, self), kDt);
-    EXPECT_EQ(U(g, self).attackTargetId, attacker);   // đánh trả được ưu tiên như lính thường
-}
+    EXPECT_EQ(U(g, self).attackTargetId, attacker);}
 
 TEST(AutoAcquireHoldTest, AttackerOutOfReach_IsNotChasedAndGrudgeForgotten) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    const EntityId attacker = Add(g, Team::Enemy, 150, 0);   // ví dụ lính bắn cung đứng xa
-    U(g, self).OrderHold();
+    const EntityId attacker = Add(g, Team::Enemy, 150, 0);    U(g, self).OrderHold();
     U(g, self).lastAttackerId = attacker;
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
@@ -813,8 +743,7 @@ TEST(AutoAcquireHoldTest, AttackerOutOfReach_IsNotChasedAndGrudgeForgotten) {
 TEST(AutoAcquireHoldTest, ZeroAggroUnit_NeverAutoAttacks) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    U(g, self).AggroRange = 0.0f;                 // như thợ: không tự đánh ai
-    const EntityId foe = Add(g, Team::Enemy, 45, 0);
+    U(g, self).AggroRange = 0.0f;    const EntityId foe = Add(g, Team::Enemy, 45, 0);
     U(g, self).OrderHold();
     U(g, self).lastAttackerId = foe;
     AutoAcquireTarget(g, U(g, self), kDt);
@@ -853,11 +782,7 @@ TEST(AutoAcquireHoldTest, DeadHoldingUnit_DoesNothing) {
     EXPECT_TRUE(!U(g, self).HasTarget());
 }
 
-// ===========================================================================
-// AutoAcquireTarget — Attack-move
-// ===========================================================================
 namespace {
-    // Lính phe ta đang theo lệnh Attack-move tới (goalX, goalY), lệnh đi đã xếp hàng chờ đường.
     EntityId AddAttackMover(GameState& g, float x, float y, float goalX, float goalY) {
         const EntityId id = Add(g, Team::Player, x, y);
         OrderAttackMoveTo(g, U(g, id), goalX, goalY);
@@ -869,17 +794,13 @@ TEST(AutoAcquireAttackMoveTest, FoeInAggroWhileMoving_IsEngaged) {
     GameState g = MakeGame();
     const EntityId self = AddAttackMover(g, 0, 0, 500, 0);
     const EntityId foe = Add(g, Team::Enemy, 100, 0);
-    ASSERT_TRUE(U(g, self).hasMoveGoal);          // đang theo lệnh đi: lính thường sẽ KHÔNG chọn mục tiêu (xem test PlayerWithMoveGoal)
-    AutoAcquireTarget(g, U(g, self), kDt);
+    ASSERT_TRUE(U(g, self).hasMoveGoal);    AutoAcquireTarget(g, U(g, self), kDt);
     const Unit& u = U(g, self);
     EXPECT_EQ(u.attackTargetId, foe);
     EXPECT_TRUE(u.autoTarget);
     EXPECT_TRUE(u.IsAttackMoving());
-    EXPECT_TRUE(u.attackMoveEngaged);             // nhớ là đang bận giữa đường để xong còn đi tiếp
-    EXPECT_TRUE(!u.hasMoveGoal);                  // OrderAttack hủy lệnh đi; đích vẫn còn trong attackMoveGoal
-    EXPECT_TRUE(u.attackMoveGoal.x == 500.0f && u.attackMoveGoal.y == 0.0f);
-    EXPECT_TRUE(!u.pathPending);                  // yêu cầu tìm đường tới đích bị hủy khi quay sang đánh
-}
+    EXPECT_TRUE(u.attackMoveEngaged);    EXPECT_TRUE(!u.hasMoveGoal);    EXPECT_TRUE(u.attackMoveGoal.x == 500.0f && u.attackMoveGoal.y == 0.0f);
+    EXPECT_TRUE(!u.pathPending);}
 
 TEST(AutoAcquireAttackMoveTest, FoeOutsideAggro_IsIgnoredAndMoveContinues) {
     GameState g = MakeGame();
@@ -903,8 +824,7 @@ TEST(AutoAcquireAttackMoveTest, PlainMoveStillIgnoresFoe_Control) {
 TEST(AutoAcquireAttackMoveTest, Retaliates_WhileMoving) {
     GameState g = MakeGame();
     const EntityId self = AddAttackMover(g, 0, 0, 500, 0);
-    const EntityId attacker = Add(g, Team::Enemy, kAggro + 40.0f, 0);   // ngoài aggro nhưng trong leash
-    U(g, self).lastAttackerId = attacker;
+    const EntityId attacker = Add(g, Team::Enemy, kAggro + 40.0f, 0);    U(g, self).lastAttackerId = attacker;
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_EQ(U(g, self).attackTargetId, attacker);
     EXPECT_TRUE(U(g, self).attackMoveEngaged);
@@ -949,8 +869,7 @@ TEST(AutoAcquireAttackMoveTest, EngagedTargetRemovedFromWorld_ResumesToo) {
     const EntityId foe = Add(g, Team::Enemy, 100, 0);
     AutoAcquireTarget(g, U(g, self), kDt);
     ASSERT_EQ(U(g, self).attackTargetId, foe);
-    g.units.erase(g.units.begin() + 1);           // kẻ địch biến mất khỏi thế giới
-    AutoAcquireTarget(g, U(g, self), kDt);
+    g.units.erase(g.units.begin() + 1);    AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(U(g, self).hasMoveGoal);
     EXPECT_TRUE(U(g, self).IsAttackMoving());
 }
@@ -961,13 +880,11 @@ TEST(AutoAcquireAttackMoveTest, EngagedTargetBeyondLeash_GivesUpAndResumes) {
     const EntityId foe = Add(g, Team::Enemy, 100, 0);
     AutoAcquireTarget(g, U(g, self), kDt);
     ASSERT_EQ(U(g, self).attackTargetId, foe);
-    U(g, foe).x = kLeash + 60.0f;                 // kẻ địch chạy quá xa
-    U(g, foe).y = 400.0f;
+    U(g, foe).x = kLeash + 60.0f;    U(g, foe).y = 400.0f;
     U(g, self).scanTimer = 10.0f;
     AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).HasTarget());
-    EXPECT_TRUE(U(g, self).hasMoveGoal);          // bỏ đuổi, quay lại đi tới đích
-    EXPECT_TRUE(U(g, self).IsAttackMoving());
+    EXPECT_TRUE(U(g, self).hasMoveGoal);    EXPECT_TRUE(U(g, self).IsAttackMoving());
 }
 
 TEST(AutoAcquireAttackMoveTest, ResumeWaitsForSwingToFinish) {
@@ -977,14 +894,12 @@ TEST(AutoAcquireAttackMoveTest, ResumeWaitsForSwingToFinish) {
     AutoAcquireTarget(g, U(g, self), kDt);
     g.pathQueue.clear();
     Kill(g, foe);
-    U(g, self).state = UnitState::Attack;         // đòn chém vẫn đang diễn ra: đừng cắt ngang
-    AutoAcquireTarget(g, U(g, self), kDt);
+    U(g, self).state = UnitState::Attack;    AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(U(g, self).attackMoveEngaged);
     EXPECT_TRUE(!U(g, self).hasMoveGoal);
     EXPECT_TRUE(g.pathQueue.empty());
     EXPECT_EQ(U(g, self).state, UnitState::Attack);
-    U(g, self).state = UnitState::Idle;           // đòn đã xong
-    AutoAcquireTarget(g, U(g, self), kDt);
+    U(g, self).state = UnitState::Idle;    AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_TRUE(!U(g, self).attackMoveEngaged);
     EXPECT_TRUE(U(g, self).hasMoveGoal);
     EXPECT_EQ(g.pathQueue.size(), 1);
@@ -999,13 +914,11 @@ TEST(AutoAcquireAttackMoveTest, NextFoeFoundSameTick_StaysEngaged) {
     ASSERT_EQ(U(g, self).attackTargetId, first);
     Kill(g, first);
     U(g, self).scanTimer = 0.0f;
-    AutoAcquireTarget(g, U(g, self), kDt);        // bỏ mục tiêu chết, xin đường đi tiếp, rồi quét thấy kẻ thứ hai
-    const Unit& u = U(g, self);
+    AutoAcquireTarget(g, U(g, self), kDt);    const Unit& u = U(g, self);
     EXPECT_EQ(u.attackTargetId, second);
     EXPECT_TRUE(u.attackMoveEngaged);
     EXPECT_TRUE(u.IsAttackMoving());
-    EXPECT_TRUE(!u.pathPending);                  // yêu cầu đi tiếp vừa xếp đã bị hủy khi quay sang đánh kẻ thứ hai
-}
+    EXPECT_TRUE(!u.pathPending);}
 
 TEST(AutoAcquireAttackMoveTest, StillWalking_ModeKeptAndNoDuplicateRequests) {
     GameState g = MakeGame();
@@ -1028,15 +941,12 @@ TEST(AutoAcquireAttackMoveTest, FollowingPath_ModeKept) {
 TEST(AutoAcquireAttackMoveTest, ReachedEnd_ReturnsToNormalAndThenDefendsLikeIdleUnit) {
     GameState g = MakeGame();
     const EntityId self = Add(g, Team::Player, 0, 0);
-    U(g, self).EnterAttackMove(0, 0);             // đã tới nơi: không còn đường, không còn lệnh đi
-    AutoAcquireTarget(g, U(g, self), kDt);
+    U(g, self).EnterAttackMove(0, 0);    AutoAcquireTarget(g, U(g, self), kDt);
     EXPECT_EQ(U(g, self).combatMode, CombatMode::Normal);
     EXPECT_TRUE(!U(g, self).attackMoveEngaged);
-    EXPECT_TRUE(g.pathQueue.empty());             // không xin đường mới (tránh vòng lặp vô tận khi đích không với tới)
-    const EntityId foe = Add(g, Team::Enemy, 100, 0);
+    EXPECT_TRUE(g.pathQueue.empty());    const EntityId foe = Add(g, Team::Enemy, 100, 0);
     U(g, self).scanTimer = 0.0f;
-    AutoAcquireTarget(g, U(g, self), kDt);        // giờ chỉ là lính đứng yên tự vệ
-    EXPECT_EQ(U(g, self).attackTargetId, foe);
+    AutoAcquireTarget(g, U(g, self), kDt);    EXPECT_EQ(U(g, self).attackTargetId, foe);
     EXPECT_TRUE(!U(g, self).attackMoveEngaged);
 }
 
@@ -1046,9 +956,7 @@ TEST(AutoAcquireAttackMoveTest, FinishedMoveWithFoeNearby_StillFinishesFirst) {
     U(g, self).EnterAttackMove(0, 0);
     Add(g, Team::Enemy, 100, 0);
     AutoAcquireTarget(g, U(g, self), kDt);
-    EXPECT_TRUE(U(g, self).HasTarget());          // vẫn đánh kẻ trong tầm (như lính đứng yên)
-    EXPECT_EQ(U(g, self).combatMode, CombatMode::Normal); // nhưng lệnh Attack-move đã xong, không "đi tiếp" sau đó
-    EXPECT_TRUE(!U(g, self).attackMoveEngaged);
+    EXPECT_TRUE(U(g, self).HasTarget());    EXPECT_EQ(U(g, self).combatMode, CombatMode::Normal);    EXPECT_TRUE(!U(g, self).attackMoveEngaged);
 }
 
 TEST(AutoAcquireAttackMoveTest, EnemyAiNeverAffected) {
@@ -1061,11 +969,7 @@ TEST(AutoAcquireAttackMoveTest, EnemyAiNeverAffected) {
     EXPECT_TRUE(!U(g, self).attackMoveEngaged);
 }
 
-// ===========================================================================
-// Đường nhìn của kẻ địch: công trình / cây / đá che (Sight.h)
-// ===========================================================================
 namespace {
-    // Bản đồ cỏ 12 x 20 ô (768 x 1280 px) để có chỗ đặt vật che; các test trên không có bản đồ thì không có vật che nào.
     GameState MapGame(int rows = 12, int cols = 20) {
         GameState g = MakeGame();
         g.buildingTypes.LoadBuiltInDefaults();
@@ -1076,7 +980,6 @@ namespace {
         return g;
     }
     void Rock(GameState& g, int row, int col) { g.map.data[static_cast<size_t>(row) * static_cast<size_t>(g.map.cols) + static_cast<size_t>(col)] = Tile::Rock; }
-    // Hàng 4 (y 256..320): kẻ địch ở cột 4 (x = 290), lính ta ở cột 6 (x = 440), cách nhau 150 px < kAggro; ô đá (4, 5) nằm giữa.
     constexpr float kRowY = 288.0f;
 }
 
@@ -1103,19 +1006,15 @@ TEST(EnemySightTest, PicksAVisibleFoeOverANearerHiddenOne) {
     GameState g = MapGame();
     Rock(g, 4, 5);
     const EntityId enemy = Add(g, Team::Enemy, 290.0f, kRowY);
-    Add(g, Team::Player, 440.0f, kRowY);                       // gần hơn nhưng sau đá
-    const EntityId visible = Add(g, Team::Player, 290.0f, kRowY + 180.0f);   // xa hơn, nhìn thẳng được
-    const Unit* r = FindNearestFoe(g, U(g, enemy), 1000.0f);
+    Add(g, Team::Player, 440.0f, kRowY);    const EntityId visible = Add(g, Team::Player, 290.0f, kRowY + 180.0f);    const Unit* r = FindNearestFoe(g, U(g, enemy), 1000.0f);
     ASSERT_NE(r, nullptr);
     EXPECT_EQ(r->id, visible);
 }
 
 TEST(EnemySightTest, ABuildingBlocksSightJustLikeARock) {
     GameState g = MapGame();
-    g.AddBuilding(g.buildingTypes.IndexOf("House"), 4, 5, Team::Player, true);   // nhà 1x1 ở hàng 4, cột 5: nằm giữa hai lính
-    const EntityId enemy = Add(g, Team::Enemy, 290.0f, kRowY);
-    Add(g, Team::Player, 500.0f, kRowY);                      // dịch sang phải để khỏi trùng chỗ nhà: nhà che ở giữa
-    EXPECT_EQ(FindNearestFoe(g, U(g, enemy), 1000.0f), nullptr);
+    g.AddBuilding(g.buildingTypes.IndexOf("House"), 4, 5, Team::Player, true);    const EntityId enemy = Add(g, Team::Enemy, 290.0f, kRowY);
+    Add(g, Team::Player, 500.0f, kRowY);    EXPECT_EQ(FindNearestFoe(g, U(g, enemy), 1000.0f), nullptr);
 }
 
 TEST(EnemySightTest, TreesBlockButGoldMinesDoNot) {
@@ -1128,8 +1027,7 @@ TEST(EnemySightTest, TreesBlockButGoldMinesDoNot) {
     }
     {
         GameState g = MapGame();
-        g.AddResource(3, 5, 500, ResourceKind::Gold);         // mỏ 2x2 chiếm hàng 3-4, cột 5-6
-        const EntityId enemy = Add(g, Team::Enemy, 290.0f, kRowY);
+        g.AddResource(3, 5, 500, ResourceKind::Gold);        const EntityId enemy = Add(g, Team::Enemy, 290.0f, kRowY);
         const EntityId player = Add(g, Team::Player, 500.0f, kRowY);
         const Unit* r = FindNearestFoe(g, U(g, enemy), 1000.0f);
         ASSERT_NE(r, nullptr);
@@ -1142,13 +1040,11 @@ TEST(EnemySightTest, RetaliationDoesNotNeedASightLine) {
     Rock(g, 4, 5);
     const EntityId enemy = Add(g, Team::Enemy, 290.0f, kRowY);
     const EntityId player = Add(g, Team::Player, 440.0f, kRowY);
-    U(g, enemy).TakeDamage(5, player);                         // bị đánh từ sau đá: vẫn biết ai đánh mình
-    AutoAcquireTarget(g, U(g, enemy), kDt);
+    U(g, enemy).TakeDamage(5, player);    AutoAcquireTarget(g, U(g, enemy), kDt);
     EXPECT_EQ(U(g, enemy).attackTargetId, player);
 }
 
 TEST(EnemySightTest, PlayerUnitsAreNotLimitedBySightLinesHere) {
-    // Lính phe ta dùng tầm nhìn chung của sương mù (game/Fog.h); khi sương mù tắt thì không có giới hạn nào. Đường nhìn chỉ chặn từng lính địch.
     GameState g = MapGame();
     Rock(g, 4, 5);
     const EntityId player = Add(g, Team::Player, 290.0f, kRowY);
@@ -1159,25 +1055,19 @@ TEST(EnemySightTest, PlayerUnitsAreNotLimitedBySightLinesHere) {
 }
 
 TEST(EnemySightTest, WithoutAMapNothingBlocks) {
-    GameState g = MakeGame();                                 // không có bản đồ
-    const EntityId enemy = Add(g, Team::Enemy, 0, 0);
+    GameState g = MakeGame();    const EntityId enemy = Add(g, Team::Enemy, 0, 0);
     const EntityId player = Add(g, Team::Player, 100, 0);
     const Unit* r = FindNearestFoe(g, U(g, enemy), 1000.0f);
     ASSERT_NE(r, nullptr);
     EXPECT_EQ(r->id, player);
 }
 
-// ===========================================================================
-// Kẻ địch gọi đồng bọn khi bị đánh (CallForHelp)
-// ===========================================================================
 TEST(CallForHelpTest, BeingHitSetsThePendingFlagOnlyWhenThereIsAnAttacker) {
     GameState g = MakeGame();
     const EntityId victim = Add(g, Team::Enemy, 0, 0);
     const EntityId attacker = Add(g, Team::Player, 50, 0);
-    U(g, victim).TakeDamage(5);                                // không có kẻ đánh (vd. sát thương từ môi trường)
-    EXPECT_FALSE(U(g, victim).helpCallPending);
-    U(g, victim).TakeDamage(5, victim);                        // tự đánh mình không tính
-    EXPECT_FALSE(U(g, victim).helpCallPending);
+    U(g, victim).TakeDamage(5);    EXPECT_FALSE(U(g, victim).helpCallPending);
+    U(g, victim).TakeDamage(5, victim);    EXPECT_FALSE(U(g, victim).helpCallPending);
     U(g, victim).TakeDamage(5, attacker);
     EXPECT_TRUE(U(g, victim).helpCallPending);
 }
@@ -1185,11 +1075,9 @@ TEST(CallForHelpTest, BeingHitSetsThePendingFlagOnlyWhenThereIsAnAttacker) {
 TEST(CallForHelpTest, AnIdleAllyWithinTheRadiusComesToHelp) {
     GameState g = MakeGame();
     const EntityId victim = Add(g, Team::Enemy, 0, 0);
-    const EntityId ally = Add(g, Team::Enemy, 300, 0);         // xa hơn tầm phát hiện (200) nên tự nó không thấy kẻ kia
-    const EntityId attacker = Add(g, Team::Player, 50, 0);
+    const EntityId ally = Add(g, Team::Enemy, 300, 0);    const EntityId attacker = Add(g, Team::Player, 50, 0);
     U(g, victim).TakeDamage(5, attacker);
-    AutoAcquireTarget(g, U(g, victim), kDt);                   // nạn nhân xử lý việc bị đánh: gọi đồng bọn
-    EXPECT_FALSE(U(g, victim).helpCallPending);
+    AutoAcquireTarget(g, U(g, victim), kDt);    EXPECT_FALSE(U(g, victim).helpCallPending);
     EXPECT_EQ(U(g, ally).attackTargetId, attacker);
     EXPECT_TRUE(U(g, ally).autoTarget);
     EXPECT_TRUE(U(g, ally).calledToHelp);
@@ -1210,9 +1098,7 @@ TEST(CallForHelpTest, AnAllyBeyondTheRadiusDoesNotHearIt) {
 TEST(CallForHelpTest, AnAllyTooFarFromTheAttackerItselfStaysPut) {
     GameState g = MakeGame();
     const EntityId victim = Add(g, Team::Enemy, 0, 0);
-    const EntityId ally = Add(g, Team::Enemy, -380.0f, 0);     // trong bán kính của nạn nhân...
-    const EntityId attacker = Add(g, Team::Player, 300.0f, 0); // ...nhưng kẻ đánh cách nó 680 > kCalledLeash
-    U(g, victim).TakeDamage(5, attacker);
+    const EntityId ally = Add(g, Team::Enemy, -380.0f, 0);    const EntityId attacker = Add(g, Team::Player, 300.0f, 0);    U(g, victim).TakeDamage(5, attacker);
     EXPECT_EQ(CallForHelp(g, U(g, victim), attacker), 0);
     EXPECT_FALSE(U(g, ally).HasTarget());
 }
@@ -1234,15 +1120,13 @@ TEST(CallForHelpTest, WorkersHoldersTheDeadAndTheUnreachableDoNotRespond) {
     GameState g = MakeGame();
     const EntityId victim = Add(g, Team::Enemy, 0, 0);
     const EntityId worker = Add(g, Team::Enemy, 100, 0);
-    U(g, worker).AggroRange = 0.0f;                            // không đánh ai (như thợ)
-    const EntityId holder = Add(g, Team::Enemy, 110, 0);
+    U(g, worker).AggroRange = 0.0f;    const EntityId holder = Add(g, Team::Enemy, 110, 0);
     U(g, holder).OrderHold();
     const EntityId dead = Add(g, Team::Enemy, 120, 0);
     Kill(g, dead);
     const EntityId unreachable = Add(g, Team::Enemy, 130, 0);
     const EntityId attacker = Add(g, Team::Player, 50, 0);
-    U(g, unreachable).unreachableTargetId = attacker;          // đã biết không có đường tới kẻ này
-    const EntityId ready = Add(g, Team::Enemy, 140, 0);
+    U(g, unreachable).unreachableTargetId = attacker;    const EntityId ready = Add(g, Team::Enemy, 140, 0);
     U(g, victim).TakeDamage(5, attacker);
     EXPECT_EQ(CallForHelp(g, U(g, victim), attacker), 1);
     EXPECT_FALSE(U(g, worker).HasTarget());
@@ -1254,26 +1138,21 @@ TEST(CallForHelpTest, WorkersHoldersTheDeadAndTheUnreachableDoNotRespond) {
 
 TEST(CallForHelpTest, OnlyEnemyVictimsCallAndOnlyForRealAttackers) {
     GameState g = MakeGame();
-    const EntityId victim = Add(g, Team::Player, 0, 0);        // lính phe ta bị đánh: không có "gọi đồng bọn"
-    const EntityId friend1 = Add(g, Team::Player, 100, 0);
+    const EntityId victim = Add(g, Team::Player, 0, 0);    const EntityId friend1 = Add(g, Team::Player, 100, 0);
     const EntityId foe = Add(g, Team::Enemy, 50, 0);
     U(g, victim).TakeDamage(5, foe);
     AutoAcquireTarget(g, U(g, victim), kDt);
-    EXPECT_FALSE(U(g, victim).helpCallPending);                // cờ vẫn được xử lý xong
-    EXPECT_FALSE(U(g, friend1).HasTarget());
+    EXPECT_FALSE(U(g, victim).helpCallPending);    EXPECT_FALSE(U(g, friend1).HasTarget());
     EXPECT_EQ(CallForHelp(g, U(g, victim), foe), 0);
 
     GameState h = MakeGame();
     const EntityId e1 = Add(h, Team::Enemy, 0, 0);
     const EntityId e2 = Add(h, Team::Enemy, 100, 0);
     const EntityId e3 = Add(h, Team::Enemy, 50, 0);
-    EXPECT_EQ(CallForHelp(h, U(h, e1), e3), 0);                // "kẻ đánh" cùng phe
-    EXPECT_EQ(CallForHelp(h, U(h, e1), kNoEntity), 0);
-    EXPECT_EQ(CallForHelp(h, U(h, e1), 9999), 0);              // không có ai như vậy
-    const EntityId dead = Add(h, Team::Player, 40, 0);
+    EXPECT_EQ(CallForHelp(h, U(h, e1), e3), 0);    EXPECT_EQ(CallForHelp(h, U(h, e1), kNoEntity), 0);
+    EXPECT_EQ(CallForHelp(h, U(h, e1), 9999), 0);    const EntityId dead = Add(h, Team::Player, 40, 0);
     Kill(h, dead);
-    EXPECT_EQ(CallForHelp(h, U(h, e1), dead), 0);              // kẻ đánh đã chết
-    EXPECT_FALSE(U(h, e2).HasTarget());
+    EXPECT_EQ(CallForHelp(h, U(h, e1), dead), 0);    EXPECT_FALSE(U(h, e2).HasTarget());
 }
 
 TEST(CallForHelpTest, TheCallIsMadeOncePerHitNotEveryTick) {
@@ -1284,11 +1163,8 @@ TEST(CallForHelpTest, TheCallIsMadeOncePerHitNotEveryTick) {
     U(g, victim).TakeDamage(5, attacker);
     AutoAcquireTarget(g, U(g, victim), kDt);
     ASSERT_EQ(U(g, ally).attackTargetId, attacker);
-    U(g, ally).ClearTarget();                                  // đồng bọn bỏ cuộc vì lý do nào đó
-    AutoAcquireTarget(g, U(g, victim), kDt);                   // không bị đánh thêm: không gọi lại
-    EXPECT_FALSE(U(g, ally).HasTarget() && U(g, ally).calledToHelp);
-    U(g, victim).TakeDamage(5, attacker);                      // đòn mới: gọi lại
-    AutoAcquireTarget(g, U(g, victim), kDt);
+    U(g, ally).ClearTarget();    AutoAcquireTarget(g, U(g, victim), kDt);    EXPECT_FALSE(U(g, ally).HasTarget() && U(g, ally).calledToHelp);
+    U(g, victim).TakeDamage(5, attacker);    AutoAcquireTarget(g, U(g, victim), kDt);
     EXPECT_EQ(U(g, ally).attackTargetId, attacker);
 }
 
@@ -1309,8 +1185,7 @@ TEST(CallForHelpTest, TheCallDoesNotNeedASightLineToTheAttacker) {
     Rock(g, 4, 6);
     const EntityId victim = Add(g, Team::Enemy, 290.0f, kRowY);
     const EntityId ally = Add(g, Team::Enemy, 290.0f, kRowY + 100.0f);
-    const EntityId attacker = Add(g, Team::Player, 500.0f, kRowY);      // sau hai ô đá
-    U(g, victim).TakeDamage(5, attacker);
+    const EntityId attacker = Add(g, Team::Player, 500.0f, kRowY);    U(g, victim).TakeDamage(5, attacker);
     AutoAcquireTarget(g, U(g, victim), kDt);
     EXPECT_EQ(U(g, ally).attackTargetId, attacker);
 }
@@ -1319,8 +1194,7 @@ TEST(CallForHelpTest, ACalledAllyChasesFartherThanANormalOneButNotForever) {
     GameState g = MakeGame();
     const EntityId called = Add(g, Team::Enemy, 0, 0);
     const EntityId normal = Add(g, Team::Enemy, 0, 1000);
-    const EntityId target = Add(g, Team::Player, 400, 0);       // cách 400: quá kLeash (300) nhưng chưa tới kCalledLeash (576)
-    const EntityId target2 = Add(g, Team::Player, 400, 1000);
+    const EntityId target = Add(g, Team::Player, 400, 0);    const EntityId target2 = Add(g, Team::Player, 400, 1000);
     U(g, called).OrderAttack(target, true);
     U(g, called).calledToHelp = true;
     U(g, normal).OrderAttack(target2, true);
@@ -1328,29 +1202,21 @@ TEST(CallForHelpTest, ACalledAllyChasesFartherThanANormalOneButNotForever) {
     ASSERT_LT(400.0f, kCalledLeash);
     AutoAcquireTarget(g, U(g, called), kDt);
     AutoAcquireTarget(g, U(g, normal), kDt);
-    EXPECT_EQ(U(g, called).attackTargetId, target);             // được gọi: đuổi tiếp
-    EXPECT_FALSE(U(g, normal).HasTarget());                     // tự phát hiện: bỏ cuộc như cũ
-
-    U(g, target).x = kCalledLeash + 50.0f;                       // chạy quá xa cả giới hạn của lính được gọi
-    AutoAcquireTarget(g, U(g, called), kDt);
+    EXPECT_EQ(U(g, called).attackTargetId, target);    EXPECT_FALSE(U(g, normal).HasTarget());
+    U(g, target).x = kCalledLeash + 50.0f;    AutoAcquireTarget(g, U(g, called), kDt);
     EXPECT_FALSE(U(g, called).HasTarget());
-    EXPECT_FALSE(U(g, called).calledToHelp);                     // ClearTarget xóa cờ
-    EXPECT_EQ(U(g, called).lastAttackerId, kNoEntity);
+    EXPECT_FALSE(U(g, called).calledToHelp);    EXPECT_EQ(U(g, called).lastAttackerId, kNoEntity);
 }
 
 TEST(CallForHelpTest, ChainReactionEachHitCallsTheNextRing) {
     GameState g = MakeGame();
     const EntityId a = Add(g, Team::Enemy, 0, 0);
     const EntityId b = Add(g, Team::Enemy, 300, 0);
-    const EntityId c = Add(g, Team::Enemy, 600, 0);              // cách a 600 > bán kính, nhưng chỉ cách b 300
-    const EntityId attacker = Add(g, Team::Player, 150, 0);
+    const EntityId c = Add(g, Team::Enemy, 600, 0);    const EntityId attacker = Add(g, Team::Player, 150, 0);
     U(g, a).TakeDamage(5, attacker);
     AutoAcquireTarget(g, U(g, a), kDt);
     EXPECT_EQ(U(g, b).attackTargetId, attacker);
-    EXPECT_FALSE(U(g, c).HasTarget());                           // chưa nghe thấy
-    U(g, b).TakeDamage(5, attacker);                             // b bị đánh thật: tới lượt b gọi
-    AutoAcquireTarget(g, U(g, b), kDt);
+    EXPECT_FALSE(U(g, c).HasTarget());    U(g, b).TakeDamage(5, attacker);    AutoAcquireTarget(g, U(g, b), kDt);
     EXPECT_EQ(U(g, c).attackTargetId, attacker);
 }
 
-// (Xóa bỏ hàm int main(...) cũ vì GTest::gtest_main đã cung cấp sẵn)

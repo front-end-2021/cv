@@ -3,7 +3,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-
 ResourceNode::ResourceNode(int row, int col, int initialAmount, float tileSize, ResourceKind resourceKind)
     : Entity(0.0f, 0.0f, tileSize* static_cast<float>(ResourceTiles(resourceKind))), kind(resourceKind) {
     const int tiles = ResourceTiles(resourceKind);
@@ -14,15 +13,11 @@ ResourceNode::ResourceNode(int row, int col, int initialAmount, float tileSize, 
     amount = std::max(0, initialAmount);
     maxAmount = amount;
 }
-
 void ResourceNode::RenderGoldMine(SDL_Renderer* r, const SDL_FRect& box, float ratio) const {
     const SDL_FRect body = { box.x + 6.0f, box.y + 6.0f, box.w - 12.0f, box.h - 12.0f };
-
     SDL_FRect shadow = { box.x + 8.0f, box.y + box.h - 10.0f, box.w - 12.0f, 8.0f };
     SDL_SetRenderDrawColor(r, 0, 0, 0, 70);
     SDL_RenderFillRect(r, &shadow);
-
-    // Mỏ nhỏ dần khi bị đào: tỉ lệ còn lại quyết định kích thước "khối vàng" bên trong.
     SDL_SetRenderDrawColor(r, 96, 82, 60, 255);
     SDL_RenderFillRect(r, &body);
     const float inset = (1.0f - ratio) * (body.w * 0.30f);
@@ -34,27 +29,20 @@ void ResourceNode::RenderGoldMine(SDL_Renderer* r, const SDL_FRect& box, float r
     SDL_RenderFillRect(r, &glint);
     SDL_SetRenderDrawColor(r, 60, 50, 30, 255);
     SDL_RenderRect(r, &body);
-
-    // Số vàng còn lại ngay phía trên mỏ.
     char text[24];
     std::snprintf(text, sizeof(text), "%d", amount);
     SDL_SetRenderDrawColor(r, 255, 235, 120, 255);
     SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) * 0.5f, box.y - 12.0f, text);
 }
-
-// Cây lấy gỗ: thân nâu + tán lá xanh sẫm (hai tầng). Bị chặt dần thì tán lá nhỏ lại, còn thân giữ nguyên.
 void ResourceNode::RenderTree(SDL_Renderer* r, const SDL_FRect& box, float ratio) const {
     const float cx = box.x + box.w * 0.5f;
-
     SDL_FRect shadow = { box.x + 10.0f, box.y + box.h - 10.0f, box.w - 20.0f, 7.0f };
     SDL_SetRenderDrawColor(r, 0, 0, 0, 70);
     SDL_RenderFillRect(r, &shadow);
-
     const SDL_FRect trunk = { cx - 5.0f, box.y + box.h * 0.55f, 10.0f, box.h * 0.38f };
     SDL_SetRenderDrawColor(r, 110, 75, 40, 255);
     SDL_RenderFillRect(r, &trunk);
-
-    const float scale = 0.55f + 0.45f * ratio;                 // tán lá còn 55% khi gần hết gỗ
+    const float scale = 0.55f + 0.45f * ratio;
     const float lowW = (box.w - 14.0f) * scale;
     const float topW = (box.w - 26.0f) * scale;
     const SDL_FRect low = { cx - lowW * 0.5f, box.y + box.h * 0.30f, lowW, box.h * 0.32f };
@@ -67,26 +55,19 @@ void ResourceNode::RenderTree(SDL_Renderer* r, const SDL_FRect& box, float ratio
     SDL_RenderRect(r, &low);
     SDL_RenderRect(r, &top);
 }
-
-// Cây lấy quả: thân nâu + tán lá xanh sáng tròn trịa, có các quả đỏ; càng hái nhiều càng ít quả.
 void ResourceNode::RenderFruitTree(SDL_Renderer* r, const SDL_FRect& box, float ratio) const {
     const float cx = box.x + box.w * 0.5f;
-
     SDL_FRect shadow = { box.x + 10.0f, box.y + box.h - 10.0f, box.w - 20.0f, 7.0f };
     SDL_SetRenderDrawColor(r, 0, 0, 0, 70);
     SDL_RenderFillRect(r, &shadow);
-
     const SDL_FRect trunk = { cx - 4.0f, box.y + box.h * 0.58f, 8.0f, box.h * 0.35f };
     SDL_SetRenderDrawColor(r, 120, 85, 50, 255);
     SDL_RenderFillRect(r, &trunk);
-
     const SDL_FRect crown = { box.x + 9.0f, box.y + box.h * 0.12f, box.w - 18.0f, box.h * 0.52f };
     SDL_SetRenderDrawColor(r, 92, 180, 80, 255);
     SDL_RenderFillRect(r, &crown);
     SDL_SetRenderDrawColor(r, 48, 120, 48, 255);
     SDL_RenderRect(r, &crown);
-
-    // Tối đa 5 quả, vị trí cố định; số quả hiện ra tỉ lệ với lượng còn lại (còn thức ăn thì luôn có ít nhất 1 quả).
     const float fx[5] = { 0.25f, 0.65f, 0.45f, 0.20f, 0.72f };
     const float fy[5] = { 0.25f, 0.30f, 0.50f, 0.62f, 0.62f };
     const int shown = amount > 0 ? std::clamp(static_cast<int>(std::ceil(ratio * 5.0f)), 1, 5) : 0;
@@ -96,8 +77,6 @@ void ResourceNode::RenderFruitTree(SDL_Renderer* r, const SDL_FRect& box, float 
         SDL_RenderFillRect(r, &fruit);
     }
 }
-
-// Xác thú: khối thịt đỏ sẫm nằm bẹp trên đất, nhỏ dần khi bị lấy / thối; số thức ăn còn lại hiện phía trên (để thấy nó đang hao).
 void ResourceNode::RenderCarcass(SDL_Renderer* r, const SDL_FRect& box, float ratio) const {
     const float scale = 0.45f + 0.55f * ratio;
     const float w = (box.w - 16.0f) * scale;
@@ -113,17 +92,14 @@ void ResourceNode::RenderCarcass(SDL_Renderer* r, const SDL_FRect& box, float ra
     SDL_RenderFillRect(r, &bone);
     SDL_SetRenderDrawColor(r, 70, 20, 20, 255);
     SDL_RenderRect(r, &meat);
-
     char text[24];
     std::snprintf(text, sizeof(text), "%d", amount);
     SDL_SetRenderDrawColor(r, 255, 170, 150, 255);
     SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) * 0.5f, meat.y - 12.0f, text);
 }
-
 void ResourceNode::Render(SDL_Renderer* r, float camX, float camY, bool debug) const {
     const SDL_FRect box = { fp.left - camX, fp.top - camY, fp.right - fp.left, fp.bottom - fp.top };
     const float ratio = maxAmount > 0 ? std::clamp(static_cast<float>(amount) / static_cast<float>(maxAmount), 0.0f, 1.0f) : 0.0f;
-
     if (carcass) { RenderCarcass(r, box, ratio); }
     else switch (kind) {
     case ResourceKind::Wood: RenderTree(r, box, ratio); break;
@@ -131,11 +107,10 @@ void ResourceNode::Render(SDL_Renderer* r, float camX, float camY, bool debug) c
     case ResourceKind::Gold:
     default:                 RenderGoldMine(r, box, ratio); break;
     }
-
     if (debug) {
         char info[48];
         if (kind == ResourceKind::Gold) std::snprintf(info, sizeof(info), "id %u", id);
-        else std::snprintf(info, sizeof(info), "id %u  %d", id, amount); // cây không hiện số lượng thường xuyên (rừng sẽ rối mắt), chỉ hiện khi debug
+        else std::snprintf(info, sizeof(info), "id %u  %d", id, amount);
         SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
         SDL_RenderDebugText(r, box.x + 4.0f, box.y + box.h + 2.0f, info);
     }

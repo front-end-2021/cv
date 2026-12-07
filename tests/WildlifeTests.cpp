@@ -1,9 +1,3 @@
-// Kiểm thử thú hoang (game/Wildlife.h), không cần cửa sổ / SDL thật:
-//   - dữ liệu: khóa food / decay / temper / color trong Data/units.txt, bảng dự phòng có Deer / Lion / Elephant, lệnh @animal của file map
-//   - tính khí: nai bị đánh thì chạy, voi chỉ đánh trả (và đuổi xa), sư tử tự săn mọi phe; lính không tự đánh thú hiền
-//   - xác: thú chết để lại xác (nguồn thức ăn không chặn đường), xác hao dần theo thời gian rồi biến mất,
-//     thợ lấy thịt mang về kho thành thức ăn, thợ kết liễu con thú thì tự đi lấy thịt
-//   - thú không tính vào thắng / thua, không chọn được; chuột phải lên thú là lệnh đánh (đi săn)
 #include <gtest/gtest.h>
 #include <cmath>
 #include <cstdio>
@@ -98,9 +92,6 @@ namespace {
     }
 }
 
-// ===========================================================================
-// 1. Dữ liệu
-// ===========================================================================
 TEST(WildlifeData, ParsesFoodDecayTemperAndColor) {
     std::istringstream in("[Boar]\nfood = 300\ndecay = 1.5\ntemper = defend\ncolor = 10, 20 30\n[Rat]\n");
     UnitTypeTable t;
@@ -112,8 +103,7 @@ TEST(WildlifeData, ParsesFoodDecayTemperAndColor) {
     EXPECT_EQ(b.temper, Temper::Defend);
     EXPECT_TRUE(b.hasColor);
     EXPECT_EQ(b.colorR, 10); EXPECT_EQ(b.colorG, 20); EXPECT_EQ(b.colorB, 30);
-    const UnitType& r = t.Get(t.IndexOf("Rat")); // mặc định: lính thường
-    EXPECT_EQ(r.food, 0);
+    const UnitType& r = t.Get(t.IndexOf("Rat"));    EXPECT_EQ(r.food, 0);
     EXPECT_EQ(r.temper, Temper::Normal);
     EXPECT_FALSE(r.hasColor);
 }
@@ -149,7 +139,6 @@ TEST(WildlifeData, ShippedFileHasTheThreeAnimalsLikeTheBuiltIns) {
             EXPECT_EQ(u.supply, 0) << w.name;
         }
     }
-    // Voi chậm hơn sư tử và trâu hơn; sư tử và voi đánh được, nai thì không.
     const UnitType& lion = file.Get(file.IndexOf("Lion"));
     const UnitType& elephant = file.Get(file.IndexOf("Elephant"));
     const UnitType& deer = file.Get(file.IndexOf("Deer"));
@@ -175,8 +164,7 @@ TEST(WildlifeMap, AnimalDirectiveSpawnsNeutralUnitsAndSkipsUnknownTypes) {
     for (const auto& u : g.units) if (u.team == Team::Neutral) { EXPECT_TRUE(u.IsAnimal()); EXPECT_TRUE(u.hasHome); }
     std::remove(path.c_str());
 
-    const std::string bad = WriteTempMap("bad", "@animal 1 1\n0 0\n0 0\n"); // thiếu tên loại
-    TileMap m;
+    const std::string bad = WriteTempMap("bad", "@animal 1 1\n0 0\n0 0\n");    TileMap m;
     EXPECT_FALSE(LoadTileMap(bad, m));
     std::remove(bad.c_str());
 }
@@ -200,17 +188,13 @@ TEST(WildlifeMap, ShippedEconomyMapsHaveAnimalsAtTheirSpots) {
         EXPECT_GE(lion, 1) << name;
         EXPECT_GE(elephant, 1) << name;
         for (const auto& sp : g.map.animalSpawns) {
-            bool placed = false; // đúng chỗ ghi trong map (không bị dời vì đè nước / đá / vật khác)
-            for (const auto& u : g.units) placed = placed || (u.team == Team::Neutral && std::hypot(u.x - sp.pos.x, u.y - sp.pos.y) < 1.0f);
+            bool placed = false;            for (const auto& u : g.units) placed = placed || (u.team == Team::Neutral && std::hypot(u.x - sp.pos.x, u.y - sp.pos.y) < 1.0f);
             EXPECT_TRUE(placed) << name << " " << sp.unitType << " at " << sp.pos.x << "," << sp.pos.y;
         }
         EXPECT_EQ(UnitsInsideWalls(g), 0) << name;
     }
 }
 
-// ===========================================================================
-// 2. Tính khí
-// ===========================================================================
 TEST(WildlifeTemper, SoldiersDoNotPickFightsWithDeerOrElephants) {
     GameState g = OpenGame();
     const EntityId soldier = Spawn(g, Team::Player, Center(8, 8), "Soldier");
@@ -257,7 +241,6 @@ TEST(WildlifeTemper, AHitDeerRunsAwayAndNeverFightsBack) {
     EXPECT_GT(U(g, deer).x, start.x) << "chạy về phía ngược với kẻ bắn";
     EXPECT_FALSE(U(g, deer).HasTarget());
     EXPECT_TRUE(Untouched(g, archer));
-    // Rồi đứng ở chỗ mới, không quay lại chỗ bị bắn.
     const float x = U(g, deer).x;
     RunSeconds(g, 5.0f);
     EXPECT_NEAR(U(g, deer).x, x, 20.0f);
@@ -270,7 +253,6 @@ TEST(WildlifeTemper, AnElephantStrikesBackAndChasesFurtherThanUsual) {
     U(g, archer).OrderAttack(elephant, false);
     ASSERT_GE(RunUntil(g, 3.0f, [&] { return !Untouched(g, elephant); }), 0.0f);
     ASSERT_GE(RunUntil(g, 1.0f, [&] { return U(g, elephant).attackTargetId == archer; }), 0.0f);
-    // Cung thủ bỏ chạy 5 ô: voi (AggroRange = 0) vẫn đuổi theo, không bỏ cuộc ngay.
     U(g, archer).StartMoveOrder(Center(10, 12).x, Center(10, 12).y);
     RunSeconds(g, 2.0f);
     EXPECT_EQ(U(g, elephant).attackTargetId, archer);
@@ -284,9 +266,6 @@ TEST(WildlifeTemper, AnElephantIsSlowerThanTheUnitsHuntingIt) {
     EXPECT_LT(U(g, elephant).MoveSpeed, U(g, soldier).MoveSpeed);
 }
 
-// ===========================================================================
-// 3. Xác: nguồn thức ăn hao dần
-// ===========================================================================
 TEST(WildlifeCarcass, AKilledDeerLeavesABlockingFoodCarcassWhereItFell) {
     GameState g = OpenGame();
     const EntityId deer = Animal(g, Center(8, 10), "Deer");
@@ -301,7 +280,6 @@ TEST(WildlifeCarcass, AKilledDeerLeavesABlockingFoodCarcassWhereItFell) {
     EXPECT_TRUE(g.map.IsOccupied(8, 10)) << "xác chiếm ô như cây";
     EXPECT_FALSE(g.map.IsWalkableTile(8, 10));
     EXPECT_FALSE(g.map.BlocksSight(8, 10)) << "xác nằm bẹp trên đất, không che tầm nhìn";
-    // Chỉ một xác cho mỗi con.
     Step(g, 30);
     int carcasses = 0;
     for (const auto& n : g.resources) carcasses += n.carcass;
@@ -319,7 +297,6 @@ TEST(WildlifeCarcass, FoodDecaysOverTimeAndTheCarcassDisappears) {
     const ResourceNode* c = FirstCarcass(g);
     ASSERT_TRUE(c != nullptr);
     EXPECT_NEAR(c->amount, 250 - static_cast<int>(decay * 20.0f), 1);
-    // Xác nhỏ thì thối hết nhanh rồi biến mất.
     const EntityId lion = Animal(g, Center(4, 4), "Lion");
     U(g, lion).HpValue = 0;
     Step(g, 1);
@@ -396,8 +373,7 @@ TEST(WildlifeCarcass, AnEnemyGruntKillRotsTooButAnUnknownDeathDoesNot) {
     Step(g, 2);
     EXPECT_TRUE(FirstCarcass(g) == nullptr);
     const EntityId deer = Animal(g, Center(3, 3), "Deer");
-    U(g, deer).HpValue = 0;                         // chết không do ai đánh
-    Step(g, 1);
+    U(g, deer).HpValue = 0;    Step(g, 1);
     EXPECT_TRUE(FirstCarcass(g) != nullptr);
 }
 
@@ -408,8 +384,7 @@ TEST(WildlifeCarcass, AnArrowStillInFlightWhenTheArcherVanishesStillRotsTheKill)
     U(g, deer).HpValue = 1;
     U(g, archer).OrderAttack(deer, false);
     ASSERT_GE(RunUntil(g, 3.0f, [&] { return !g.projectiles.empty(); }), 0.0f);
-    g.units.erase(g.units.begin() + (g.FindUnit(archer) - g.units.data())); // cung thủ biến mất hẳn khi tên còn bay
-    ASSERT_GE(RunUntil(g, 2.0f, [&] { return !Alive(g, deer); }), 0.0f);
+    g.units.erase(g.units.begin() + (g.FindUnit(archer) - g.units.data()));    ASSERT_GE(RunUntil(g, 2.0f, [&] { return !Alive(g, deer); }), 0.0f);
     Step(g, 1);
     EXPECT_TRUE(FirstCarcass(g) == nullptr);
 }
@@ -456,10 +431,8 @@ TEST(WildlifeCarcass, NothingCanBeBuiltOnACarcassAndTheTileFreesWhenItRotsAway) 
     Step(g, 1);
     const ResourceNode* c = FirstCarcass(g);
     ASSERT_TRUE(c != nullptr);
-    const int house = g.buildingTypes.IndexOf("House"); // 1x1 ô, đặt đúng lên ô có xác
-    EXPECT_EQ(CheckPlacement(g, house, 8, 10, Team::Player, false), PlaceResult::Occupied);
+    const int house = g.buildingTypes.IndexOf("House");    EXPECT_EQ(CheckPlacement(g, house, 8, 10, Team::Player, false), PlaceResult::Occupied);
     EXPECT_EQ(CheckPlacement(g, house, 5, 5, Team::Player, false), PlaceResult::Ok) << "chỗ khác vẫn xây được";
-    // Thối hết thì xác biến mất, ô đi được và xây được trở lại.
     const_cast<ResourceNode*>(c)->amount = 1;
     RunSeconds(g, 3.0f);
     EXPECT_TRUE(FirstCarcass(g) == nullptr);
@@ -473,7 +446,6 @@ TEST(WildlifeCarcass, UnitsWalkAroundACarcass) {
     U(g, deer).HpValue = 0;
     Step(g, 1);
     ASSERT_TRUE(g.map.IsOccupied(8, 10));
-    // Đi thẳng qua ô có xác: phải vòng qua, không bao giờ đè lên nó.
     const EntityId soldier = Spawn(g, Team::Player, Center(8, 6), "Soldier");
     OrderMoveTo(g, U(g, soldier), Center(8, 14).x, Center(8, 14).y);
     for (int t = 0; t < 4 * kTickRate; ++t) {
@@ -487,8 +459,7 @@ TEST(WildlifeCarcass, UnitsWalkAroundACarcass) {
 TEST(WildlifeCarcass, ACarcassIsNotDroppedOnUnitsStandingThere) {
     GameState g = OpenGame();
     const EntityId deer = Animal(g, Center(8, 10), "Deer");
-    const EntityId soldier = Spawn(g, Team::Player, { Center(8, 10).x + 12.0f, Center(8, 10).y }, "Soldier"); // đứng chung ô với con nai
-    U(g, soldier).OrderHold();
+    const EntityId soldier = Spawn(g, Team::Player, { Center(8, 10).x + 12.0f, Center(8, 10).y }, "Soldier");    U(g, soldier).OrderHold();
     U(g, deer).HpValue = 0;
     Step(g, 1);
     const ResourceNode* c = FirstCarcass(g);
@@ -499,7 +470,6 @@ TEST(WildlifeCarcass, ACarcassIsNotDroppedOnUnitsStandingThere) {
 }
 
 TEST(WildlifeCarcass, ACarcassNeverPlugsANarrowPassage) {
-    // Hành lang rộng 1 ô (hàng 8) giữa hai vùng đá: nai chết giữa hành lang thì xác không được bịt lối.
     GameState g = OpenGame(16, 30);
     for (int r = 0; r < 16; ++r) {
         for (int c = 8; c <= 20; ++c) {
@@ -511,14 +481,12 @@ TEST(WildlifeCarcass, ACarcassNeverPlugsANarrowPassage) {
     Step(g, 1);
     for (int c = 8; c <= 20; ++c) EXPECT_FALSE(g.map.IsOccupied(8, c)) << "col " << c;
     EXPECT_TRUE(FirstCarcass(g) == nullptr) << "không có ô nào hợp trong bán kính: mất xác còn hơn chặn đường";
-    // Hai bên hành lang vẫn nối với nhau.
     const std::vector<Waypoint> path = Pathfinder::FindPath(g.map, Center(8, 2).x, Center(8, 2).y, Center(8, 26).x, Center(8, 26).y);
     ASSERT_FALSE(path.empty());
     EXPECT_LT(std::hypot(path.back().x - Center(8, 26).x, path.back().y - Center(8, 26).y), 1.0f);
 }
 
 TEST(WildlifeCarcass, KillingAnimalsInAFightNeverTrapsAnyone) {
-    // Cả đám thợ vây đánh con voi (đã yếu): xác rơi giữa đám đông vẫn không đè lên ai.
     GameState g = OpenGame();
     const EntityId elephant = Animal(g, Center(8, 12), "Elephant");
     U(g, elephant).HpValue = 12;
@@ -533,9 +501,6 @@ TEST(WildlifeCarcass, KillingAnimalsInAFightNeverTrapsAnyone) {
     EXPECT_TRUE(FirstCarcass(g) != nullptr);
 }
 
-// ===========================================================================
-// 4. Luật chơi và điều khiển
-// ===========================================================================
 TEST(WildlifeRules, AnimalsDoNotCountForVictory) {
     GameState g = OpenGame();
     Spawn(g, Team::Player, Center(2, 2), "Soldier");
@@ -552,8 +517,7 @@ TEST(WildlifeRules, AnimalsCannotBeSelected) {
     GameState g = OpenGame();
     const EntityId deer = Animal(g, Center(5, 5), "Deer");
     EXPECT_FALSE(SelectOnlyUnit(g, deer));
-    BeginSelection(g, 0.0f, 0.0f);                   // kéo khung phủ cả con nai (camera ở góc 0, 0)
-    UpdateSelection(g, 800.0f, 800.0f);
+    BeginSelection(g, 0.0f, 0.0f);    UpdateSelection(g, 800.0f, 800.0f);
     EndSelection(g);
     EXPECT_FALSE(U(g, deer).selected);
 }

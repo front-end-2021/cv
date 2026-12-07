@@ -7,13 +7,10 @@
 #include <limits>
 #include <sstream>
 #include "DataParse.h"
-
 namespace {
     using dataparse::ParseFloat;
     using dataparse::ParseInt;
     using dataparse::Trim;
-
-    // Tien to cua cac khoa clip animation trong Data/units.txt.
     struct ClipKey { const char* name; UnitState state; };
     const ClipKey kClipKeys[] = {
         { "idle",   UnitState::Idle },
@@ -21,8 +18,6 @@ namespace {
         { "attack", UnitState::Attack },
         { "dead",   UnitState::Dead },
     };
-
-    // Gán `value` cho khóa `key` của `t`. Trả về chuỗi lỗi (rỗng nếu thành công).
     std::string SetField(UnitType& t, const std::string& key, const std::string& value) {
         auto setInt = [&](int& field, int minValue, int maxValue = INT_MAX) -> std::string {
             int v = 0;
@@ -51,7 +46,7 @@ namespace {
         if (key == "speed")    return setFloat(t.moveSpeed, 0.0f, false);
         if (key == "aggro")    return setFloat(t.aggroRange, 0.0f, false);
         if (key == "vision")   return setFloat(t.vision, 0.0f, false);
-        if (key == "hitbox")   return setFloat(t.hitSize, 0.0f, true, kSquareSize); // > 0 và không lớn hơn ô vẽ
+        if (key == "hitbox")   return setFloat(t.hitSize, 0.0f, true, kSquareSize);
         if (key == "cost")       return setInt(t.cost, 0);
         if (key == "woodcost")   return setInt(t.woodCost, 0);
         if (key == "foodcost")   return setInt(t.foodCost, 0);
@@ -69,7 +64,6 @@ namespace {
             return "'temper' phai la normal, flee hoac defend";
         }
         if (key == "color") {
-            // "r, g, b" (moi so 0..255), cach nhau bang dau phay hoac khoang trang
             std::string text = value;
             for (char& ch : text) if (ch == ',') ch = ' ';
             std::istringstream parts(text);
@@ -85,9 +79,6 @@ namespace {
             t.colorB = static_cast<std::uint8_t>(rgb[2]);
             return "";
         }
-
-        // Clip animation: "<trang thai>.<truong>". Chi co khung / toc do cho moi trang thai; "hit" chi danh cho Attack
-        // (cac clip khac khong gay sat thuong). Viec clip co lap hay khong la logic game nen khong chinh o day.
         const auto dot = key.find('.');
         if (dot != std::string::npos) {
             const std::string stateName = key.substr(0, dot);
@@ -102,12 +93,8 @@ namespace {
         }
         return "khoa khong ro: '" + key + "'";
     }
-
-    // Kiem tra cheo giua cac khoa cua MOT loai (khong the kiem luc doc tung dong vi khoa co the ghi theo thu tu bat ky).
-    // Tra ve chuoi loi (rong neu hop le).
     std::string ValidateClips(const UnitType& t) {
         const AnimClip& attack = t.clips[UnitState::Attack];
-        // Khung tinh sat thuong nam ngoai clip thi don danh khong bao gio trung: linh dung vung vay ma khong gay sat thuong.
         if (attack.hitFrame >= attack.frameCount) {
             return "loai '" + t.name + "': attack.hit = " + std::to_string(attack.hitFrame) +
                 " phai < attack.frames = " + std::to_string(attack.frameCount) +
@@ -116,25 +103,21 @@ namespace {
         return "";
     }
 }
-
 bool UnitTypeTable::LoadFromStream(std::istream& in, std::string* error) {
     std::vector<UnitType> parsed;
-    std::vector<std::string> seenKeys; // các khóa đã gặp trong loại hiện tại (chặn khai báo trùng)
+    std::vector<std::string> seenKeys;
     std::string line;
     int lineNo = 0;
-    int blockLine = 0; // dong chua [TenLoai] cua loai dang doc
-
+    int blockLine = 0;
     auto failAt = [&](int at, const std::string& why) {
         if (error) *error = "dong " + std::to_string(at) + ": " + why;
         return false;
         };
     auto fail = [&](const std::string& why) { return failAt(lineNo, why); };
-
     while (std::getline(in, line)) {
         ++lineNo;
         const std::string text = Trim(line);
         if (text.empty() || text[0] == '#') continue;
-
         if (text[0] == '[') {
             if (text.back() != ']') return fail("thieu dau ']'");
             const std::string name = Trim(text.substr(1, text.size() - 2));
@@ -154,7 +137,6 @@ bool UnitTypeTable::LoadFromStream(std::istream& in, std::string* error) {
             seenKeys.clear();
             continue;
         }
-
         if (parsed.empty()) return fail("khoa nam ngoai [TenLoai]");
         const auto eq = text.find('=');
         if (eq == std::string::npos) return fail("can co dang 'khoa = gia tri'");
@@ -168,17 +150,15 @@ bool UnitTypeTable::LoadFromStream(std::istream& in, std::string* error) {
         if (!err.empty()) return fail(err);
         seenKeys.push_back(key);
     }
-
     if (parsed.empty()) {
         if (error) *error = "khong co loai don vi nao";
         return false;
     }
-    const std::string clipErr = ValidateClips(parsed.back()); // loai cuoi cung chua duoc dong boi [TenLoai] ke tiep
+    const std::string clipErr = ValidateClips(parsed.back());
     if (!clipErr.empty()) return failAt(blockLine, clipErr);
     types_ = std::move(parsed);
     return true;
 }
-
 bool UnitTypeTable::LoadFromFile(const std::string& path, std::string* error) {
     std::ifstream file(path);
     if (!file.is_open()) {
@@ -187,7 +167,6 @@ bool UnitTypeTable::LoadFromFile(const std::string& path, std::string* error) {
     }
     return LoadFromStream(file, error);
 }
-
 void UnitTypeTable::LoadBuiltInDefaults() {
     types_.clear();
     UnitType soldier;
@@ -197,8 +176,7 @@ void UnitTypeTable::LoadBuiltInDefaults() {
     soldier.woodCost = 30;
     soldier.trainTime = 12.0f;
     types_.push_back(soldier);
-
-    UnitType grunt; // trâu hơn nhưng yếu và chậm hơn
+    UnitType grunt;
     grunt.name = "Grunt";
     grunt.hpMax = 120;
     grunt.damage = 8;
@@ -207,8 +185,7 @@ void UnitTypeTable::LoadBuiltInDefaults() {
     grunt.cost = 50;
     grunt.trainTime = 12.0f;
     types_.push_back(grunt);
-
-    UnitType worker; // thợ: yếu, không tự đánh ai, đào và xây được
+    UnitType worker;
     worker.name = "Worker";
     worker.hpMax = 60;
     worker.armor = 0;
@@ -222,8 +199,7 @@ void UnitTypeTable::LoadBuiltInDefaults() {
     worker.buildSpeed = 100;
     worker.carry = 10;
     types_.push_back(worker);
-
-    UnitType archer; // cung thủ: đánh xa bằng tên bay, máu mỏng, phải đứng yên mới bắn
+    UnitType archer;
     archer.name = "Archer";
     archer.hpMax = 70;
     archer.armor = 0;
@@ -239,8 +215,6 @@ void UnitTypeTable::LoadBuiltInDefaults() {
     archer.woodCost = 30;
     archer.trainTime = 14.0f;
     types_.push_back(archer);
-
-    // ---- Thú hoang (phe Neutral, đặt bằng @animal trong file map; xem game/Wildlife.h) ----
     auto animal = [](const char* name, int hp, int armor, int damage, float cooldown, float speed, float aggro,
         int food, Temper temper, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
             UnitType t;
@@ -261,18 +235,16 @@ void UnitTypeTable::LoadBuiltInDefaults() {
             t.colorR = r; t.colorG = g; t.colorB = b;
             return t;
         };
-    types_.push_back(animal("Deer", 40, 0, 0, 1.0f, 200.0f, 0.0f, 250, Temper::Flee, 165, 115, 65));        // nai: hiền, bị đánh thì chạy
-    types_.push_back(animal("Lion", 90, 0, 10, 1.0f, 290.0f, 192.0f, 100, Temper::Normal, 215, 120, 30));   // sư tử: tự săn mọi phe
-    types_.push_back(animal("Elephant", 400, 2, 25, 2.0f, 150.0f, 0.0f, 500, Temper::Defend, 120, 125, 135)); // voi: trâu, chậm, chỉ đánh trả
+    types_.push_back(animal("Deer", 40, 0, 0, 1.0f, 200.0f, 0.0f, 250, Temper::Flee, 165, 115, 65));
+    types_.push_back(animal("Lion", 90, 0, 10, 1.0f, 290.0f, 192.0f, 100, Temper::Normal, 215, 120, 30));
+    types_.push_back(animal("Elephant", 400, 2, 25, 2.0f, 150.0f, 0.0f, 500, Temper::Defend, 120, 125, 135));
 }
-
 int UnitTypeTable::IndexOf(const std::string& name) const {
     for (size_t i = 0; i < types_.size(); ++i) {
         if (types_[i].name == name) return static_cast<int>(i);
     }
     return -1;
 }
-
 int UnitTypeTable::DefaultIndexFor(Team team) const {
     if (types_.empty()) return -1;
     const int idx = IndexOf(DefaultTypeName(team));

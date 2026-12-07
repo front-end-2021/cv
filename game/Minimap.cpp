@@ -10,6 +10,7 @@ namespace {
     constexpr Color kBorderBg{ 12, 16, 12, 255 };
     constexpr Color kBorderLine{ 110, 150, 115, 255 };
     constexpr Color kMineColor{ 235, 180, 40, 255 };
+    constexpr Color kQuarryColor{ 205, 214, 228, 255 };
     constexpr Color kTreeColor{ 20, 85, 35, 255 };
     constexpr Color kFruitColor{ 225, 55, 50, 255 };
     constexpr Color kPlayerBuilding{ 80, 140, 235, 255 };
@@ -221,7 +222,8 @@ void DrawMinimap(SDL_Renderer* r, const GameState& g, const MinimapView& v, int 
     for (const auto& n : g.resources) {
         if (!IsFootprintExplored(g, n.fp)) continue;
         const SDL_FRect rc = WorldRectToMinimap(v, n.fp.left, n.fp.top, n.fp.right - n.fp.left, n.fp.bottom - n.fp.top);
-        const Color dot = n.kind == ResourceKind::Wood ? kTreeColor : (n.kind == ResourceKind::Food ? kFruitColor : kMineColor);
+        const Color dot = n.kind == ResourceKind::Wood ? kTreeColor
+            : (n.kind == ResourceKind::Food ? kFruitColor : (n.kind == ResourceKind::Stone ? kQuarryColor : kMineColor));
         Fill(r, AtLeast(rc, kDotSize, v.rect), dot);
     }
     for (const auto& b : g.buildings) {

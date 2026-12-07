@@ -10,10 +10,13 @@ constexpr float kSquareSize = 40.0f;
 constexpr float kHitBoxSize = 24.0f;
 constexpr int kMineTiles = 2;
 constexpr int kDefaultMineAmount = 1500;
+constexpr int kQuarryTiles = 2;
+constexpr int kDefaultQuarryAmount = 1500;
 enum class ResourceKind : std::uint8_t {
     Gold,
     Wood,
     Food,
+    Stone,
     Count
 };
 constexpr int kResourceKindCount = static_cast<int>(ResourceKind::Count);
@@ -21,12 +24,26 @@ constexpr bool ResourceBlocksSight(ResourceKind kind) { return kind == ResourceK
 constexpr int kTreeTiles = 1;
 constexpr int kDefaultTreeAmount = 100;
 constexpr int kDefaultFruitAmount = 60;
-constexpr int ResourceTiles(ResourceKind kind) { return kind == ResourceKind::Gold ? kMineTiles : kTreeTiles; }
+constexpr int ResourceTiles(ResourceKind kind) {
+    return kind == ResourceKind::Gold ? kMineTiles : (kind == ResourceKind::Stone ? kQuarryTiles : kTreeTiles);
+}
 constexpr int DefaultResourceAmount(ResourceKind kind) {
-    return kind == ResourceKind::Wood ? kDefaultTreeAmount : (kind == ResourceKind::Food ? kDefaultFruitAmount : kDefaultMineAmount);
+    switch (kind) {
+    case ResourceKind::Wood:  return kDefaultTreeAmount;
+    case ResourceKind::Food:  return kDefaultFruitAmount;
+    case ResourceKind::Stone: return kDefaultQuarryAmount;
+    case ResourceKind::Gold:
+    default:                  return kDefaultMineAmount;
+    }
 }
 constexpr const char* ResourceName(ResourceKind kind) {
-    return kind == ResourceKind::Wood ? "Wood" : (kind == ResourceKind::Food ? "Food" : "Gold");
+    switch (kind) {
+    case ResourceKind::Wood:  return "Wood";
+    case ResourceKind::Food:  return "Food";
+    case ResourceKind::Stone: return "Stone";
+    case ResourceKind::Gold:
+    default:                  return "Gold";
+    }
 }
 constexpr int   kTickRate = 30;
 constexpr float kTickDt = 1.0f / static_cast<float>(kTickRate);

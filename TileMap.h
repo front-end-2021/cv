@@ -13,6 +13,7 @@ struct MineSpawn {
     int row = 0;
     int col = 0;
     int amount = kDefaultMineAmount;
+    ResourceKind kind = ResourceKind::Gold;
 };
 struct PlantSpawn {
     ResourceKind kind = ResourceKind::Wood;
@@ -40,6 +41,7 @@ struct TileMap {
     int startGold = 0;
     int startFood = 0;
     int startWood = 0;
+    int startStone = 0;
     std::vector<std::uint8_t> occupied;
     std::vector<std::uint8_t> sightBlockers;
     bool Empty() const { return rows <= 0 || cols <= 0; }

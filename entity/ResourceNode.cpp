@@ -34,6 +34,40 @@ void ResourceNode::RenderGoldMine(SDL_Renderer* r, const SDL_FRect& box, float r
     SDL_SetRenderDrawColor(r, 255, 235, 120, 255);
     SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) * 0.5f, box.y - 12.0f, text);
 }
+void ResourceNode::RenderStoneMine(SDL_Renderer* r, const SDL_FRect& box, float ratio) const {
+    const SDL_FRect body = { box.x + 6.0f, box.y + 6.0f, box.w - 12.0f, box.h - 12.0f };
+    SDL_FRect shadow = { box.x + 8.0f, box.y + box.h - 10.0f, box.w - 12.0f, 8.0f };
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 70);
+    SDL_RenderFillRect(r, &shadow);
+    SDL_SetRenderDrawColor(r, 66, 70, 78, 255);
+    SDL_RenderFillRect(r, &body);
+    const float inset = (1.0f - ratio) * (body.w * 0.30f);
+    const SDL_FRect pile = {
+        body.x + 6.0f + inset,
+        body.y + 6.0f + inset,
+        std::max(6.0f, body.w - 12.0f - 2.0f * inset),
+        std::max(6.0f, body.h - 12.0f - 2.0f * inset)
+    };
+    SDL_SetRenderDrawColor(r, 150, 156, 164, 255);
+    SDL_RenderFillRect(r, &pile);
+    const SDL_FRect darkChunk = { pile.x + pile.w * 0.04f, pile.y + pile.h * 0.42f, pile.w * 0.50f, pile.h * 0.54f };
+    SDL_SetRenderDrawColor(r, 112, 118, 128, 255);
+    SDL_RenderFillRect(r, &darkChunk);
+    const SDL_FRect lightChunk = { pile.x + pile.w * 0.52f, pile.y + pile.h * 0.26f, pile.w * 0.44f, pile.h * 0.70f };
+    SDL_SetRenderDrawColor(r, 182, 188, 196, 255);
+    SDL_RenderFillRect(r, &lightChunk);
+    const SDL_FRect glint = { pile.x + 4.0f, pile.y + 4.0f, std::max(2.0f, pile.w * 0.30f), std::max(2.0f, pile.h * 0.12f) };
+    SDL_SetRenderDrawColor(r, 222, 228, 236, 255);
+    SDL_RenderFillRect(r, &glint);
+    SDL_SetRenderDrawColor(r, 36, 38, 44, 255);
+    SDL_RenderRect(r, &body);
+    SDL_RenderRect(r, &darkChunk);
+    SDL_RenderRect(r, &lightChunk);
+    char text[24];
+    std::snprintf(text, sizeof(text), "%d", amount);
+    SDL_SetRenderDrawColor(r, 215, 222, 232, 255);
+    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) * 0.5f, box.y - 12.0f, text);
+}
 void ResourceNode::RenderTree(SDL_Renderer* r, const SDL_FRect& box, float ratio) const {
     const float cx = box.x + box.w * 0.5f;
     SDL_FRect shadow = { box.x + 10.0f, box.y + box.h - 10.0f, box.w - 20.0f, 7.0f };
@@ -104,12 +138,13 @@ void ResourceNode::Render(SDL_Renderer* r, float camX, float camY, bool debug) c
     else switch (kind) {
     case ResourceKind::Wood: RenderTree(r, box, ratio); break;
     case ResourceKind::Food: RenderFruitTree(r, box, ratio); break;
+    case ResourceKind::Stone: RenderStoneMine(r, box, ratio); break;
     case ResourceKind::Gold:
     default:                 RenderGoldMine(r, box, ratio); break;
     }
     if (debug) {
         char info[48];
-        if (kind == ResourceKind::Gold) std::snprintf(info, sizeof(info), "id %u", id);
+        if (kind == ResourceKind::Gold || kind == ResourceKind::Stone) std::snprintf(info, sizeof(info), "id %u", id);
         else std::snprintf(info, sizeof(info), "id %u  %d", id, amount);
         SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
         SDL_RenderDebugText(r, box.x + 4.0f, box.y + box.h + 2.0f, info);

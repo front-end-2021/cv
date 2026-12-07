@@ -3,7 +3,9 @@
 # Dinh dang giong Default.txt: 0 co, 1 dat, 2 nuoc, 3 da.
 # @gold <so>                    vang ban dau cua phe ta.
 # @food <so> / @wood <so>       thuc an / go ban dau cua phe ta.
+# @stone <so>                   da ban dau cua phe ta.
 # @mine <cot> <hang> [luong]    mo vang chiem 2x2 o; (cot, hang) la o GOC TREN-TRAI (so nguyen).
+# @quarry <cot> <hang> [luong]  mo da chiem 2x2 o, tho khai thac giong mo vang (chuot phai len mo); (cot, hang) la o GOC TREN-TRAI.
 # @building <Loai> <cot> <hang> [player|enemy]   cong trinh xay san (Data/buildings.txt); o goc tren-trai.
 
 @gold 300
@@ -13,6 +15,8 @@
 @mine 7 2 1500
 @mine 2 8 1000
 @mine 12 12 800
+@quarry 10 4 1200
+@quarry 20 5 800
 @spawn 5.5 5.5 Worker
 @spawn 6.5 5.5 Worker
 @spawn 5.5 6.5 Worker

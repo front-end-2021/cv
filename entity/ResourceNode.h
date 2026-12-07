@@ -17,6 +17,7 @@ public:
     void Render(SDL_Renderer* r, float camX, float camY, bool debug) const;
 private:
     void RenderGoldMine(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;
+    void RenderStoneMine(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;
     void RenderTree(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;
     void RenderFruitTree(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;
     void RenderCarcass(SDL_Renderer* r, const SDL_FRect& box, float ratio) const;

@@ -91,13 +91,14 @@ void InitializeWorld(GameState& g) {
         }
         g.AddResource(row, col, amount, kind);
         };
-    for (const auto& m : g.map.mines) placeResource(ResourceKind::Gold, m.row, m.col, m.amount, "mine");
+    for (const auto& m : g.map.mines) placeResource(m.kind, m.row, m.col, m.amount, m.kind == ResourceKind::Stone ? "quarry" : "mine");
     for (const auto& pl : g.map.plants) placeResource(pl.kind, pl.row, pl.col, pl.amount, pl.kind == ResourceKind::Wood ? "tree" : "fruit");
     g.Gold(Team::Player) = g.map.startGold;
     g.Food(Team::Player) = g.map.startFood;
     g.Wood(Team::Player) = g.map.startWood;
+    g.Stone(Team::Player) = g.map.startStone;
     g.economyActive = !g.map.buildings.empty() || !g.map.mines.empty() || !g.map.plants.empty() ||
-        g.map.startGold > 0 || g.map.startFood > 0 || g.map.startWood > 0;
+        g.map.startGold > 0 || g.map.startFood > 0 || g.map.startWood > 0 || g.map.startStone > 0;
     std::vector<SpawnPoint> playerSpawns = g.map.spawns;
     if (playerSpawns.empty()) {
         for (int i = 0; i < kDefaultPlayerUnitCount; ++i) {

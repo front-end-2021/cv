@@ -442,8 +442,20 @@ std::string HudUnitStatus(const Unit& u) {
     if (u.state == UnitState::Dead) return "Dead";
     if (u.job.kind == JobKind::Gather) {
         const ResourceKind kind = u.job.returning ? u.carryKind : u.job.resource;
-        if (u.job.returning) return kind == ResourceKind::Wood ? "Delivering wood" : (kind == ResourceKind::Food ? "Delivering food" : "Delivering gold");
-        return kind == ResourceKind::Wood ? "Chopping" : (kind == ResourceKind::Food ? "Picking fruit" : "Mining");
+        if (u.job.returning) {
+            switch (kind) {
+            case ResourceKind::Wood:  return "Delivering wood";
+            case ResourceKind::Food:  return "Delivering food";
+            case ResourceKind::Stone: return "Delivering stone";
+            default:                  return "Delivering gold";
+            }
+        }
+        switch (kind) {
+        case ResourceKind::Wood:  return "Chopping";
+        case ResourceKind::Food:  return "Picking fruit";
+        case ResourceKind::Stone: return "Quarrying";
+        default:                  return "Mining";
+        }
     }
     if (u.job.kind == JobKind::Build) return "Building";
     if (u.IsHolding()) return "Holding position";

@@ -14,9 +14,11 @@ struct MapGenParams {
     float forest = 0.07f;
     int mines = 5;
     int fruitTrees = 8;
+    int quarries = 3;
     int startGold = 300;
     int startFood = 200;
     int startWood = 200;
+    int startStone = 0;
 };
 struct MapGenStats {
     int regionsBeforeFix = 0;
@@ -24,6 +26,7 @@ struct MapGenStats {
     int bridgesCarved = 0;
     int bridgeTiles = 0;
     int mines = 0;
+    int quarries = 0;
     int woodTrees = 0;
     int fruitTrees = 0;
 };

@@ -124,9 +124,11 @@ namespace {
         p.forest = clampf(p.forest, 0.25f);
         p.mines = std::clamp(p.mines, 0, 16);
         p.fruitTrees = std::clamp(p.fruitTrees, 0, 64);
+        p.quarries = std::clamp(p.quarries, 0, 16);
         p.startGold = std::max(0, p.startGold);
         p.startFood = std::max(0, p.startFood);
         p.startWood = std::max(0, p.startWood);
+        p.startStone = std::max(0, p.startStone);
         return p;
     }
     std::vector<Tile> GenerateTerrain(int rows, int cols, const MapGenParams& p) {
@@ -401,6 +403,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
     result.startGold = p.startGold;
     result.startFood = p.startFood;
     result.startWood = p.startWood;
+    result.startStone = p.startStone;
     const int townR = base.pr - kBaseTownhallTiles / 2, townC = base.pc - kBaseTownhallTiles / 2;
     if (b.Place(kBaseTownhallTiles, kBaseTownhallTiles, townR, townC, true)) {
         result.buildings.push_back({ "Townhall", townR, townC, Team::Player });
@@ -519,13 +522,51 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
         for (int i = 0; i < lions; ++i) addAnimal("Lion", wildMin, far);
         for (int i = 0; i < elephants; ++i) addAnimal("Elephant", wildMin, far);
     }
+    {
+        std::vector<std::pair<int, int>> mineSites = minePos;
+        auto rockNear = [&](int r0, int c0, int radius) {
+            for (int rr = std::max(0, r0 - radius); rr <= std::min(rows - 1, r0 + radius); ++rr) {
+                for (int cc = std::max(0, c0 - radius); cc <= std::min(cols - 1, c0 + radius); ++cc) {
+                    if (b.TileAt(rr, cc) == Tile::Rock) return true;
+                }
+            }
+            return false;
+            };
+        auto quarryOk = [&](int rr, int cc, int gap, bool wantRock) {
+            for (int dr = 0; dr < kQuarryTiles; ++dr) {
+                for (int dc = 0; dc < kQuarryTiles; ++dc) {
+                    if (usedSpawn[Idx(rr + dr, cc + dc, cols)]) return false;
+                }
+            }
+            for (const auto& mp : mineSites) {
+                if (std::max(std::abs(rr - mp.first), std::abs(cc - mp.second)) < gap) return false;
+            }
+            return !wantRock || rockNear(rr, cc, 3);
+            };
+        auto addQuarry = [&](int amount, int centerR, int centerC, int dmin, int dmax, int gap) {
+            int r = 0, c = 0;
+            for (int pass = 0; pass < 2; ++pass) {
+                auto accept = [&](int rr, int cc) { return quarryOk(rr, cc, gap, pass == 0); };
+                if (b.PlaceNear(kQuarryTiles, kQuarryTiles, centerR, centerC, dmin, dmax, accept, r, c)) {
+                    result.mines.push_back({ r, c, amount, ResourceKind::Stone });
+                    mineSites.emplace_back(r, c);
+                    return;
+                }
+            }
+            };
+        const int nearQuarries = std::min(p.quarries, 1);
+        for (int i = 0; i < nearQuarries; ++i) addQuarry(kDefaultQuarryAmount, base.pr, base.pc, 5, 11, 3);
+        for (int i = nearQuarries; i < p.quarries; ++i) addQuarry(rng.Int(4, 8) * 250, rows / 2, cols / 2, 0, std::max(rows, cols), 6);
+    }
     if (!b.Connected() || CountWalkableRegions(m) != 1) return false;
     m.ClearOccupancy();
     result.data = std::move(m.data);
     for (const auto& pl : result.plants) {
         if (pl.kind == ResourceKind::Wood) ++st.woodTrees; else ++st.fruitTrees;
     }
-    st.mines = static_cast<int>(result.mines.size());
+    for (const auto& mn : result.mines) {
+        if (mn.kind == ResourceKind::Stone) ++st.quarries; else ++st.mines;
+    }
     out = std::move(result);
     if (stats) *stats = st;
     return true;

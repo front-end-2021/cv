@@ -3,6 +3,7 @@
 constexpr float kGatherPerSecond = 3.0f;
 constexpr float kWoodPerSecond = 2.0f;
 constexpr float kFoodPerSecond = 4.0f;
+constexpr float kStonePerSecond = 3.0f;
 constexpr float kWorkReachSlack = 10.0f;
 constexpr float kApproachNudge = 8.0f;
 constexpr float kAutoMineRadius = 8.0f * 64.0f;
@@ -12,7 +13,13 @@ constexpr int kJobMaxFailures = 3;
 constexpr float kJobRetryDelay = 0.5f;
 constexpr int kJobMaxSoftFailures = 12;
 constexpr float GatherRate(ResourceKind kind) {
-    return kind == ResourceKind::Wood ? kWoodPerSecond : (kind == ResourceKind::Food ? kFoodPerSecond : kGatherPerSecond);
+    switch (kind) {
+    case ResourceKind::Wood:  return kWoodPerSecond;
+    case ResourceKind::Food:  return kFoodPerSecond;
+    case ResourceKind::Stone: return kStonePerSecond;
+    case ResourceKind::Gold:
+    default:                  return kGatherPerSecond;
+    }
 }
 bool CanAfford(const GameState& g, Team team, int cost);
 bool Spend(GameState& g, Team team, int cost);

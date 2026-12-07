@@ -74,7 +74,7 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
     std::vector<MineSpawn> loadedMines;
     std::vector<PlantSpawn> loadedPlants;
     std::vector<BuildingSpawn> loadedBuildings;
-    int loadedGold = 0, loadedFood = 0, loadedWood = 0;
+    int loadedGold = 0, loadedFood = 0, loadedWood = 0, loadedStone = 0;
     std::string line;
     int rows = 0, cols = 0;
     const int maxTileCode = static_cast<int>(Tile::Desert);
@@ -104,13 +104,17 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
                 if (args.size() != 3 || !dataparse::ParseFloat(args[0], a) || !dataparse::ParseFloat(args[1], b)) return bad("can <cot> <hang> <LoaiThu>");
                 animalTiles.push_back({ { a, b }, args[2] });
             }
-            else if (name == "gold" || name == "food" || name == "wood") {
+            else if (name == "gold" || name == "food" || name == "wood" || name == "stone") {
                 int amount = 0;
                 if (args.size() != 1 || !dataparse::ParseInt(args[0], amount) || amount < 0) return bad("can mot so nguyen >= 0");
-                (name == "gold" ? loadedGold : (name == "food" ? loadedFood : loadedWood)) = amount;
+                (name == "gold" ? loadedGold : (name == "food" ? loadedFood : (name == "stone" ? loadedStone : loadedWood))) = amount;
             }
-            else if (name == "mine") {
+            else if (name == "mine" || name == "quarry") {
                 MineSpawn m;
+                if (name == "quarry") {
+                    m.kind = ResourceKind::Stone;
+                    m.amount = kDefaultQuarryAmount;
+                }
                 if (args.size() < 2 || args.size() > 3 || !dataparse::ParseInt(args[0], m.col) || !dataparse::ParseInt(args[1], m.row)) {
                     return bad("can <cot> <hang> [luong] la so nguyen");
                 }
@@ -198,7 +202,7 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
     auto insideMap = [&](int r, int c) { return r >= 0 && c >= 0 && r < rows && c < cols; };
     out.mines.clear();
     for (const auto& m : loadedMines) {
-        if (!insideMap(m.row, m.col)) { SDL_Log("@mine (%d, %d) nam ngoai map, bo qua.", m.col, m.row); continue; }
+        if (!insideMap(m.row, m.col)) { SDL_Log("@%s (%d, %d) nam ngoai map, bo qua.", m.kind == ResourceKind::Stone ? "quarry" : "mine", m.col, m.row); continue; }
         out.mines.push_back(m);
     }
     out.plants.clear();
@@ -214,6 +218,7 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
     out.startGold = loadedGold;
     out.startFood = loadedFood;
     out.startWood = loadedWood;
+    out.startStone = loadedStone;
     out.occupied.clear();
     return true;
 }

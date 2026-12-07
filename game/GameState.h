@@ -108,10 +108,22 @@ struct GameState {
     int& Stone(Team team) { return stone[static_cast<int>(team)]; }
     int Stone(Team team) const { return stone[static_cast<int>(team)]; }
     int& Stock(Team team, ResourceKind kind) {
-        return kind == ResourceKind::Wood ? Wood(team) : (kind == ResourceKind::Food ? Food(team) : Gold(team));
+        switch (kind) {
+        case ResourceKind::Wood:  return Wood(team);
+        case ResourceKind::Food:  return Food(team);
+        case ResourceKind::Stone: return Stone(team);
+        case ResourceKind::Gold:
+        default:                  return Gold(team);
+        }
     }
     int Stock(Team team, ResourceKind kind) const {
-        return kind == ResourceKind::Wood ? Wood(team) : (kind == ResourceKind::Food ? Food(team) : Gold(team));
+        switch (kind) {
+        case ResourceKind::Wood:  return Wood(team);
+        case ResourceKind::Food:  return Food(team);
+        case ResourceKind::Stone: return Stone(team);
+        case ResourceKind::Gold:
+        default:                  return Gold(team);
+        }
     }
     void Notify(const std::string& text) { notice = text; noticeTimer = 2.5f; }
 };

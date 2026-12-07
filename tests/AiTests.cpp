@@ -1112,7 +1112,7 @@ TEST(EnemySightTest, PicksAVisibleFoeOverANearerHiddenOne) {
 
 TEST(EnemySightTest, ABuildingBlocksSightJustLikeARock) {
     GameState g = MapGame();
-    g.AddBuilding(g.buildingTypes.IndexOf("House"), 3, 5, Team::Player, true);   // chiếm hàng 3-4, cột 5-6: nằm giữa hai lính
+    g.AddBuilding(g.buildingTypes.IndexOf("House"), 4, 5, Team::Player, true);   // nhà 1x1 ở hàng 4, cột 5: nằm giữa hai lính
     const EntityId enemy = Add(g, Team::Enemy, 290.0f, kRowY);
     Add(g, Team::Player, 500.0f, kRowY);                      // dịch sang phải để khỏi trùng chỗ nhà: nhà che ở giữa
     EXPECT_EQ(FindNearestFoe(g, U(g, enemy), 1000.0f), nullptr);

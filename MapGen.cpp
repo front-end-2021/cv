@@ -152,6 +152,8 @@ namespace {
         p.mines = std::clamp(p.mines, 0, 16);
         p.fruitTrees = std::clamp(p.fruitTrees, 0, 64);
         p.startGold = std::max(0, p.startGold);
+        p.startFood = std::max(0, p.startFood);
+        p.startWood = std::max(0, p.startWood);
         return p;
     }
 
@@ -480,6 +482,8 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
     result.rows = rows;
     result.cols = cols;
     result.startGold = p.startGold;
+    result.startFood = p.startFood;
+    result.startWood = p.startWood;
 
     const int townR = base.pr - kBaseTownhallTiles / 2, townC = base.pc - kBaseTownhallTiles / 2;
     if (b.Place(kBaseTownhallTiles, kBaseTownhallTiles, townR, townC, true)) {

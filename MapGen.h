@@ -29,6 +29,8 @@ struct MapGenParams {
     int mines = 5;                    // số mỏ vàng (tối đa 16); bản đồ nhỏ có thể đặt được ít hơn
     int fruitTrees = 8;               // số cây lấy quả (tối đa 64)
     int startGold = 300;              // vàng ban đầu của phe ta
+    int startFood = 200;              // thức ăn ban đầu của phe ta
+    int startWood = 200;              // gỗ ban đầu của phe ta
 };
 
 // Thống kê của lần sinh gần nhất, để kiểm thử và ghi log.

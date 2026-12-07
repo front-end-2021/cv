@@ -101,7 +101,7 @@ Mục **Random map (new every time)** nằm cuối danh sách: mỗi lần bấm
 | Phím | Tác dụng |
 | --- | --- |
 | `B` | Vào chế độ đặt nhà (cần đang chọn ít nhất một thợ) |
-| `N` / `A` / `B` khi đang đặt nhà | Chọn Townhall / House / Barracks |
+| `N` / `E` / `B` khi đang đặt nhà | Chọn Townhall / House / Barracks |
 | Chuột trái khi đặt nhà | Đặt móng tại bóng mờ (xanh: đặt được, đỏ: không) |
 | `S` | Stop: bỏ mọi lệnh và đứng lại |
 | `H` | Hold position: giữ vị trí, chỉ đánh kẻ trong tầm |
@@ -125,7 +125,7 @@ Các nút trên HUD làm đúng việc của phím tắt tương ứng.
   - Tốc độ: vàng 3/giây, gỗ 2/giây, quả 4/giây cho mỗi thợ (tuỳ `buildspeed`). Hằng số nằm ở `game/Economy.h`.
   - Mỏ vàng (2×2 ô) và cây (1×1 ô) chặn đường như công trình. Cạn thì biến mất và trả ô lại cho bản đồ, nên chặt hết một cây là mở được lối đi.
 - **Xây dựng**: đặt móng tốn vàng ngay, thợ tới xây dần (nhiều thợ thì nhanh hơn). Công trình xây xong mới tăng slot quân và mới huấn luyện được.
-- **Huấn luyện**: đưa vào hàng đợi là trừ vàng và giữ slot quân ngay. Hết slot quân thì không huấn luyện thêm được: phải xây thêm House.
+- **Huấn luyện**: đưa vào hàng đợi là trừ tài nguyên và giữ slot quân ngay (Worker: 3 vàng + 30 thức ăn; Soldier, Archer: 3 vàng + 30 thức ăn + 30 gỗ; khoá `cost` / `foodcost` / `woodcost` trong `Data/units.txt`). Hết slot quân thì không huấn luyện thêm được: phải xây thêm House.
 - **Sương mù**: ô chưa khám phá thì đen, đã khám phá nhưng đang khuất thì mờ và không thấy lính địch. Sương mù chỉ áp dụng cho bạn, AI địch thấy hết.
 - **Cảnh báo**: lính bị đánh sẽ hiện dòng chữ đỏ, chấm đỏ nháy trên minimap, vòng đỏ hoặc mũi tên ở mép màn hình. `Tab` đưa camera tới chỗ đó.
 
@@ -154,6 +154,7 @@ Dòng bắt đầu bằng `#` là ghi chú. Toạ độ tính theo ô, cột tr�
 | `@spawn <cột> <hàng> [Loại]` | Một lính phe bạn. Không ghi loại thì dùng `Soldier` |
 | `@enemy <cột> <hàng> [Loại]` | Một kẻ địch. Không ghi loại thì dùng `Grunt` |
 | `@gold <số>` | Vàng ban đầu |
+| `@food <số>` / `@wood <số>` | Thức ăn / gỗ ban đầu (không ghi thì 0) |
 | `@mine <cột> <hàng> [lượng]` | Mỏ vàng 2×2 ô, `(cột, hàng)` là ô **góc trên-trái** (số nguyên). Mặc định 1500 vàng |
 | `@tree <cột> <hàng> [lượng]` | Cây lấy gỗ 1×1 ô. Mặc định 100 gỗ |
 | `@fruit <cột> <hàng> [lượng]` | Cây lấy quả 1×1 ô. Mặc định 60 thức ăn |
@@ -166,6 +167,8 @@ Ví dụ một map nhỏ:
 ```text
 # Map mẫu: Townhall, 1 mỏ vàng, 1 cây gỗ, 1 cây quả, một dải sa mạc.
 @gold 300
+@food 200
+@wood 200
 @building Townhall 1 1
 @mine 6 1 1000
 @tree 3 5
@@ -276,7 +279,7 @@ produces = Worker
 
 `dropoff = 1` nghĩa là thợ nộp tài nguyên ở đây. `produces` là các loại đơn vị công trình huấn luyện được. `supply` là số slot quân công trình cấp thêm khi xây xong.
 
-Phím tắt chọn nhà khi đặt (`N` / `A` / `B`) tương ứng với ba loại đầu tiên trong `Data/buildings.txt`. Muốn đổi phím thì sửa `kBuildingHotkeys` trong `game/Commands.h`.
+Phím tắt chọn nhà khi đặt (`N` / `E` / `B`) tương ứng với ba loại đầu tiên trong `Data/buildings.txt`. Muốn đổi phím thì sửa `kBuildingHotkeys` trong `game/Commands.h`.
 
 ## Kiểm thử
 

@@ -161,7 +161,7 @@ char TrainHotkeyOf(const UnitType& type) {
 }
 
 bool HandleTrainHotkey(GameState& g, char key) {
-    // Đang đặt nhà: A / B là phím chọn loại công trình (HandleBuildingHotkey), không phải phím huấn luyện.
+    // Đang đặt nhà: E / B là phím chọn loại công trình (HandleBuildingHotkey), không phải phím huấn luyện.
     if (g.placement.active) return false;
     const char lower = static_cast<char>(std::tolower(static_cast<unsigned char>(key)));
     if (lower != kTrainMeleeHotkey && lower != kTrainRangedHotkey && lower != kTrainWorkerHotkey) return false;
@@ -181,7 +181,7 @@ bool HandleTrainHotkey(GameState& g, char key) {
 
 void HandleNumberKey(GameState& g, int number) {
     if (number < 1) return;
-    // Đang đặt nhà: phím số không chọn loại công trình (đã chuyển sang n / a / b, xem HandleBuildingHotkey), cũng không gọi nhóm
+    // Đang đặt nhà: phím số không chọn loại công trình (đã chuyển sang n / e / b, xem HandleBuildingHotkey), cũng không gọi nhóm
     // để vùng chọn thợ không bị đổi giữa chừng. Ngoài ra phím số chỉ gọi nhóm điều khiển: huấn luyện dùng B / A / C (xem HandleTrainHotkey).
     if (g.placement.active) return;
     RecallControlGroup(g, number);

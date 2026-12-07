@@ -86,7 +86,7 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
     std::vector<MineSpawn> loadedMines;
     std::vector<PlantSpawn> loadedPlants;
     std::vector<BuildingSpawn> loadedBuildings;
-    int loadedGold = 0;
+    int loadedGold = 0, loadedFood = 0, loadedWood = 0;
     std::string line;
     int rows = 0, cols = 0;
     const int maxTileCode = static_cast<int>(Tile::Desert);
@@ -121,11 +121,11 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
                 if (args.size() != 3 || !dataparse::ParseFloat(args[0], a) || !dataparse::ParseFloat(args[1], b)) return bad("can <cot> <hang> <LoaiThu>");
                 animalTiles.push_back({ { a, b }, args[2] });
             }
-            else if (name == "gold") {
-                // @gold <số>: vàng ban đầu
+            else if (name == "gold" || name == "food" || name == "wood") {
+                // @gold / @food / @wood <số>: vàng / thức ăn / gỗ ban đầu
                 int amount = 0;
                 if (args.size() != 1 || !dataparse::ParseInt(args[0], amount) || amount < 0) return bad("can mot so nguyen >= 0");
-                loadedGold = amount;
+                (name == "gold" ? loadedGold : (name == "food" ? loadedFood : loadedWood)) = amount;
             }
             else if (name == "mine") {
                 // @mine <cột> <hàng> [lượng]
@@ -240,6 +240,8 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
         out.buildings.push_back(b);
     }
     out.startGold = loadedGold;
+    out.startFood = loadedFood;
+    out.startWood = loadedWood;
     out.occupied.clear(); // lớp ô bị chiếm thuộc ván đang chơi, không thuộc file map
     return true;
 }

@@ -820,7 +820,7 @@ TEST(FogSight, WaterDoesNotHideAnything) {
 TEST(FogSight, ABuildingHidesTheUnitsBehindItButNotThoseBesideIt) {
     GameState g = MakeGame();
     Watcher(g);
-    const EntityId houseId = PlaceNow(g, "House", 7, 8, Team::Enemy);         // chiếm hàng 7-8, cột 8-9
+    const EntityId houseId = PlaceNow(g, "House", 8, 8, Team::Enemy);         // nhà 1x1 ở hàng 8, cột 8
     const EntityId behind = SpawnAt(g, Center(8, 10), Team::Enemy);
     const EntityId beside = SpawnAt(g, Center(5, 8), Team::Enemy);
     EnableFog(g);
@@ -832,7 +832,7 @@ TEST(FogSight, ABuildingHidesTheUnitsBehindItButNotThoseBesideIt) {
 TEST(FogSight, APlayerBuildingBlocksVisionTooIncludingFoundations) {
     GameState g = MakeGame(16, 24);
     Watcher(g);
-    const EntityId house = PlaceNow(g, "House", 7, 8, Team::Player);
+    const EntityId house = PlaceNow(g, "House", 8, 8, Team::Player);
     B(g, house).Vision = 0.0f;                            // để chính nhà không tự soi sáng chỗ sau lưng nó
     EnableFog(g);
     EXPECT_FALSE(IsTileVisible(g, 8, 10));
@@ -886,7 +886,7 @@ TEST(FogSight, ABuildingSeesAllAroundItselfButNotThroughItsNeighbours) {
     EXPECT_TRUE(IsTileVisible(g, 7, 12));                 // nhìn ra khỏi chính các ô của nó
     EXPECT_TRUE(IsTileVisible(g, 7, 3));
     EXPECT_TRUE(IsTileVisible(g, 2, 7));
-    PlaceNow(g, "House", 6, 10, Team::Enemy);             // nhà địch chắn bên phải: hàng 6-7, cột 10-11
+    PlaceNow(g, "House", 7, 10, Team::Enemy);             // nhà địch 1x1 chắn bên phải: hàng 7, cột 10
     UpdateFog(g);
     EXPECT_TRUE(IsTileVisible(g, 7, 10));                 // thấy mặt nhà
     EXPECT_FALSE(IsTileVisible(g, 7, 13));                // nhưng không thấy sau nó
@@ -934,8 +934,8 @@ TEST(FogPlacement, UnexploredGroundCannotBeBuiltOn) {
 TEST(FogPlacement, OneUnexploredTileInTheFootprintIsEnoughToRefuse) {
     GameState g = FogPlacementGame();
     for (int r = 10; r < 13; ++r) for (int c = 10; c < 13; ++c) SetFog(g, r, c, FogState::Explored);
-    EXPECT_EQ(CheckPlacement(g, House(g), 11, 11, Team::Player), PlaceResult::Ok);          // (11..12, 11..12) đã khám phá hết
-    SetFog(g, 12, 12, FogState::Unexplored);
+    EXPECT_EQ(CheckPlacement(g, House(g), 11, 11, Team::Player), PlaceResult::Ok);          // ô (11, 11) đã khám phá
+    SetFog(g, 11, 11, FogState::Unexplored);
     EXPECT_EQ(CheckPlacement(g, House(g), 11, 11, Team::Player), PlaceResult::Unexplored);
 }
 
@@ -1011,7 +1011,7 @@ TEST(FogPlacement, TheGhostShowsRedAndSaysWhy) {
     ASSERT_TRUE(BeginPlacement(g, House(g)));
     g.camera.x = 0.0f;
     g.camera.y = 0.0f;
-    UpdatePlacement(g, 21.0f * 64.0f, 13.0f * 64.0f);                                        // chuột trỏ vào vùng chưa khám phá: nhà 2x2 có góc trên-trái ở ô (12, 20)
+    UpdatePlacement(g, 20.5f * 64.0f, 12.5f * 64.0f);                                        // chuột trỏ vào vùng chưa khám phá: nhà 1x1 ở ô (12, 20)
     EXPECT_EQ(g.placement.row, 12);
     EXPECT_EQ(g.placement.col, 20);
     EXPECT_EQ(g.placement.status, PlaceResult::Unexplored);
@@ -1021,7 +1021,7 @@ TEST(FogPlacement, TheGhostShowsRedAndSaysWhy) {
     EXPECT_GT(g.noticeTimer, 0.0f);
     EXPECT_TRUE(g.notice.find("unexplored") != std::string::npos);
     EXPECT_TRUE(g.placement.active);                                                         // vẫn đang đặt nhà, chọn chỗ khác được
-    UpdatePlacement(g, 4.0f * 64.0f, 7.0f * 64.0f);                                          // góc trên-trái ở ô (6, 3): sát Townhall, đã khám phá
+    UpdatePlacement(g, 3.5f * 64.0f, 6.5f * 64.0f);                                          // ô (6, 3): sát Townhall, đã khám phá
     EXPECT_EQ(g.placement.row, 6);
     EXPECT_EQ(g.placement.col, 3);
     EXPECT_EQ(g.placement.status, PlaceResult::Ok);

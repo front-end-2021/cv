@@ -128,8 +128,8 @@ bool DestroyBuilding(GameState& g, EntityId buildingId) {
     const Building* b = g.FindBuilding(buildingId);
     if (!b) return false;
     const Team team = b->team;
-    int refund = 0;
-    for (const auto& q : b->queue) refund += g.unitTypes.Get(q.unitType).cost;
+    ResourceCost refund;
+    for (const auto& q : b->queue) refund += TrainCost(g.unitTypes.Get(q.unitType));
     g.RemoveBuilding(buildingId);
     Refund(g, team, refund);
     return true;

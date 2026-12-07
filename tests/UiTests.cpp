@@ -62,13 +62,16 @@ namespace {
 
     Waypoint Center(int row, int col) { return { (static_cast<float>(col) + 0.5f) * 64.0f, (static_cast<float>(row) + 0.5f) * 64.0f }; }
 
-    GameState MakeGame(int gold = 0) {
+    // Thức ăn và gỗ cấp dư sẵn để việc huấn luyện trong các test chỉ còn bị giới hạn bởi vàng (trừ khi test tự đổi).
+    GameState MakeGame(int gold = 0, int food = 10000, int wood = 10000) {
         GameState g;
         g.map = MakeOpenMap(16, 24);   // 1536 x 1024 px
         g.unitTypes.LoadBuiltInDefaults();
         g.buildingTypes.LoadBuiltInDefaults();
         g.economyActive = true;
         g.Gold(Team::Player) = gold;
+        g.Food(Team::Player) = food;
+        g.Wood(Team::Player) = wood;
         return g;
     }
 
@@ -940,25 +943,27 @@ TEST(ControlGroupBuildingKeys, ABuildingGroupDoesNotBlockTheTrainKeyAndTheNumber
 }
 
 // ===========================================================================
-// Phím chữ n / a / b chọn loại công trình khi đang đặt nhà
+// Phím chữ n / e / b chọn loại công trình khi đang đặt nhà
 // ===========================================================================
 TEST(BuildingHotkeys, HotkeysMapToTheFirstThreeTypesInOrder) {
     GameState g = MakeGame(500);
     ASSERT_GE(g.buildingTypes.Count(), 3);
     EXPECT_EQ(BuildingHotkeyLabel(0), 'N');
-    EXPECT_EQ(BuildingHotkeyLabel(1), 'A');
+    EXPECT_EQ(BuildingHotkeyLabel(1), 'E');
     EXPECT_EQ(BuildingHotkeyLabel(2), 'B');
     EXPECT_EQ(BuildingHotkeyLabel(3), 0);    // không có phím thứ tư
     EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
 }
 
-TEST(BuildingHotkeys, HAndABChooseTheTypeWhilePlacing) {
+TEST(BuildingHotkeys, NEAndBChooseTheTypeWhilePlacing) {
     GameState g = MakeGame(500);
     const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
     SelectOnly(g, { w });
     ASSERT_TRUE(BeginPlacement(g, 0));
 
-    EXPECT_TRUE(HandleBuildingHotkey(g, 'a'));
+    EXPECT_FALSE(HandleBuildingHotkey(g, 'a'));   // A không còn chọn House
+    EXPECT_EQ(g.placement.buildingType, 0);
+    EXPECT_TRUE(HandleBuildingHotkey(g, 'e'));
     EXPECT_EQ(g.placement.buildingType, 1);
     EXPECT_TRUE(HandleBuildingHotkey(g, 'b'));
     EXPECT_EQ(g.placement.buildingType, 2);
@@ -974,7 +979,7 @@ TEST(BuildingHotkeys, UpperCaseWorksToo) {
     ASSERT_TRUE(BeginPlacement(g, 0));
     EXPECT_TRUE(HandleBuildingHotkey(g, 'B'));
     EXPECT_EQ(g.placement.buildingType, 2);
-    EXPECT_TRUE(HandleBuildingHotkey(g, 'A'));
+    EXPECT_TRUE(HandleBuildingHotkey(g, 'E'));
     EXPECT_EQ(g.placement.buildingType, 1);
 }
 
@@ -995,7 +1000,7 @@ TEST(BuildingHotkeys, IgnoredWhenNotPlacingSoDAndAStillMeanHoldAndAttackMove) {
     const EntityId a = SpawnAt(g, 300, 100);
     SelectOnly(g, { a });
     EXPECT_FALSE(HandleBuildingHotkey(g, 'n'));   // main.cpp sẽ để phím d rơi xuống HandleHoldKey
-    EXPECT_FALSE(HandleBuildingHotkey(g, 'a'));
+    EXPECT_FALSE(HandleBuildingHotkey(g, 'e'));
     EXPECT_FALSE(HandleBuildingHotkey(g, 'b'));
     EXPECT_FALSE(g.placement.active);
     HandleHoldKey(g);
@@ -1356,13 +1361,14 @@ TEST(HomeKey, AFoundationOfANewTownhallCountsWhenThereIsNothingElse) {
 
 // ---- Bảng phím ----
 TEST(Hotkeys, NormalModeKeysAreAllDistinct) {
-    // S Stop, A Attack-move, B Build, R chơi lại, F bật/tắt sương mù (debug); cộng Hold, Home và C (huấn luyện thợ).
+    // S Stop, A Attack-move, B Build, R chơi lại, F bật/tắt sương mù (debug), E (chọn House khi đang đặt nhà); cộng Hold, Home và C (huấn luyện thợ).
     // A và B còn là phím huấn luyện lính bắn xa / đánh gần, nhưng chỉ khi đang chọn công trình huấn luyện được (xem TrainHotkeys): lúc đó không có lính nào được chọn để Attack-move / Build.
-    std::set<char> keys = { 's', 'a', 'b', 'r', 'f' };
+    std::set<char> keys = { 's', 'a', 'b', 'r', 'f', 'e' };
     keys.insert(kHoldHotkey);
     keys.insert(kHomeHotkey);
     keys.insert(kTrainWorkerHotkey);
-    EXPECT_EQ(static_cast<int>(keys.size()), 8);
+    EXPECT_EQ(static_cast<int>(keys.size()), 9);
+    EXPECT_EQ(kBuildingHotkeys[1], 'e');   // House
     EXPECT_EQ(kTrainMeleeHotkey, 'b');
     EXPECT_EQ(kTrainRangedHotkey, 'a');
     EXPECT_EQ(kTrainWorkerHotkey, 'c');
@@ -1495,7 +1501,8 @@ TEST(HudLayout, TownhallOffersWorkerTrainingAndCancelOnlyWithAQueue) {
     HudLayout L = BuildHudLayout(g, kW, kH);
     const HudButton* train = FindButton(L, HudAction::Train, 0);
     ASSERT_TRUE(train != nullptr);
-    EXPECT_EQ(train->label, std::string("Worker"));
+    EXPECT_EQ(train->label, std::string("Worker [C]"));
+    EXPECT_EQ(train->sub, std::string("3g 30f"));
     EXPECT_TRUE(train->enabled);
     EXPECT_EQ(CountButtons(L, HudAction::Train), 1);
     EXPECT_TRUE(FindButton(L, HudAction::CancelOrder) == nullptr);
@@ -1515,7 +1522,8 @@ TEST(HudLayout, BarracksTrainsSoldiers) {
     SelectOnlyBuilding(g, bar);
     const HudLayout L = BuildHudLayout(g, kW, kH);
     ASSERT_TRUE(FindButton(L, HudAction::Train, 0) != nullptr);
-    EXPECT_EQ(FindButton(L, HudAction::Train, 0)->label, std::string("Soldier"));
+    EXPECT_EQ(FindButton(L, HudAction::Train, 0)->label, std::string("Soldier [B]"));
+    EXPECT_EQ(FindButton(L, HudAction::Train, 0)->sub, std::string("3g 30f 30w"));
 }
 
 TEST(HudLayout, AFoundationOffersCancelAndNoTraining) {
@@ -1551,7 +1559,7 @@ TEST(HudLayout, PlacementButtonsShowTheLetterHotkeysNotNumbers) {
     SelectOnly(g, { w });
     ASSERT_TRUE(BeginPlacement(g, 0));
     const HudLayout L = BuildHudLayout(g, kW, kH);
-    const char* const expected[] = { "[N]", "[A]", "[B]" };
+    const char* const expected[] = { "[N]", "[E]", "[B]" };
     for (int i = 0; i < 3; ++i) {
         const HudButton* b = FindButton(L, HudAction::ChooseBuilding, i);
         ASSERT_TRUE(b != nullptr);
@@ -1565,10 +1573,13 @@ TEST(HudLayout, PlacementButtonsShowTheLetterHotkeysNotNumbers) {
 }
 
 TEST(HudLayout, TrainButtonIsDimWhenTheTrainIsImpossible) {
-    GameState g = EconomyGame(10);
+    GameState g = EconomyGame(2);
     SelectOnlyBuilding(g, TownhallId(g));
     EXPECT_FALSE(FindButton(BuildHudLayout(g, kW, kH), HudAction::Train, 0)->enabled);   // thiếu vàng
     g.Gold(Team::Player) = 1000;
+    g.Food(Team::Player) = 29;
+    EXPECT_FALSE(FindButton(BuildHudLayout(g, kW, kH), HudAction::Train, 0)->enabled);   // thiếu thức ăn
+    g.Food(Team::Player) = 1000;
     EXPECT_TRUE(FindButton(BuildHudLayout(g, kW, kH), HudAction::Train, 0)->enabled);
     for (int i = 0; i < kMaxQueueLength; ++i) EnqueueUnit(g, TownhallId(g), UnitIdx(g, "Worker"));
     // Slot quân của Townhall là 10: tới đây có thể đã hết slot hoặc hết chỗ hàng đợi; cả hai đều phải làm nút mờ.
@@ -1790,12 +1801,12 @@ TEST(HudClick, TrainButtonQueuesAUnitAndChargesGold) {
 }
 
 TEST(HudClick, TrainButtonWithoutGoldExplainsInsteadOfQueuing) {
-    GameState g = EconomyGame(5);
+    GameState g = EconomyGame(2);
     SelectOnlyBuilding(g, TownhallId(g));
     g.noticeTimer = 0.0f;
     ClickHud(g, HudAction::Train, 0);   // nút mờ vẫn bấm được
     EXPECT_TRUE(g.FindBuilding(TownhallId(g))->queue.empty());
-    EXPECT_EQ(g.Gold(Team::Player), 5);
+    EXPECT_EQ(g.Gold(Team::Player), 2);
     EXPECT_GT(g.noticeTimer, 0.0f);
 }
 
@@ -3709,12 +3720,12 @@ TEST(TrainHotkeys, TwoBarracksShareTheWorkByShortestQueue) {
 TEST(TrainHotkeys, NotEnoughGoldJustNotifiesAndQueuesNothing) {
     EntityId barracks = kNoEntity;
     GameState g = TrainGame(&barracks);
-    g.Gold(Team::Player) = 5;
+    g.Gold(Team::Player) = 2;
     SelectOnlyBuilding(g, barracks);
     g.noticeTimer = 0.0f;
     EXPECT_TRUE(HandleTrainHotkey(g, 'b'));
     EXPECT_EQ(QueueSize(g, barracks), 0);
-    EXPECT_EQ(g.Gold(Team::Player), 5);
+    EXPECT_EQ(g.Gold(Team::Player), 2);
     EXPECT_GT(g.noticeTimer, 0.0f);
 }
 
@@ -3726,16 +3737,17 @@ TEST(TrainHotkeys, TheTrainButtonsShowTheRealKeys) {
     const HudButton* soldier = FindButton(L, HudAction::Train, 0);
     const HudButton* archer = FindButton(L, HudAction::Train, 1);
     ASSERT_TRUE(soldier != nullptr && archer != nullptr);
-    EXPECT_EQ(soldier->label, std::string("Soldier"));
-    EXPECT_EQ(soldier->sub, std::to_string(g.unitTypes.Get(UnitIdx(g, "Soldier")).cost) + "g [B]");
-    EXPECT_EQ(archer->label, std::string("Archer"));
-    EXPECT_EQ(archer->sub, std::to_string(g.unitTypes.Get(UnitIdx(g, "Archer")).cost) + "g [A]");
+    EXPECT_EQ(soldier->label, std::string("Soldier [B]"));
+    EXPECT_EQ(soldier->sub, std::string("3g 30f 30w"));
+    EXPECT_EQ(archer->label, std::string("Archer [A]"));
+    EXPECT_EQ(archer->sub, std::string("3g 30f 30w"));
 
     SelectOnlyBuilding(g, TownhallId(g));
     L = BuildHudLayout(g, kW, kH);
     const HudButton* worker = FindButton(L, HudAction::Train, 0);
     ASSERT_TRUE(worker != nullptr);
-    EXPECT_EQ(worker->sub, std::to_string(g.unitTypes.Get(UnitIdx(g, "Worker")).cost) + "g [C]");
+    EXPECT_EQ(worker->label, std::string("Worker [C]"));
+    EXPECT_EQ(worker->sub, std::string("3g 30f"));
 }
 
 TEST(TrainHotkeys, TheTrainButtonsStillWorkByClick) {

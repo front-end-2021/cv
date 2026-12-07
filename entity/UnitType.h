@@ -33,6 +33,8 @@ struct UnitType {
 
     // ---- Kinh tế (bước 4) ----
     int   cost = 0;            // vàng phải trả khi đưa vào hàng đợi sản xuất
+    int   woodCost = 0;        // gỗ phải trả khi đưa vào hàng đợi sản xuất (khóa `woodcost`)
+    int   foodCost = 0;        // thức ăn phải trả khi đưa vào hàng đợi sản xuất (khóa `foodcost`; khác khóa `food` = thức ăn trong xác)
     int   supply = 1;          // số slot quân chiếm giữ (xem game/Economy.h)
     float trainTime = 10.0f;   // giây để công trình huấn luyện xong một đơn vị loại này
     int   buildSpeed = 0;      // tốc độ làm việc theo %, 100 = bình thường. > 0 nghĩa là đây là THỢ (đào được, xây được); 0 = không làm việc
@@ -60,7 +62,7 @@ inline const char* DefaultTypeName(Team t) {
 //   # ghi chú
 //   [TênLoại]            <- mở một loại mới (không chứa khoảng trắng, không trùng nhau)
 //   hp = 100             <- khóa = giá trị; các khóa: hp armor shield damage cooldown range speed aggro vision hitbox
-//                           cost supply traintime buildspeed carry projectile food decay temper color
+//                           cost woodcost foodcost supply traintime buildspeed carry projectile food decay temper color
 //   walk.fps = 12        <- clip animation: <idle|walk|attack|dead>.frames (số nguyên 1..kMaxClipFrames) và
 //                           <idle|walk|attack|dead>.fps (số > 0 và <= kMaxClipFps); riêng đòn đánh có thêm
 //                           attack.hit = khung gây sát thương (từ 0, phải < attack.frames)

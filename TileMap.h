@@ -47,7 +47,9 @@ struct TileMap {
     std::vector<MineSpawn> mines;         // mỏ tài nguyên (vàng)
     std::vector<PlantSpawn> plants;       // cây lấy gỗ và cây lấy quả
     std::vector<BuildingSpawn> buildings; // công trình dựng sẵn
-    int startGold = 0;                    // vàng ban đầu của phe ta
+    int startGold = 0;                    // vàng ban đầu của phe ta (@gold)
+    int startFood = 0;                    // thức ăn ban đầu của phe ta (@food)
+    int startWood = 0;                    // gỗ ban đầu của phe ta (@wood)
 
     // Lớp "ô bị chiếm" phủ lên địa hình: công trình và mỏ đánh dấu các ô chúng đứng lên (game/GameState.cpp).
     // Ô bị chiếm KHÔNG đi được, nên A*, FlowField, kiểm tra tầm nhìn và va chạm đều tự coi nó là vật cản. Rỗng (hoặc sai kích thước) = không có ô nào bị chiếm.

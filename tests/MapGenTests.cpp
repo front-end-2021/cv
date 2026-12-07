@@ -274,11 +274,15 @@ TEST(MapGen, ExtremeParametersAreClampedAndStillConnected) {
     p.mines = 999;
     p.fruitTrees = -4;
     p.startGold = -50;
+    p.startFood = -1;
+    p.startWood = -1;
     TileMap m;
     ASSERT_TRUE(GenerateRandomMap(p, m));
     EXPECT_EQ(CountWalkableRegions(m), 1);
     EXPECT_LE(m.mines.size(), 16u);
     EXPECT_EQ(m.startGold, 0);
+    EXPECT_EQ(m.startFood, 0);
+    EXPECT_EQ(m.startWood, 0);
     const std::size_t walkable = static_cast<std::size_t>(std::count_if(m.data.begin(), m.data.end(), [](Tile t) { return t != Tile::Water && t != Tile::Rock; }));
     EXPECT_GT(walkable * 100, m.data.size() * 30);   // nước + đá bị cắt về 65% nên luôn còn đất
 }
@@ -299,6 +303,8 @@ TEST(MapGen, HasAllTerrainTypesAndTheRequestedObjects) {
         EXPECT_EQ(st.mines, static_cast<int>(m.mines.size()));
         EXPECT_GT(st.woodTrees, 80) << "seed " << seed;   // mục tiêu 7% x 2400 ô = 168 cây; rừng không bao giờ đặc kín nên thiếu chút cũng được
         EXPECT_EQ(m.startGold, 300);
+        EXPECT_EQ(m.startFood, 200);
+        EXPECT_EQ(m.startWood, 200);
         ASSERT_EQ(m.buildings.size(), 1u);
         EXPECT_EQ(m.buildings[0].type, "Townhall");
         EXPECT_EQ(m.spawns.size(), 8u);

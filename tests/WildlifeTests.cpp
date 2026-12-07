@@ -456,8 +456,8 @@ TEST(WildlifeCarcass, NothingCanBeBuiltOnACarcassAndTheTileFreesWhenItRotsAway) 
     Step(g, 1);
     const ResourceNode* c = FirstCarcass(g);
     ASSERT_TRUE(c != nullptr);
-    const int house = g.buildingTypes.IndexOf("House"); // 2x2 ô, phủ lên ô có xác
-    EXPECT_EQ(CheckPlacement(g, house, 7, 9, Team::Player, false), PlaceResult::Occupied);
+    const int house = g.buildingTypes.IndexOf("House"); // 1x1 ô, đặt đúng lên ô có xác
+    EXPECT_EQ(CheckPlacement(g, house, 8, 10, Team::Player, false), PlaceResult::Occupied);
     EXPECT_EQ(CheckPlacement(g, house, 5, 5, Team::Player, false), PlaceResult::Ok) << "chỗ khác vẫn xây được";
     // Thối hết thì xác biến mất, ô đi được và xây được trở lại.
     const_cast<ResourceNode*>(c)->amount = 1;

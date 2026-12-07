@@ -235,7 +235,7 @@ TEST(SightBlockers, BuildingsTreesAndRocksBlockWaterAndMinesDoNot) {
     GameState g = MakeGame();
     SetTile(g.map, 2, 2, Tile::Rock);
     SetTile(g.map, 2, 3, Tile::Water);
-    g.AddBuilding(g.buildingTypes.IndexOf("House"), 5, 5, Team::Player, true);        // 2x2: (5..6, 5..6)
+    g.AddBuilding(g.buildingTypes.IndexOf("Barracks"), 5, 5, Team::Player, true);     // 3x2: (5..6, 5..7)
     g.AddResource(8, 8, 100, ResourceKind::Wood);
     g.AddResource(10, 10, 100, ResourceKind::Food);
     g.AddResource(12, 12, 500, ResourceKind::Gold);                                   // mỏ vàng chiếm nhiều ô

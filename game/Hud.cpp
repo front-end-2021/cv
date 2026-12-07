@@ -147,10 +147,10 @@ namespace {
         L.buttons.push_back(std::move(b));
     }
 
-    // Có công trình nào đang chọn huấn luyện được loại `unitType` ngay bây giờ không (đủ vàng, đủ slot quân, hàng đợi chưa đầy).
+    // Có công trình nào đang chọn huấn luyện được loại `unitType` ngay bây giờ không (đủ vàng / gỗ / thức ăn, đủ slot quân, hàng đợi chưa đầy).
     bool CanTrainNow(const GameState& g, int unitType, const std::vector<const Building*>& buildings) {
         const UnitType& t = g.unitTypes.Get(unitType);
-        if (!CanAfford(g, Team::Player, t.cost)) return false;
+        if (!CanAfford(g, Team::Player, TrainCost(t))) return false;
         if (SupplyUsed(g, Team::Player) + t.supply > SupplyCap(g, Team::Player)) return false;
         for (const Building* b : buildings) {
             if (b->complete && CanProduce(g, *b, unitType) && static_cast<int>(b->queue.size()) < kMaxQueueLength) return true;
@@ -192,11 +192,12 @@ namespace {
             for (size_t i = 0; i < options.size() && i < static_cast<size_t>(kCancelSlot); ++i) {
                 const UnitType& t = g.unitTypes.Get(options[i]);
                 bool& hasKey = roleHasKey[static_cast<int>(TrainRoleOf(t))];
-                std::string sub = Num(t.cost) + "g";
-                if (!hasKey) sub += std::string(" [") + HotkeyLabel(TrainHotkeyOf(t)) + "]";
+                // Giá nhiều loại tài nguyên ("3g 30f 30w") chiếm hết dòng dưới, nên phím tắt ghi kèm tên ở dòng trên.
+                std::string label = t.name;
+                if (!hasKey) label += std::string(" [") + HotkeyLabel(TrainHotkeyOf(t)) + "]";
                 hasKey = true;
                 AddCommand(L, static_cast<int>(i), HudAction::Train, static_cast<int>(i), kNoEntity,
-                    t.name, sub, CanTrainNow(g, options[i], p.buildings));
+                    label, FormatCost(TrainCost(t)), CanTrainNow(g, options[i], p.buildings));
             }
             bool anyUnfinished = false, anyQueue = false;
             for (const Building* b : p.buildings) {

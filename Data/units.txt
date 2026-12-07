@@ -14,6 +14,8 @@
 #             tam danh (range), dao mo / chat cay / xay / nop kho (tho), dan trung nguoi, linh can nhau (khong day nhau). O ve chi de ve,
 #             chon bang chuot va va cham voi tuong / cong trinh. Hit box cang nho thi linh cang phai dung sat nhau.
 #   cost      vang tra khi dua vao hang doi san xuat   (so nguyen >= 0)
+#   woodcost  go tra khi dua vao hang doi san xuat     (so nguyen >= 0, mac dinh 0)
+#   foodcost  thuc an tra khi dua vao hang doi san xuat (so nguyen >= 0, mac dinh 0; khac khoa 'food' = thuc an trong xac)
 #   supply    so slot quan chiem giu                    (so nguyen >= 0)
 #   traintime giay de huan luyen xong mot don vi        (so > 0)
 #   buildspeed toc do lam viec theo %, 100 = binh thuong (so nguyen >= 0). > 0 nghia la THO: dao/chat/hai duoc, xay duoc
@@ -50,7 +52,9 @@ cooldown = 1.0
 range = 18
 speed = 150
 aggro = 192
-cost = 60
+cost = 3
+foodcost = 30
+woodcost = 30
 supply = 1
 traintime = 12
 idle.frames = 4
@@ -71,7 +75,9 @@ cooldown = 1.2
 range = 20
 speed = 123
 aggro = 192
-cost = 50
+cost = 3
+foodcost = 30
+woodcost = 30
 supply = 1
 traintime = 12
 idle.frames = 4
@@ -93,7 +99,8 @@ cooldown = 1.5
 range = 15
 speed = 123
 aggro = 0
-cost = 50
+cost = 3
+foodcost = 30
 supply = 1
 traintime = 8
 buildspeed = 100
@@ -120,7 +127,9 @@ speed = 100
 aggro = 224
 vision = 352
 projectile = 510
-cost = 70
+cost = 3
+foodcost = 30
+woodcost = 30
 supply = 1
 traintime = 14
 idle.frames = 4

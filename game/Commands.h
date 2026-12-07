@@ -7,7 +7,7 @@
 // Lệnh từ bàn phím và chế độ đặt nhà. Tách khỏi SDL (chỉ nhận dữ liệu thuần) để kiểm thử được không cần cửa sổ; main.cpp chỉ việc đổi phím / chuột thành các lời gọi này.
 //
 //   B               đang chọn công trình huấn luyện được: huấn luyện LÍNH ĐÁNH GẦN (Barracks: Soldier) - xem dòng "B / A / C" bên dưới.
-//                   Không thì: vào chế độ đặt nhà (cần đang chọn ít nhất một thợ). Khi ĐANG đặt nhà thì B không thoát chế độ mà chọn Barracks (xem dòng N / A / B)
+//                   Không thì: vào chế độ đặt nhà (cần đang chọn ít nhất một thợ). Khi ĐANG đặt nhà thì B không thoát chế độ mà chọn Barracks (xem dòng N / E / B)
 //   B / A / C       đang chọn công trình huấn luyện được (đã xây xong): huấn luyện đơn vị theo VAI TRÒ, không phụ thuộc thứ tự trong Data/buildings.txt:
 //                     B = lính đánh gần (không phải thợ, đạn bay projectile = 0; Barracks: Soldier)
 //                     A = lính bắn xa   (projectile > 0; Barracks: Archer)
@@ -15,7 +15,7 @@
 //                   (xem kTrainMeleeHotkey / kTrainRangedHotkey / kTrainWorkerHotkey, TrainRoleOf, HandleTrainHotkey). Thay cho phím số 1 / 2 trước đây.
 //                   Công trình đang chọn không huấn luyện được loại đó thì chỉ hiện thông báo. Mỗi vai trò có nhiều loại thì phím chọn loại đầu tiên (loại khác dùng nút Train trên HUD).
 //                   Không chọn công trình huấn luyện được nào thì A / B làm việc cũ (Attack-move / Build); C không làm gì. Ctrl + phím không huấn luyện.
-//   N / A / B       đang đặt nhà: chọn loại công trình thứ 1 / 2 / 3 trong Data/buildings.txt (mặc định Townhall / House / Barracks), không phân biệt hoa thường
+//   N / E / B       đang đặt nhà: chọn loại công trình thứ 1 / 2 / 3 trong Data/buildings.txt (mặc định Townhall / House / Barracks), không phân biệt hoa thường
 //                   (xem kBuildingHotkeys). Phím chữ thay cho phím số 1 / 2 / 3 trước đây
 //   1..9            gọi nhóm điều khiển n (chọn đúng các lính / công trình đã lưu trong nhóm), kể cả khi đang chọn công trình huấn luyện được:
 //                   phím số không còn huấn luyện. Đang đặt nhà: phím số bị bỏ qua
@@ -28,7 +28,7 @@
 //   S               Stop: lính đang chọn bỏ mọi lệnh / việc đang làm và đứng lại
 //   D               Hold position: lính đang chọn giữ vị trí, chỉ đánh kẻ trong tầm đánh, không đuổi theo (trước đây là H; H nhường cho "về nhà chính", xem kHoldHotkey / kHomeHotkey)
 //   A               bật/tắt chế độ Attack-move (cần đang chọn lính); chuột trái: đi tới điểm đó và đánh mọi kẻ địch gặp trên đường (bấm lên kẻ địch thì tấn công thẳng kẻ đó); chuột phải/Esc: thoát chế độ
-//   (đang đặt nhà: S và D bị bỏ qua, còn N / A / B là phím chọn loại công trình chứ không ra lệnh Attack-move / Build / huấn luyện; vào chế độ đặt nhà, hoặc bấm S / D, thì thoát chế độ Attack-move)
+//   (đang đặt nhà: S và D bị bỏ qua, còn N / E / B là phím chọn loại công trình (A bị bỏ qua) chứ không ra lệnh Attack-move / Build / huấn luyện; vào chế độ đặt nhà, hoặc bấm S / D, thì thoát chế độ Attack-move)
 // ===========================================================================
 
 // Vào chế độ đặt nhà với loại công trình `buildingType` (-1 = loại đầu tiên). false (kèm thông báo) nếu không đang chọn thợ nào hoặc loại không có.
@@ -55,7 +55,7 @@ void HandleHoldKey(GameState& g);
 void HandleAttackMoveKey(GameState& g);
 
 // ---- Phím tắt có nhãn trên HUD (chữ thường; mã phím SDL của chữ cái chính là mã ASCII chữ thường) ----
-// main.cpp và nhãn trên nút HUD đều lấy từ đây nên đổi phím chỉ sửa ở một chỗ. Phải khác nhau và khác S / A / B / N (xem test Hotkeys).
+// main.cpp và nhãn trên nút HUD đều lấy từ đây nên đổi phím chỉ sửa ở một chỗ. Phải khác nhau và khác S / A / B / N / E (xem test Hotkeys).
 inline constexpr char kHoldHotkey = 'd';   // Hold position
 inline constexpr char kHomeHotkey = 'h';   // camera về nhà chính
 // Chữ HOA của phím, để ghi lên nút HUD.
@@ -67,18 +67,18 @@ bool HandleHomeKey(GameState& g, int windowW, int windowH);
 
 void HandleBuildKey(GameState& g);
 
-// ---- Chọn loại công trình khi đang đặt nhà: phím chữ n / a / b (hoặc nút trên HUD) ----
+// ---- Chọn loại công trình khi đang đặt nhà: phím chữ n / e / b (hoặc nút trên HUD) ----
 
 // Phím chọn loại công trình thứ i (từ 0) trong Data/buildings.txt: phần tử i ứng với loại thứ i (0 = Townhall, 1 = House, 2 = Barracks).
 // Loại nào ở ngoài mảng này (bảng có nhiều hơn 3 loại) không có phím tắt, chỉ chọn được bằng nút trên HUD. Muốn đổi phím thì sửa ở đây.
-inline constexpr char kBuildingHotkeys[] = { 'n', 'a', 'b' };
+inline constexpr char kBuildingHotkeys[] = { 'n', 'e', 'b' };
 inline constexpr int kBuildingHotkeyCount = static_cast<int>(sizeof(kBuildingHotkeys));
 
 // Phím (chữ HOA, để ghi trên nút HUD) của loại công trình `buildingType`; 0 nếu loại đó không có phím tắt.
 char BuildingHotkeyLabel(int buildingType);
 // Chọn loại công trình `buildingType` khi đang đặt nhà (bóng mờ đổi theo ở lần UpdatePlacement kế tiếp). Bỏ qua nếu không đang đặt nhà hoặc không có loại đó.
 void ChooseBuildingType(GameState& g, int buildingType);
-// Phím chữ `key` (ASCII, không phân biệt hoa thường) khi đang đặt nhà: n / a / b chọn loại công trình tương ứng.
+// Phím chữ `key` (ASCII, không phân biệt hoa thường) khi đang đặt nhà: n / e / b chọn loại công trình tương ứng.
 // true nếu phím đã được dùng làm phím chọn công trình (kể cả khi bảng không có loại đó), để nơi gọi không xử lý tiếp (đặc biệt là B không được bật/tắt chế độ đặt nhà);
 // false nếu không đang đặt nhà hoặc phím không phải phím chọn công trình.
 bool HandleBuildingHotkey(GameState& g, char key);

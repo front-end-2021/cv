@@ -7,6 +7,8 @@
 # Cay (nhu mo vang) chan duong di: chuot phai len cay de giao tho di chat / hai.
 
 @gold 300
+@food 200
+@wood 200
 @building Townhall 2 2
 @mine 8 2 1500
 @mine 2 12 1000

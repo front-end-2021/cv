@@ -67,7 +67,13 @@ EnqueueResult EnqueueUnit(GameState& g, EntityId buildingId, int unitTypeIndex) 
 
     const UnitType& type = g.unitTypes.Get(unitTypeIndex);
     if (SupplyUsed(g, b->team) + type.supply > SupplyCap(g, b->team)) return EnqueueResult::NotEnoughSupply;
-    if (!Spend(g, b->team, type.cost)) return EnqueueResult::NotEnoughGold;
+    const ResourceCost cost = TrainCost(type);
+    ResourceKind missing = ResourceKind::Gold;
+    if (FindShortfall(g, b->team, cost, &missing)) {
+        return missing == ResourceKind::Wood ? EnqueueResult::NotEnoughWood
+            : (missing == ResourceKind::Food ? EnqueueResult::NotEnoughFood : EnqueueResult::NotEnoughGold);
+    }
+    Spend(g, b->team, cost);
 
     QueuedUnit q;
     q.unitType = unitTypeIndex;
@@ -82,7 +88,7 @@ bool CancelQueuedUnit(GameState& g, EntityId buildingId, int index) {
     if (!b || b->queue.empty()) return false;
     if (index < 0) index = static_cast<int>(b->queue.size()) - 1;
     if (index >= static_cast<int>(b->queue.size())) return false;
-    Refund(g, b->team, g.unitTypes.Get(b->queue[static_cast<size_t>(index)].unitType).cost);
+    Refund(g, b->team, TrainCost(g.unitTypes.Get(b->queue[static_cast<size_t>(index)].unitType)));
     b->queue.erase(b->queue.begin() + index); // slot được giải phóng vì SupplyUsed đếm theo hàng đợi
     return true;
 }
@@ -116,6 +122,8 @@ const char* DescribeEnqueueResult(EnqueueResult r) {
     case EnqueueResult::CannotProduce: return "This building cannot train that unit";
     case EnqueueResult::QueueFull: return "Queue is full";
     case EnqueueResult::NotEnoughGold: return "Not enough gold";
+    case EnqueueResult::NotEnoughWood: return "Not enough wood";
+    case EnqueueResult::NotEnoughFood: return "Not enough food";
     case EnqueueResult::NotEnoughSupply: return "Not enough supply: build a House";
     }
     return "";

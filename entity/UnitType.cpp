@@ -53,6 +53,8 @@ namespace {
         if (key == "vision")   return setFloat(t.vision, 0.0f, false);
         if (key == "hitbox")   return setFloat(t.hitSize, 0.0f, true, kSquareSize); // > 0 và không lớn hơn ô vẽ
         if (key == "cost")       return setInt(t.cost, 0);
+        if (key == "woodcost")   return setInt(t.woodCost, 0);
+        if (key == "foodcost")   return setInt(t.foodCost, 0);
         if (key == "supply")     return setInt(t.supply, 0);
         if (key == "traintime")  return setFloat(t.trainTime, 0.0f, true);
         if (key == "buildspeed") return setInt(t.buildSpeed, 0);
@@ -190,7 +192,9 @@ void UnitTypeTable::LoadBuiltInDefaults() {
     types_.clear();
     UnitType soldier;
     soldier.name = "Soldier";
-    soldier.cost = 60;
+    soldier.cost = 3;
+    soldier.foodCost = 30;
+    soldier.woodCost = 30;
     soldier.trainTime = 12.0f;
     types_.push_back(soldier);
 
@@ -212,7 +216,8 @@ void UnitTypeTable::LoadBuiltInDefaults() {
     worker.cooldown = 1.5f;
     worker.moveSpeed = 260.0f;
     worker.aggroRange = 0.0f;
-    worker.cost = 50;
+    worker.cost = 3;
+    worker.foodCost = 30;
     worker.trainTime = 8.0f;
     worker.buildSpeed = 100;
     worker.carry = 10;
@@ -229,7 +234,9 @@ void UnitTypeTable::LoadBuiltInDefaults() {
     archer.aggroRange = 224.0f;
     archer.vision = 352.0f;
     archer.projectileSpeed = 520.0f;
-    archer.cost = 70;
+    archer.cost = 3;
+    archer.foodCost = 30;
+    archer.woodCost = 30;
     archer.trainTime = 14.0f;
     types_.push_back(archer);
 

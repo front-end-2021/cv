@@ -90,7 +90,6 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     (void)argv;
 
     SDL_SetAppMetadata("Mini RTS", "0.4", "com.example.minirts");
-
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return SDL_APP_FAILURE;
@@ -109,8 +108,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
         return SDL_APP_FAILURE;
     }
 
-    // Bật Blend Mode để vẽ khung quét chuột trong suốt
-    SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_BLEND); // Bật Blend Mode để vẽ khung quét chuột trong suốt
 
     SDL_SetRenderVSync(app->renderer, 1);
     app->lastTicks = SDL_GetTicks();
@@ -184,8 +182,8 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
     if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) {
         // Kinh tế & xây dựng (xem game/Commands.h).
         const SDL_Keycode key = event->key.key;
-        // Đang đặt nhà: n / a / b chọn loại công trình (Townhall / House / Barracks). Phải xét TRƯỚC B / D / A bên dưới:
-        // lúc này B chọn Barracks chứ không thoát chế độ đặt nhà, còn A không phải lệnh lính (D / S bị HandleHoldKey / HandleStopKey bỏ qua). Thoát chế độ bằng Esc / chuột phải / Delete.
+        // Đang đặt nhà: n / e / b chọn loại công trình (Townhall / House / Barracks). Phải xét TRƯỚC B / D / A bên dưới:
+        // lúc này B chọn Barracks chứ không thoát chế độ đặt nhà, còn A bị HandleAttackMoveKey bỏ qua (D / S bị HandleHoldKey / HandleStopKey bỏ qua). Thoát chế độ bằng Esc / chuột phải / Delete.
         // Mã phím của chữ cái trong SDL chính là mã ASCII chữ thường.
         if (g.placement.active && key >= 0x20 && key <= 0x7E && HandleBuildingHotkey(g, static_cast<char>(key))) return SDL_APP_CONTINUE;
         // Đang chọn công trình huấn luyện được: B / A / C huấn luyện lính đánh gần / lính bắn xa / thợ (xem HandleTrainHotkey). Phải xét TRƯỚC B (Build) và A (Attack-move) bên dưới:
@@ -219,7 +217,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
         }
         if (key >= SDLK_1 && key <= SDLK_9) {
             const int number = static_cast<int>(key - SDLK_1) + 1;
-            // Ctrl+số: lưu nhóm điều khiển (lính, hoặc công trình nếu không chọn lính nào). Số một mình: gọi nhóm (xem HandleNumberKey; huấn luyện dùng B / A / C ở trên); đang đặt nhà thì bị bỏ qua (chọn loại nhà bằng n / a / b).
+            // Ctrl+số: lưu nhóm điều khiển (lính, hoặc công trình nếu không chọn lính nào). Số một mình: gọi nhóm (xem HandleNumberKey; huấn luyện dùng B / A / C ở trên); đang đặt nhà thì bị bỏ qua (chọn loại nhà bằng n / e / b).
             // Sau khi gọi nhóm, giữ Space để camera nhảy tới thành viên đầu nhóm (UpdateGameFrame).
             if (event->key.mod & SDL_KMOD_CTRL) HandleSaveGroupKey(g, number);
             else HandleNumberKey(g, number);

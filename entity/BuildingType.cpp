@@ -143,8 +143,8 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
 
     BuildingType house; // nhà: chỉ để nới giới hạn quân
     house.name = "House";
-    house.width = 2;
-    house.height = 2;
+    house.width = 1;
+    house.height = 1;
     house.hpMax = 300;
     house.cost = 80;
     house.buildTime = 20.0f;

@@ -393,7 +393,7 @@ TEST(UnitTypeEconomy, ApplyTypeCopiesEconomyStats) {
     EXPECT_EQ(w.job.kind, JobKind::None);
     Unit& s = AddUnit(g, Team::Player, Center(4, 4), "Soldier");
     EXPECT_FALSE(s.IsWorker());
-    EXPECT_EQ(s.Cost, 60);
+    EXPECT_EQ(s.Cost, 3);
 }
 
 TEST(UnitTypeEconomy, WorkerNeverAutoFights) {
@@ -553,6 +553,7 @@ TEST(MapDirectives, OldDirectivesStillWork) {
 TEST(MapDirectives, InvalidDirectivesFailAndLeaveMapUntouched) {
     const char* bad[] = {
         "@gold", "@gold -5", "@gold abc", "@gold 1 2", "@gold 1.5",
+        "@food", "@food -1", "@wood x", "@wood 1 2",
         "@mine", "@mine 3", "@mine x y", "@mine 1 1 0", "@mine 1 1 -4", "@mine 1.5 2", "@mine 1 2 3 4",
         "@building", "@building Townhall", "@building Townhall 1", "@building Townhall a b",
         "@building Townhall 1 1 neutral", "@building Townhall 1 1 player extra", "@building Townhall 1.5 2",
@@ -580,10 +581,14 @@ TEST(MapDirectives, OutsideMapIsSkippedNotFatal) {
 
 TEST(MapDirectives, ReloadResetsEconomyFields) {
     TileMap m;
-    ASSERT_TRUE(LoadTileMap(WriteTempMap("r1", MapText("@gold 99\n@mine 1 1\n@building House 4 4")), m));
+    ASSERT_TRUE(LoadTileMap(WriteTempMap("r1", MapText("@gold 99\n@food 40\n@wood 50\n@mine 1 1\n@building House 4 4")), m));
+    EXPECT_EQ(m.startFood, 40);
+    EXPECT_EQ(m.startWood, 50);
     m.SetOccupied(0, 0, true);
     ASSERT_TRUE(LoadTileMap(WriteTempMap("r2", MapText("@spawn 1.5 1.5")), m));
     EXPECT_EQ(m.startGold, 0);
+    EXPECT_EQ(m.startFood, 0);
+    EXPECT_EQ(m.startWood, 0);
     EXPECT_TRUE(m.mines.empty());
     EXPECT_TRUE(m.buildings.empty());
     EXPECT_TRUE(m.occupied.empty());
@@ -593,10 +598,13 @@ TEST(WorldInit, BuildsEconomyFromMap) {
     GameState g;
     g.unitTypes.LoadBuiltInDefaults();
     ASSERT_TRUE(LoadTileMap(WriteTempMap("w1",
-        MapText("@gold 300\n@building Townhall 1 1\n@building House 7 7 enemy\n@mine 5 1 900\n@spawn 4.5 4.5 Worker\n@spawn 5.5 4.5 Soldier\n@enemy 8.5 3.5 Grunt")), g.map));
+        MapText("@gold 300\n@food 200\n@wood 150\n@building Townhall 1 1\n@building House 7 7 enemy\n@mine 5 1 900\n@spawn 4.5 4.5 Worker\n@spawn 5.5 4.5 Soldier\n@enemy 8.5 3.5 Grunt")), g.map));
     InitializeWorld(g);
     EXPECT_TRUE(g.economyActive);
     EXPECT_EQ(g.Gold(Team::Player), 300);
+    EXPECT_EQ(g.Food(Team::Player), 200);
+    EXPECT_EQ(g.Wood(Team::Player), 150);
+    EXPECT_EQ(g.Food(Team::Enemy), 0);
     EXPECT_EQ(g.Gold(Team::Enemy), 0);
     ASSERT_EQ(g.buildings.size(), 2u);
     ASSERT_EQ(g.resources.size(), 1u);
@@ -620,7 +628,7 @@ TEST(WorldInit, SkipsUnplaceableThings) {
     GameState g;
     g.unitTypes.LoadBuiltInDefaults();
     g.map = MakeMap({ "..........", "..........", "..~~......", "..~~......", "..........", "..........", "..........", ".........." });
-    g.map.buildings = { { "Castle", 0, 0, Team::Player },{ "House", 0, 5, Team::Player },{ "House", 0, 6, Team::Player },{ "Barracks", 2, 2, Team::Player } };
+    g.map.buildings = { { "Castle", 0, 0, Team::Player },{ "House", 0, 5, Team::Player },{ "House", 0, 5, Team::Player },{ "Barracks", 2, 2, Team::Player } };
     g.map.mines = { { 2, 2, 100 },{ 0, 5, 100 },{ 5, 0, 100 } };
     InitializeWorld(g);
     EXPECT_EQ(g.buildings.size(), 1u);   // chỉ House đầu tiên ở (0,5)
@@ -1129,4 +1137,106 @@ TEST(HitBoxWork, WorkerChopsAndMinesFromEverySideWithoutGivingUp) {
             EXPECT_EQ(UnitsInsideWalls(g), 0);
         }
     }
+}
+
+// ===========================================================================
+// Giá huấn luyện nhiều loại tài nguyên: Worker = 3 vàng + 30 thức ăn; Soldier, Archer = 3 vàng + 30 thức ăn + 30 gỗ
+// ===========================================================================
+TEST(TrainCostResources, ParsesWoodAndFoodCostKeys) {
+    std::istringstream in("[Peon]\ncost = 3\nwoodcost = 30\nfoodcost = 25\nfood = 7\n");
+    UnitTypeTable t;
+    std::string err;
+    ASSERT_TRUE(t.LoadFromStream(in, &err)) << err;
+    EXPECT_EQ(t.Get(0).cost, 3);
+    EXPECT_EQ(t.Get(0).woodCost, 30);
+    EXPECT_EQ(t.Get(0).foodCost, 25);
+    EXPECT_EQ(t.Get(0).food, 7);   // `food` (thức ăn trong xác) vẫn là khóa riêng
+}
+
+TEST(TrainCostResources, DefaultsAndDataFileMatchTheRequestedPrices) {
+    UnitTypeTable builtIn;
+    builtIn.LoadBuiltInDefaults();
+    const std::string path = FindDataFile("Data/units.txt");
+    if (path.empty()) { std::printf("      (skip: Data/units.txt not found)\n"); return; }
+    UnitTypeTable file;
+    std::string err;
+    ASSERT_TRUE(file.LoadFromFile(path, &err)) << err;
+    for (const UnitTypeTable* table : { &builtIn, &file }) {
+        const UnitType& worker = table->Get(table->IndexOf("Worker"));
+        EXPECT_EQ(worker.cost, 3);
+        EXPECT_EQ(worker.foodCost, 30);
+        EXPECT_EQ(worker.woodCost, 0);
+        for (const char* name : { "Soldier", "Archer" }) {
+            const UnitType& t = table->Get(table->IndexOf(name));
+            EXPECT_EQ(t.cost, 3) << name;
+            EXPECT_EQ(t.foodCost, 30) << name;
+            EXPECT_EQ(t.woodCost, 30) << name;
+        }
+    }
+}
+
+TEST(TrainCostResources, EnqueueChargesGoldFoodAndWood) {
+    GameState g = OpenGame(16, 24, 100);
+    g.Food(Team::Player) = 100;
+    g.Wood(Team::Player) = 100;
+    const EntityId bar = Prebuilt(g, "Barracks", 8, 8).id;
+    Prebuilt(g, "Townhall", 2, 2);   // slot quân
+    ASSERT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Soldier")), EnqueueResult::Ok);
+    EXPECT_EQ(g.Gold(Team::Player), 97);
+    EXPECT_EQ(g.Food(Team::Player), 70);
+    EXPECT_EQ(g.Wood(Team::Player), 70);
+}
+
+TEST(TrainCostResources, WorkerNeedsFoodButNoWood) {
+    GameState g = OpenGame(16, 24, 100);
+    const EntityId hall = Prebuilt(g, "Townhall", 2, 2).id;
+    g.Food(Team::Player) = 29;
+    EXPECT_EQ(EnqueueUnit(g, hall, UnitIdx(g, "Worker")), EnqueueResult::NotEnoughFood);
+    EXPECT_EQ(g.Gold(Team::Player), 100);   // thiếu một loại thì không trừ gì
+    EXPECT_EQ(g.Food(Team::Player), 29);
+    g.Food(Team::Player) = 30;
+    EXPECT_EQ(EnqueueUnit(g, hall, UnitIdx(g, "Worker")), EnqueueResult::Ok);
+    EXPECT_EQ(g.Gold(Team::Player), 97);
+    EXPECT_EQ(g.Food(Team::Player), 0);
+    EXPECT_EQ(g.Wood(Team::Player), 0);
+}
+
+TEST(TrainCostResources, MissingWoodOrGoldIsReportedAndChargesNothing) {
+    GameState g = OpenGame(16, 24, 100);
+    g.Food(Team::Player) = 100;
+    g.Wood(Team::Player) = 10;
+    const EntityId bar = Prebuilt(g, "Barracks", 8, 8).id;
+    Prebuilt(g, "Townhall", 2, 2);
+    EXPECT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Archer")), EnqueueResult::NotEnoughWood);
+    EXPECT_EQ(g.Food(Team::Player), 100);
+    EXPECT_EQ(g.Wood(Team::Player), 10);
+    g.Wood(Team::Player) = 100;
+    g.Gold(Team::Player) = 2;
+    EXPECT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Archer")), EnqueueResult::NotEnoughGold);
+    EXPECT_STREQ(DescribeEnqueueResult(EnqueueResult::NotEnoughWood), "Not enough wood");
+    EXPECT_STREQ(DescribeEnqueueResult(EnqueueResult::NotEnoughFood), "Not enough food");
+}
+
+TEST(TrainCostResources, CancelAndDestroyRefundEveryResource) {
+    GameState g = OpenGame(16, 24, 100);
+    g.Food(Team::Player) = 100;
+    g.Wood(Team::Player) = 100;
+    const EntityId bar = Prebuilt(g, "Barracks", 8, 8).id;
+    Prebuilt(g, "Townhall", 2, 2);
+    ASSERT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Soldier")), EnqueueResult::Ok);
+    ASSERT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Archer")), EnqueueResult::Ok);
+    ASSERT_TRUE(CancelQueuedUnit(g, bar));
+    EXPECT_EQ(g.Gold(Team::Player), 97);
+    EXPECT_EQ(g.Food(Team::Player), 70);
+    EXPECT_EQ(g.Wood(Team::Player), 70);
+    ASSERT_TRUE(DestroyBuilding(g, bar));
+    EXPECT_EQ(g.Gold(Team::Player), 100);
+    EXPECT_EQ(g.Food(Team::Player), 100);
+    EXPECT_EQ(g.Wood(Team::Player), 100);
+}
+
+TEST(TrainCostResources, FormatCostSkipsZeroParts) {
+    EXPECT_EQ(FormatCost(ResourceCost{ 3, 30, 30 }), std::string("3g 30f 30w"));
+    EXPECT_EQ(FormatCost(ResourceCost{ 3, 0, 30 }), std::string("3g 30f"));
+    EXPECT_EQ(FormatCost(ResourceCost{}), std::string("0g"));
 }

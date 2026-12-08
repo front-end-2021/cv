@@ -101,7 +101,7 @@ Mục **Random map (new every time)** nằm cuối danh sách: mỗi lần bấm
 | Phím | Tác dụng |
 | --- | --- |
 | `B` | Vào chế độ đặt nhà (cần đang chọn ít nhất một thợ) |
-| `N` / `E` / `B` khi đang đặt nhà | Chọn Townhall / House / Barracks |
+| `N` / `E` / `B` / `V` khi đang đặt nhà | Chọn Townhall / House / Barracks / Archery |
 | Chuột trái khi đặt nhà | Đặt móng tại bóng mờ (xanh: đặt được, đỏ: không) |
 | `S` | Stop: bỏ mọi lệnh và đứng lại |
 | `H` | Hold position: giữ vị trí, chỉ đánh kẻ trong tầm |
@@ -263,7 +263,7 @@ carry = 10
 
 Một đơn vị có `buildspeed > 0` là **thợ**: đào, chặt, hái và xây được. Các khoá khác: `armor`, `shield`, `damage`, `cooldown`, `range`, `vision`.
 
-**`Data/buildings.txt`** (có sẵn `Townhall`, `House`, `Barracks`)
+**`Data/buildings.txt`** (có sẵn `Townhall`, `House`, `Barracks` (huấn luyện Soldier), `Archery` (huấn luyện Archer))
 
 ```ini
 [Townhall]
@@ -279,7 +279,7 @@ produces = Worker
 
 `dropoff = 1` nghĩa là thợ nộp tài nguyên ở đây. `produces` là các loại đơn vị công trình huấn luyện được. `supply` là số slot quân công trình cấp thêm khi xây xong.
 
-Phím tắt chọn nhà khi đặt (`N` / `E` / `B`) tương ứng với ba loại đầu tiên trong `Data/buildings.txt`. Muốn đổi phím thì sửa `kBuildingHotkeys` trong `game/Commands.h`.
+Phím tắt chọn nhà khi đặt (`N` / `E` / `B` / `V`) tương ứng với bốn loại đầu tiên trong `Data/buildings.txt`. Muốn đổi phím thì sửa `kBuildingHotkeys` trong `game/Commands.h`.
 
 ## Kiểm thử
 

@@ -121,7 +121,10 @@ void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
             const Unit* attacker = g.FindUnit(u.lastAttackerId);
             if (attacker && attacker->IsAlive()) FleeFrom(g, u, *attacker);
             u.lastAttackerId = kNoEntity;
+            u.spookTimer = -1.0f;
+            return;
         }
+        UpdateSpook(g, u, dt);
         return;
     }
     const float leash = std::max(u.AggroRange * kLeashFactor, u.temper == Temper::Defend ? kDefendLeash : 0.0f);

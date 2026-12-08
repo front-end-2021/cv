@@ -144,11 +144,11 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
                 RefreshMapList(app->menu);
             }
         } else if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && event->button.button == SDL_BUTTON_LEFT) {
-            int windowW = 0, windowH = 0;
-            SDL_GetWindowSize(app->window, &windowW, &windowH);
-            const int hit = MenuHitMapRow(app->menu, event->button.x, event->button.y, windowW, windowH);
+            int ww = 0, wh = 0;
+            SDL_GetWindowSize(app->window, &ww, &wh);
+            const int hit = MenuHitMapRow(app->menu, event->button.x, event->button.y, ww, wh);
             if (hit >= 0) app->menu.selectedMap = hit;
-            if (MenuHitStartButton(event->button.x, event->button.y, windowW, windowH)) StartSelectedMap(*app);
+            if (MenuHitStartButton(event->button.x, event->button.y, ww, wh)) StartSelectedMap(*app);
         }
         return SDL_APP_CONTINUE;
     }
@@ -159,23 +159,28 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
     }
     if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) {
         const SDL_Keycode key = event->key.key;
-        if (g.placement.active && key >= 0x20 && key <= 0x7E && HandleBuildingHotkey(g, static_cast<char>(key))) return SDL_APP_CONTINUE;
-        if (!(event->key.mod & SDL_KMOD_CTRL) && key >= 0x20 && key <= 0x7E && HandleTrainHotkey(g, static_cast<char>(key))) return SDL_APP_CONTINUE;
+        if (g.placement.active && key >= 0x20 && key <= 0x7E && HandleBuildingHotkey(g, static_cast<char>(key)))
+            return SDL_APP_CONTINUE;
+
+        if (!(event->key.mod & SDL_KMOD_CTRL) && key >= 0x20 && key <= 0x7E && HandleTrainHotkey(g, static_cast<char>(key)))
+            return SDL_APP_CONTINUE;
+
         if (key == SDLK_B) { HandleBuildKey(g); return SDL_APP_CONTINUE; }
         if (key == SDLK_DELETE || key == SDLK_BACKSPACE) { HandleCancelKey(g); return SDL_APP_CONTINUE; }
         if (key == SDLK_S) { HandleStopKey(g); return SDL_APP_CONTINUE; }
         if (key == static_cast<SDL_Keycode>(kHoldHotkey)) { HandleHoldKey(g); return SDL_APP_CONTINUE; }
         if (key == SDLK_A) { HandleAttackMoveKey(g); return SDL_APP_CONTINUE; }
         if (key == static_cast<SDL_Keycode>(kHomeHotkey)) {
-            int windowW = 0, windowH = 0;
-            SDL_GetWindowSize(app->window, &windowW, &windowH);
-            HandleHomeKey(g, windowW, windowH);
+            int ww = 0, wh = 0;
+            SDL_GetWindowSize(app->window, &ww, &wh);
+            DeselectAll(g);
+            HandleHomeKey(g, ww, wh);
             return SDL_APP_CONTINUE;
         }
         if (key == SDLK_TAB) {
-            int windowW = 0, windowH = 0;
-            SDL_GetWindowSize(app->window, &windowW, &windowH);
-            FocusCameraOnLastAlert(g, windowW, windowH);
+            int ww = 0, wh = 0;
+            SDL_GetWindowSize(app->window, &ww, &wh);
+            FocusCameraOnLastAlert(g, ww, wh);
             return SDL_APP_CONTINUE;
         }
         if (key == SDLK_F && g.debugMode) {
@@ -183,7 +188,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             g.Notify(g.fog.enabled ? "Fog of war: on" : "Fog of war: off");
             return SDL_APP_CONTINUE;
         }
-        if (key >= SDLK_1 && key <= SDLK_9) {
+        if (SDLK_1 <= key && key <= SDLK_9) {
             const int number = static_cast<int>(key - SDLK_1) + 1;
             if (event->key.mod & SDL_KMOD_CTRL) HandleSaveGroupKey(g, number);
             else HandleNumberKey(g, number);

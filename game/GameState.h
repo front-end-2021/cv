@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 #include <deque>
+#include <random>
 #include <vector>
 #include <string>
 #include "camera/camera.h"
@@ -75,6 +76,8 @@ struct GameState {
     std::string alertText;
     float alertTextTimer = 0.0f;
     FogOfWar fog;
+    std::mt19937 rng{ 20261208u };
+    float RandomFloat(float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(rng); }
     std::deque<PathRequest> pathQueue;
     MatchResult result = MatchResult::Playing;
     int startCount[static_cast<int>(Team::Count)] = { 0, 0 };

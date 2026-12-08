@@ -232,12 +232,19 @@ TEST(MapGen, TerrainFractionsFollowTheParameters) {
     EXPECT_GT(frac(Tile::Grass), 0.10);
 }
 
+namespace {
+    int CountMines(const TileMap& m, ResourceKind kind) {
+        return static_cast<int>(std::count_if(m.mines.begin(), m.mines.end(), [&](const MineSpawn& s) { return s.kind == kind; }));
+    }
+}
+
 TEST(MapGen, ExtremeParametersAreClampedAndStillConnected) {
     MapGenParams p = Params(8, 32, 48);
     p.water = 5.0f;    p.rock = 5.0f;
     p.desert = -3.0f;    p.dirt = 9.0f;
     p.forest = 9.0f;
     p.mines = 999;
+    p.quarries = 999;
     p.fruitTrees = -4;
     p.startGold = -50;
     p.startFood = -1;
@@ -245,7 +252,8 @@ TEST(MapGen, ExtremeParametersAreClampedAndStillConnected) {
     TileMap m;
     ASSERT_TRUE(GenerateRandomMap(p, m));
     EXPECT_EQ(CountWalkableRegions(m), 1);
-    EXPECT_LE(m.mines.size(), 16u);
+    EXPECT_LE(CountMines(m, ResourceKind::Gold), 16);
+    EXPECT_LE(CountMines(m, ResourceKind::Stone), 16);
     EXPECT_EQ(m.startGold, 0);
     EXPECT_EQ(m.startFood, 0);
     EXPECT_EQ(m.startWood, 0);
@@ -262,10 +270,12 @@ TEST(MapGen, HasAllTerrainTypesAndTheRequestedObjects) {
         ASSERT_TRUE(GenerateRandomMap(p, m, &st));
         auto has = [&](Tile t) { return std::find(m.data.begin(), m.data.end(), t) != m.data.end(); };
         if (has(Tile::Grass) && has(Tile::Dirt) && has(Tile::Water) && has(Tile::Rock) && has(Tile::Desert)) ++withAll;
-        minMines = std::min(minMines, static_cast<int>(m.mines.size()));
+        minMines = std::min(minMines, CountMines(m, ResourceKind::Gold));
         minFruit = std::min(minFruit, st.fruitTrees);
         EXPECT_EQ(static_cast<int>(m.plants.size()), st.woodTrees + st.fruitTrees);
-        EXPECT_EQ(st.mines, static_cast<int>(m.mines.size()));
+        EXPECT_EQ(st.mines, CountMines(m, ResourceKind::Gold));
+        EXPECT_EQ(st.quarries, CountMines(m, ResourceKind::Stone));
+        EXPECT_GE(st.quarries, 1) << "seed " << seed;
         EXPECT_GT(st.woodTrees, 80) << "seed " << seed;        EXPECT_EQ(m.startGold, 300);
         EXPECT_EQ(m.startFood, 200);
         EXPECT_EQ(m.startWood, 200);

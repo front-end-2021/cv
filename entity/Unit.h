@@ -51,10 +51,10 @@ public:
 	EntityId bumpId = kNoEntity;
 	EntityId bumpHistory[4] = { kNoEntity, kNoEntity, kNoEntity, kNoEntity };
 	int bumpHistoryNext = 0;
-	void ClearBumpMemory() { for (EntityId& id : bumpHistory) id = kNoEntity; bumpHistoryNext = 0; bumpId = kNoEntity; avoidCount = 0; }
-	void RememberBump(EntityId id) {
-		for (EntityId h : bumpHistory) if (h == id) return;
-		bumpHistory[bumpHistoryNext] = id;
+	void ClearBumpMemory() { for (EntityId& eid : bumpHistory) eid = kNoEntity; bumpHistoryNext = 0; bumpId = kNoEntity; avoidCount = 0; }
+	void RememberBump(EntityId eid) {
+		for (EntityId h : bumpHistory) if (h == eid) return;
+		bumpHistory[bumpHistoryNext] = eid;
 		bumpHistoryNext = (bumpHistoryNext + 1) % 4;
 	}
 	int avoidCount = 0;
@@ -93,6 +93,7 @@ public:
 	Waypoint attackMoveGoal{ 0.0f, 0.0f };
 	bool attackMoveEngaged = false;
 	float scanTimer = 0.0f;
+	float spookTimer = -1.0f;
 	bool hasHome = false;
 	Waypoint home{ 0.0f, 0.0f };
 	Unit(float x, float y, float sz);

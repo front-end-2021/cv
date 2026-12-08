@@ -869,7 +869,8 @@ TEST(BuildingHotkeys, HotkeysMapToTheFirstThreeTypesInOrder) {
     EXPECT_EQ(BuildingHotkeyLabel(0), 'N');
     EXPECT_EQ(BuildingHotkeyLabel(1), 'E');
     EXPECT_EQ(BuildingHotkeyLabel(2), 'B');
-    EXPECT_EQ(BuildingHotkeyLabel(3), 0);    EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
+    EXPECT_EQ(BuildingHotkeyLabel(3), 'V');
+    EXPECT_EQ(BuildingHotkeyLabel(4), 0);    EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
 }
 
 TEST(BuildingHotkeys, NEAndBChooseTheTypeWhilePlacing) {
@@ -883,6 +884,8 @@ TEST(BuildingHotkeys, NEAndBChooseTheTypeWhilePlacing) {
     EXPECT_EQ(g.placement.buildingType, 1);
     EXPECT_TRUE(HandleBuildingHotkey(g, 'b'));
     EXPECT_EQ(g.placement.buildingType, 2);
+    EXPECT_TRUE(HandleBuildingHotkey(g, 'v'));
+    EXPECT_EQ(g.placement.buildingType, BuildIdx(g, "Archery"));
     EXPECT_TRUE(HandleBuildingHotkey(g, 'n'));
     EXPECT_EQ(g.placement.buildingType, 0);
     EXPECT_TRUE(g.placement.active);}
@@ -2920,13 +2923,16 @@ TEST(HudHeaderClick, ANewMatchClosesSettingsButKeepsStatsAndTheChosenSettings) {
 TEST(HudSettings, EdgeScrollingToggleFlipsTheFlagAndItsLabel) {
     GameState g = MakeGame();
     g.settingsOpen = true;
-    const HudButton* row = FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ToggleEdgeScroll);
+    HudLayout L = BuildHudLayout(g, kW, kH);
+    const HudButton* row = FindHeaderButton(L, HudAction::ToggleEdgeScroll);
     ASSERT_TRUE(row != nullptr);
     EXPECT_EQ(row->sub, "On");
     EXPECT_TRUE(row->active);
     EXPECT_TRUE(ClickHeaderButton(g, HudAction::ToggleEdgeScroll));
     EXPECT_FALSE(g.edgeScroll);
-    row = FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ToggleEdgeScroll);
+    L = BuildHudLayout(g, kW, kH);
+    row = FindHeaderButton(L, HudAction::ToggleEdgeScroll);
+    ASSERT_TRUE(row != nullptr);
     EXPECT_EQ(row->sub, "Off");
     EXPECT_FALSE(row->active);
     EXPECT_TRUE(g.settingsOpen);}
@@ -3171,11 +3177,13 @@ TEST(HudHeaderRender, DrawsEveryPanelStateAtEveryWindowSizeWithoutCrashing) {
 namespace {
     int QueueSize(const GameState& g, EntityId building) { return static_cast<int>(g.FindBuilding(building)->queue.size()); }
     int QueuedType(const GameState& g, EntityId building, size_t i = 0) { return g.FindBuilding(building)->queue[i].unitType; }
-    GameState TrainGame(EntityId* barracksOut = nullptr) {
+    GameState TrainGame(EntityId* barracksOut = nullptr, EntityId* archeryOut = nullptr) {
         GameState g = EconomyGame(500);
         const EntityId barracks = Prebuilt(g, "Barracks", 8, 14).id;
+        const EntityId archery = Prebuilt(g, "Archery", 12, 14).id;
         DeselectAll(g);
         if (barracksOut) *barracksOut = barracks;
+        if (archeryOut) *archeryOut = archery;
         return g;
     }
 }
@@ -3216,24 +3224,36 @@ TEST(TrainHotkeys, BTrainsTheMeleeSoldierAtTheBarracks) {
     EXPECT_EQ(g.Gold(Team::Player), gold - g.unitTypes.Get(UnitIdx(g, "Soldier")).cost);
 }
 
-TEST(TrainHotkeys, ATrainsTheRangedArcherAtTheBarracks) {
+TEST(TrainHotkeys, ATrainsTheRangedArcherAtTheArchery) {
+    EntityId archery = kNoEntity;
+    GameState g = TrainGame(nullptr, &archery);
+    SelectOnlyBuilding(g, archery);
+    EXPECT_TRUE(HandleTrainHotkey(g, 'a'));
+    ASSERT_EQ(QueueSize(g, archery), 1);
+    EXPECT_EQ(QueuedType(g, archery), UnitIdx(g, "Archer"));
+}
+
+TEST(TrainHotkeys, TheBarracksNoLongerTrainsArchers) {
     EntityId barracks = kNoEntity;
     GameState g = TrainGame(&barracks);
     SelectOnlyBuilding(g, barracks);
-    EXPECT_TRUE(HandleTrainHotkey(g, 'a'));
-    ASSERT_EQ(QueueSize(g, barracks), 1);
-    EXPECT_EQ(QueuedType(g, barracks), UnitIdx(g, "Archer"));
+    g.noticeTimer = 0.0f;
+    EXPECT_TRUE(HandleTrainHotkey(g, 'a'));    EXPECT_GT(g.noticeTimer, 0.0f);
+    EXPECT_EQ(QueueSize(g, barracks), 0);
+    EXPECT_EQ(EnqueueUnit(g, barracks, UnitIdx(g, "Archer")), EnqueueResult::CannotProduce);
 }
 
 TEST(TrainHotkeys, UpperCaseWorksToo) {
-    EntityId barracks = kNoEntity;
-    GameState g = TrainGame(&barracks);
+    EntityId barracks = kNoEntity, archery = kNoEntity;
+    GameState g = TrainGame(&barracks, &archery);
     SelectOnlyBuilding(g, barracks);
     EXPECT_TRUE(HandleTrainHotkey(g, 'B'));
+    SelectOnlyBuilding(g, archery);
     EXPECT_TRUE(HandleTrainHotkey(g, 'A'));
-    ASSERT_EQ(QueueSize(g, barracks), 2);
-    EXPECT_EQ(QueuedType(g, barracks, 0), UnitIdx(g, "Soldier"));
-    EXPECT_EQ(QueuedType(g, barracks, 1), UnitIdx(g, "Archer"));
+    ASSERT_EQ(QueueSize(g, barracks), 1);
+    ASSERT_EQ(QueueSize(g, archery), 1);
+    EXPECT_EQ(QueuedType(g, barracks), UnitIdx(g, "Soldier"));
+    EXPECT_EQ(QueuedType(g, archery), UnitIdx(g, "Archer"));
 }
 
 TEST(TrainHotkeys, NumberKeysNoLongerTrain) {
@@ -3313,18 +3333,20 @@ TEST(TrainHotkeys, AnUnfinishedBuildingDoesNotTrain) {
 }
 
 TEST(TrainHotkeys, ASelectionOfSeveralBuildingsTrainsEachKindWhereItBelongs) {
-    EntityId barracks = kNoEntity;
-    GameState g = TrainGame(&barracks);
+    EntityId barracks = kNoEntity, archery = kNoEntity;
+    GameState g = TrainGame(&barracks, &archery);
     g.FindBuilding(TownhallId(g))->selected = true;
     g.FindBuilding(barracks)->selected = true;
+    g.FindBuilding(archery)->selected = true;
     EXPECT_TRUE(HandleTrainHotkey(g, 'c'));
     EXPECT_TRUE(HandleTrainHotkey(g, 'b'));
     EXPECT_TRUE(HandleTrainHotkey(g, 'a'));
     EXPECT_EQ(QueueSize(g, TownhallId(g)), 1);
-    EXPECT_EQ(QueueSize(g, barracks), 2);
+    EXPECT_EQ(QueueSize(g, barracks), 1);
+    EXPECT_EQ(QueueSize(g, archery), 1);
     EXPECT_EQ(QueuedType(g, TownhallId(g)), UnitIdx(g, "Worker"));
-    EXPECT_EQ(QueuedType(g, barracks, 0), UnitIdx(g, "Soldier"));
-    EXPECT_EQ(QueuedType(g, barracks, 1), UnitIdx(g, "Archer"));
+    EXPECT_EQ(QueuedType(g, barracks), UnitIdx(g, "Soldier"));
+    EXPECT_EQ(QueuedType(g, archery), UnitIdx(g, "Archer"));
 }
 
 TEST(TrainHotkeys, TwoBarracksShareTheWorkByShortestQueue) {
@@ -3353,15 +3375,20 @@ TEST(TrainHotkeys, NotEnoughGoldJustNotifiesAndQueuesNothing) {
 }
 
 TEST(TrainHotkeys, TheTrainButtonsShowTheRealKeys) {
-    EntityId barracks = kNoEntity;
-    GameState g = TrainGame(&barracks);
+    EntityId barracks = kNoEntity, archery = kNoEntity;
+    GameState g = TrainGame(&barracks, &archery);
     SelectOnlyBuilding(g, barracks);
     HudLayout L = BuildHudLayout(g, kW, kH);
     const HudButton* soldier = FindButton(L, HudAction::Train, 0);
-    const HudButton* archer = FindButton(L, HudAction::Train, 1);
-    ASSERT_TRUE(soldier != nullptr && archer != nullptr);
+    ASSERT_TRUE(soldier != nullptr);
+    EXPECT_TRUE(FindButton(L, HudAction::Train, 1) == nullptr);
     EXPECT_EQ(soldier->label, std::string("Soldier [B]"));
     EXPECT_EQ(soldier->sub, std::string("3g 30f 30w"));
+
+    SelectOnlyBuilding(g, archery);
+    L = BuildHudLayout(g, kW, kH);
+    const HudButton* archer = FindButton(L, HudAction::Train, 0);
+    ASSERT_TRUE(archer != nullptr);
     EXPECT_EQ(archer->label, std::string("Archer [A]"));
     EXPECT_EQ(archer->sub, std::string("3g 30f 30w"));
 
@@ -3374,10 +3401,10 @@ TEST(TrainHotkeys, TheTrainButtonsShowTheRealKeys) {
 }
 
 TEST(TrainHotkeys, TheTrainButtonsStillWorkByClick) {
-    EntityId barracks = kNoEntity;
-    GameState g = TrainGame(&barracks);
-    SelectOnlyBuilding(g, barracks);
-    ASSERT_TRUE(ClickHud(g, HudAction::Train, 1));
-    ASSERT_EQ(QueueSize(g, barracks), 1);
-    EXPECT_EQ(QueuedType(g, barracks), UnitIdx(g, "Archer"));
+    EntityId archery = kNoEntity;
+    GameState g = TrainGame(nullptr, &archery);
+    SelectOnlyBuilding(g, archery);
+    ASSERT_TRUE(ClickHud(g, HudAction::Train, 0));
+    ASSERT_EQ(QueueSize(g, archery), 1);
+    EXPECT_EQ(QueuedType(g, archery), UnitIdx(g, "Archer"));
 }

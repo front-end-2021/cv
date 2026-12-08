@@ -40,4 +40,13 @@ hp = 500
 armor = 1
 cost = 150
 buildtime = 30
-produces = Soldier Archer
+produces = Soldier
+
+[Archery]
+width = 3
+height = 2
+hp = 450
+armor = 1
+cost = 150
+buildtime = 30
+produces = Archer

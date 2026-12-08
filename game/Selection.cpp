@@ -248,16 +248,12 @@ bool IsControlGroupSelected(const GameState& g, int number) {
 void FocusCameraOnSelection(GameState& g, int windowW, int windowH) {
     const Entity* focus = nullptr;
     auto pick = [&](auto& list, auto pred) {
-        for (const auto& e : list) {
+        if (focus == nullptr) for (const auto& e : list) {
             if (!focus && pred(e)) focus = &e;
         }
     };
     pick(g.units, [](const Unit& u) { return u.selected; });
     pick(g.buildings, [](const Building& b) { return b.selected; });
-    pick(g.units, [](const Unit& u) { return u.team == Team::Player && u.IsAlive(); });
-    pick(g.buildings, [](const Building& b) { return b.team == Team::Player; });
-    pick(g.units, [](const Unit&) { return true; });
-    pick(g.buildings, [](const Building&) { return true; });
     if (!focus) return;
     CenterCameraOn(g, focus->x, focus->y, windowW, windowH);
 }

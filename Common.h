@@ -13,11 +13,7 @@ constexpr int kDefaultMineAmount = 1500;
 constexpr int kQuarryTiles = 2;
 constexpr int kDefaultQuarryAmount = 1500;
 enum class ResourceKind : std::uint8_t {
-    Gold,
-    Wood,
-    Food,
-    Stone,
-    Count
+    Gold, Wood, Food, Stone, Count
 };
 constexpr int kResourceKindCount = static_cast<int>(ResourceKind::Count);
 constexpr bool ResourceBlocksSight(ResourceKind kind) { return kind == ResourceKind::Wood || kind == ResourceKind::Food; }

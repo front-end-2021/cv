@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -244,6 +245,78 @@ TEST(WildlifeTemper, AHitDeerRunsAwayAndNeverFightsBack) {
     const float x = U(g, deer).x;
     RunSeconds(g, 5.0f);
     EXPECT_NEAR(U(g, deer).x, x, 20.0f);
+}
+
+namespace {
+    bool DeerStartedRunning(GameState& g, EntityId deer) {
+        const Unit& d = U(g, deer);
+        return d.hasMoveGoal || d.pathPending || !d.path.empty();
+    }
+}
+
+TEST(WildlifeSpook, ADeerRunsFromAnApproachingUnitAfterARandomDelay) {
+    GameState g = OpenGame(20, 40);
+    const Waypoint start = Center(10, 20);
+    const EntityId deer = Animal(g, start, "Deer");
+    Spawn(g, Team::Player, Center(10, 18), "Worker");
+    const float t = RunUntil(g, 5.0f, [&] { return DeerStartedRunning(g, deer); });
+    ASSERT_GE(t, 0.0f) << "nai phải bỏ chạy khi có unit lại gần";
+    EXPECT_GE(t, kSpookDelayMin - 0.01f) << "phản ứng không được sớm hơn " << kSpookDelayMin << "s";
+    EXPECT_LE(t, kSpookDelayMax + 0.1f) << "phản ứng không được muộn hơn " << kSpookDelayMax << "s";
+    RunSeconds(g, 3.0f);
+    EXPECT_GT(U(g, deer).x, start.x + kSpookRadius * 0.5f) << "chạy về phía ngược với unit";
+    EXPECT_FALSE(U(g, deer).HasTarget());
+}
+
+TEST(WildlifeSpook, TheReactionTimeIsRandomWithinTheRange) {
+    std::vector<float> times;
+    for (unsigned seed = 1; seed <= 8; ++seed) {
+        GameState g = OpenGame(20, 40);
+        g.rng.seed(seed);
+        const EntityId deer = Animal(g, Center(10, 20), "Deer");
+        Spawn(g, Team::Enemy, Center(10, 22), "Grunt");
+        const float t = RunUntil(g, 5.0f, [&] { return DeerStartedRunning(g, deer); });
+        ASSERT_GE(t, 0.0f) << "seed " << seed;
+        EXPECT_GE(t, kSpookDelayMin - 0.01f) << "seed " << seed;
+        EXPECT_LE(t, kSpookDelayMax + 0.1f) << "seed " << seed;
+        times.push_back(t);
+    }
+    const auto [lo, hi] = std::minmax_element(times.begin(), times.end());
+    EXPECT_GT(*hi - *lo, 0.2f) << "thời gian phản ứng phải ngẫu nhiên, không cố định";
+}
+
+TEST(WildlifeSpook, AUnitFarAwayDoesNotSpookTheDeer) {
+    GameState g = OpenGame(20, 40);
+    const Waypoint start = Center(10, 20);
+    const EntityId deer = Animal(g, start, "Deer");
+    Spawn(g, Team::Player, Center(10, 16), "Soldier");
+    RunSeconds(g, 5.0f);
+    EXPECT_FALSE(DeerStartedRunning(g, deer));
+    EXPECT_LT(DistToId(g, deer, start), 2.0f);
+}
+
+TEST(WildlifeSpook, OtherHarmlessAnimalsDoNotSpookTheDeer) {
+    GameState g = OpenGame(20, 40);
+    const Waypoint start = Center(10, 20);
+    const EntityId deer = Animal(g, start, "Deer");
+    Animal(g, Center(10, 21), "Deer");
+    Animal(g, Center(11, 20), "Elephant");
+    RunSeconds(g, 5.0f);
+    EXPECT_FALSE(DeerStartedRunning(g, deer));
+    EXPECT_LT(DistToId(g, deer, start), 2.0f);
+}
+
+TEST(WildlifeSpook, IfTheUnitLeavesBeforeTheDeerReactsItStaysPut) {
+    GameState g = OpenGame(20, 40);
+    const Waypoint start = Center(10, 20);
+    const EntityId deer = Animal(g, start, "Deer");
+    const EntityId w = Spawn(g, Team::Player, Center(10, 18), "Worker");
+    Step(g, 2);
+    ASSERT_GT(U(g, deer).spookTimer, 0.0f) << "nai đã thấy unit";
+    OrderMoveTo(g, U(g, w), Center(10, 2).x, Center(10, 2).y);
+    RunSeconds(g, 4.0f);
+    EXPECT_FALSE(DeerStartedRunning(g, deer));
+    EXPECT_LT(DistToId(g, deer, start), 2.0f);
 }
 
 TEST(WildlifeTemper, AnElephantStrikesBackAndChasesFurtherThanUsual) {

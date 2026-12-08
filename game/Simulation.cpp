@@ -68,7 +68,7 @@ void StepSimulation(GameState& g, float dt) {
         AutoAcquireTarget(g, u, dt);
         UpdateWorkerJob(g, u, dt);
         UpdateUnit(g, u, dt);
-    }
+    }    
     UpdateProjectiles(g, dt);
     SpawnCarcasses(g);
     UpdateCarcassDecay(g, dt);

@@ -2,6 +2,8 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
+#include "Sight.h"
+#include "game/Ai.h"
 #include "game/PathService.h"
 #include "game/Work.h"
 bool IsPrey(const Unit& hunter, const Unit& o) {
@@ -31,6 +33,33 @@ bool FleeFrom(GameState& g, Unit& u, const Unit& threat) {
         }
     }
     return false;
+}
+const Unit* FindSpooker(const GameState& g, const Unit& u, float radius) {
+    const Unit* best = nullptr;
+    float bestDist = radius;
+    for (const auto& o : g.units) {
+        if (o.id == u.id || !o.IsAlive() || o.IsPassiveAnimal()) continue;
+        const float d = u.DistanceTo(o);
+        if (d > bestDist) continue;
+        if (!sight::HasSightLine(g.map, u.x, u.y, o.x, o.y)) continue;
+        bestDist = d;
+        best = &o;
+    }
+    return best;
+}
+void UpdateSpook(GameState& g, Unit& u, float dt) {
+    if (u.spookTimer >= 0.0f) {
+        u.spookTimer -= dt;
+        if (u.spookTimer > 0.0f) return;
+        u.spookTimer = -1.0f;
+        if (const Unit* threat = FindSpooker(g, u, kSpookKeepRadius)) FleeFrom(g, u, *threat);
+        return;
+    }
+    if (u.hasMoveGoal || !u.path.empty() || u.pathPending) return;
+    u.scanTimer -= dt;
+    if (u.scanTimer > 0.0f) return;
+    u.scanTimer = kScanInterval;
+    if (FindSpooker(g, u, kSpookRadius)) u.spookTimer = g.RandomFloat(kSpookDelayMin, kSpookDelayMax);
 }
 bool CanHoldCarcass(const GameState& g, int row, int col) {
     if (!g.map.IsWalkableTile(row, col)) return false;

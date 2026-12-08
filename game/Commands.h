@@ -17,7 +17,7 @@ inline constexpr char kHomeHotkey = 'h';
 constexpr char HotkeyLabel(char key) { return (key >= 'a' && key <= 'z') ? static_cast<char>(key - 'a' + 'A') : key; }
 bool HandleHomeKey(GameState& g, int windowW, int windowH);
 void HandleBuildKey(GameState& g);
-inline constexpr char kBuildingHotkeys[] = { 'n', 'e', 'b' };
+inline constexpr char kBuildingHotkeys[] = { 'n', 'e', 'b', 'a' };
 inline constexpr int kBuildingHotkeyCount = static_cast<int>(sizeof(kBuildingHotkeys));
 char BuildingHotkeyLabel(int buildingType);
 void ChooseBuildingType(GameState& g, int buildingType);

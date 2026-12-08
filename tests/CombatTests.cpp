@@ -1293,7 +1293,7 @@ TEST(RangedData, ProjectileKeyParsesDefaultsToMeleeAndRejectsNegative) {
     }
 }
 
-TEST(RangedData, ArcherIsRangedAndTrainedAtBarracks) {
+TEST(RangedData, ArcherIsRangedAndTrainedAtArcheryNotBarracks) {
     GameState g = OpenGame();
     const EntityId a = Spawn(g, Team::Player, Center(2, 2), "Archer");
     const EntityId s = Spawn(g, Team::Player, Center(4, 4), "Soldier");
@@ -1301,8 +1301,10 @@ TEST(RangedData, ArcherIsRangedAndTrainedAtBarracks) {
     EXPECT_FALSE(U(g, s).IsRanged());
     EXPECT_GE(U(g, a).Range, 100.0f);
     EXPECT_GE(U(g, a).AggroRange, U(g, a).Range) << "tầm phát hiện phải >= tầm bắn, không thì đứng nhìn kẻ địch trong tầm";
-    const auto& produces = g.buildingTypes.Get(BuildIdx(g, "Barracks")).produces;
-    EXPECT_NE(std::find(produces.begin(), produces.end(), std::string("Archer")), produces.end());
+    const auto& archery = g.buildingTypes.Get(BuildIdx(g, "Archery")).produces;
+    EXPECT_NE(std::find(archery.begin(), archery.end(), std::string("Archer")), archery.end());
+    const auto& barracks = g.buildingTypes.Get(BuildIdx(g, "Barracks")).produces;
+    EXPECT_EQ(std::find(barracks.begin(), barracks.end(), std::string("Archer")), barracks.end());
 }
 
 TEST(RangedCombat, DamageLandsOnlyWhenTheArrowArrives) {

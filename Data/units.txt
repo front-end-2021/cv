@@ -148,6 +148,7 @@ dead.fps = 6
 # Thu bi QUAN LINH (Soldier, Archer, Grunt...) giet thi xac thoi luon. Tho giet, hoac su tu san nai, thi xac van con thit.
 
 # Nai: hien, khong danh ai; bi danh thi bo chay mot quang.
+# Co unit nao (tru thu hien) lai gan trong 160px thi sau 1.8-2.7s (ngau nhien) nai bo chay (kSpook* trong game/Wildlife.h).
 [Deer]
 hp = 40
 armor = 0

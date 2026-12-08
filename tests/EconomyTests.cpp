@@ -637,7 +637,10 @@ TEST(WorldInit, Map03IsPlayable) {
     EXPECT_TRUE(g.economyActive);
     EXPECT_EQ(g.Gold(Team::Player), 300);
     EXPECT_EQ(g.buildings.size(), 1u);
-    EXPECT_EQ(g.resources.size(), 3u);
+    EXPECT_EQ(g.resources.size(), 5u);
+    int quarries = 0;
+    for (const auto& n : g.resources) quarries += n.kind == ResourceKind::Stone;
+    EXPECT_EQ(quarries, 2);
     int workers = 0, soldiers = 0;
     for (const auto& u : g.units) if (u.team == Team::Player) (u.IsWorker() ? workers : soldiers)++;
     EXPECT_EQ(workers, 4);
@@ -892,7 +895,7 @@ TEST(WoodAndFood, GoldMinerNeverWandersOffToTrees) {
     EXPECT_EQ(g.Food(Team::Player), 0);
     EXPECT_EQ(g.FindUnit(w)->job.kind, JobKind::None);}
 
-TEST(WoodAndFood, CargoOfAnotherKindIsDeliveredBeforeSwitching) {
+TEST(WoodAndFood, CargoOfAnotherKindIsDroppedWhenSwitching) {
     GameState g = OpenGame(16, 24, 0);
     Prebuilt(g, "Townhall", 2, 2);
     const EntityId tree = g.AddResource(3, 9, 100, ResourceKind::Wood).id;
@@ -900,7 +903,8 @@ TEST(WoodAndFood, CargoOfAnotherKindIsDeliveredBeforeSwitching) {
     g.FindUnit(w)->carrying = 6;    g.FindUnit(w)->carryKind = ResourceKind::Gold;
     OrderGather(*g.FindUnit(w), tree);
     RunSeconds(g, 40.0f);
-    EXPECT_EQ(g.Gold(Team::Player), 6);    EXPECT_GT(g.Wood(Team::Player), 0);
+    EXPECT_EQ(g.Gold(Team::Player), 0) << "đổi việc thì bỏ hàng cũ đang mang";
+    EXPECT_GT(g.Wood(Team::Player), 0);
 }
 
 TEST(WoodAndFood, RightClickOnTreeOrdersChopping) {
@@ -1075,7 +1079,7 @@ TEST(TrainCostResources, MissingWoodOrGoldIsReportedAndChargesNothing) {
     GameState g = OpenGame(16, 24, 100);
     g.Food(Team::Player) = 100;
     g.Wood(Team::Player) = 10;
-    const EntityId bar = Prebuilt(g, "Barracks", 8, 8).id;
+    const EntityId bar = Prebuilt(g, "Archery", 8, 8).id;
     Prebuilt(g, "Townhall", 2, 2);
     EXPECT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Archer")), EnqueueResult::NotEnoughWood);
     EXPECT_EQ(g.Food(Team::Player), 100);
@@ -1094,7 +1098,7 @@ TEST(TrainCostResources, CancelAndDestroyRefundEveryResource) {
     const EntityId bar = Prebuilt(g, "Barracks", 8, 8).id;
     Prebuilt(g, "Townhall", 2, 2);
     ASSERT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Soldier")), EnqueueResult::Ok);
-    ASSERT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Archer")), EnqueueResult::Ok);
+    ASSERT_EQ(EnqueueUnit(g, bar, UnitIdx(g, "Soldier")), EnqueueResult::Ok);
     ASSERT_TRUE(CancelQueuedUnit(g, bar));
     EXPECT_EQ(g.Gold(Team::Player), 97);
     EXPECT_EQ(g.Food(Team::Player), 70);

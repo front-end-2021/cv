@@ -143,8 +143,17 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     barracks.hpMax = 500;
     barracks.cost = 150;
     barracks.buildTime = 30.0f;
-    barracks.produces = { "Soldier", "Archer" };
+    barracks.produces = { "Soldier" };
     types_.push_back(barracks);
+    BuildingType archery;
+    archery.name = "Archery";
+    archery.width = 3;
+    archery.height = 2;
+    archery.hpMax = 450;
+    archery.cost = 150;
+    archery.buildTime = 30.0f;
+    archery.produces = { "Archer" };
+    types_.push_back(archery);
 }
 bool BuildingTypeTable::Validate(const UnitTypeTable& units, std::string* error) const {
     for (const auto& t : types_) {

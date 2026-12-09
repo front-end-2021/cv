@@ -298,16 +298,25 @@ namespace {
                 if (i == largest) continue;
                 if (smallest < 0 || reg.size[static_cast<std::size_t>(i)] < reg.size[static_cast<std::size_t>(smallest)]) smallest = i;
             }
-            st.bridgeTiles += BridgeIsland(m, reg, smallest, rng);
-            ++st.bridgesCarved;
+            const int bridged = BridgeIsland(m, reg, smallest, rng);
+            if (bridged > 0) {
+                st.bridgeTiles += bridged; ++st.bridgesCarved;
+            }
         }
     }
     class Builder {
     public:
-        Builder(TileMap& map, Rng& rng) : m_(map), rng_(rng), reserved_(static_cast<std::size_t>(map.rows)* static_cast<std::size_t>(map.cols), 0) {}
+        Builder(TileMap& map, Rng& rng) : m_(map), rng_(rng),
+            reserved_(static_cast<std::size_t>(map.rows)* static_cast<std::size_t>(map.cols), 0),
+            seen_(static_cast<std::size_t>(map.rows)* static_cast<std::size_t>(map.cols), 0) {
+            queue_.reserve(reserved_.size());
+            candidates_.reserve(reserved_.size());
+        }
         void Reserve(int cr, int cc, int half) {
             for (int r = std::max(0, cr - half); r <= std::min(m_.rows - 1, cr + half); ++r) {
-                for (int c = std::max(0, cc - half); c <= std::min(m_.cols - 1, cc + half); ++c) reserved_[Idx(r, c, m_.cols)] = 1;
+                for (int c = std::max(0, cc - half); c <= std::min(m_.cols - 1, cc + half); ++c) {
+                    reserved_[Idx(r, c, m_.cols)] = 1;
+                }
             }
         }
         bool Place(int w, int h, int r, int c, bool ignoreReserved = false) {
@@ -332,16 +341,21 @@ namespace {
         }
         template <class Accept>
         bool PlaceNear(int w, int h, int cr, int cc, int dmin, int dmax, Accept accept, int& outRow, int& outCol) {
-            std::vector<std::pair<int, int>> candidates;
-            for (int r = std::max(0, cr - dmax); r <= std::min(m_.rows - h, cr + dmax); ++r) {
-                for (int c = std::max(0, cc - dmax); c <= std::min(m_.cols - w, cc + dmax); ++c) {
+            candidates_.clear();
+            const int rStart = std::max(0, cr - dmax);
+            const int rEnd = std::min(m_.rows - h, cr + dmax);
+            const int cStart = std::max(0, cc - dmax);
+            const int cEnd = std::min(m_.cols - w, cc + dmax);
+            for (int r = rStart; r <= rEnd; ++r) {
+                for (int c = cStart; c <= cEnd; ++c) {
                     const int d = std::max(std::abs(r - cr), std::abs(c - cc));
-                    if (d >= dmin && d <= dmax) candidates.emplace_back(r, c);
+                    if (d >= dmin && d <= dmax && accept(r, c)) {
+                        candidates_.emplace_back(r, c);
+                    }
                 }
             }
-            rng_.Shuffle(candidates);
-            for (const auto& rc : candidates) {
-                if (!accept(rc.first, rc.second)) continue;
+            rng_.Shuffle(candidates_);
+            for (const auto& rc : candidates_) {
                 if (!Place(w, h, rc.first, rc.second)) continue;
                 outRow = rc.first;
                 outCol = rc.second;
@@ -361,33 +375,36 @@ namespace {
         }
         bool Connected() const {
             const int rows = m_.rows, cols = m_.cols;
+            const int total = rows * cols;
             int walkable = 0, first = -1;
-            for (int i = 0; i < rows * cols; ++i) {
+            for (int i = 0; i < total; ++i) {
                 if (!m_.IsWalkableTile(i / cols, i % cols)) continue;
                 ++walkable;
                 if (first < 0) first = i;
             }
             if (walkable == 0) return false;
-            std::vector<char> seen(static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols), 0);
-            std::vector<int> queue{ first };
-            seen[static_cast<std::size_t>(first)] = 1;
-            for (std::size_t head = 0; head < queue.size(); ++head) {
-                const int r = queue[head] / cols, c = queue[head] % cols;
+
+            std::fill(seen_.begin(), seen_.end(), '\0');
+            queue_.clear();
+            queue_.push_back(first);
+            seen_[static_cast<std::size_t>(first)] = 1;
+            for (std::size_t head = 0; head < queue_.size(); ++head) {
+                const int r = queue_[head] / cols, c = queue_[head] % cols;
                 for (int d = 0; d < 4; ++d) {
                     const int nr = r + kDirRow[d], nc = c + kDirCol[d];
                     if (!m_.IsWalkableTile(nr, nc)) continue;
                     const std::size_t ni = Idx(nr, nc, cols);
-                    if (seen[ni]) continue;
-                    seen[ni] = 1;
-                    queue.push_back(static_cast<int>(ni));
+                    if (seen_[ni]) continue;
+                    seen_[ni] = 1;
+                    queue_.push_back(static_cast<int>(ni));
                 }
             }
-            return static_cast<int>(queue.size()) == walkable;
+            return static_cast<int>(queue_.size()) == walkable;
         }
     private:
         bool LocalSafe(int r, int c) const {
-            static const int kRingRow[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
-            static const int kRingCol[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+            static constexpr int kRingRow[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
+            static constexpr int kRingCol[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
             bool walk[8];
             int walkable = 0;
             for (int k = 0; k < 8; ++k) {
@@ -407,6 +424,9 @@ namespace {
         TileMap& m_;
         Rng& rng_;
         std::vector<char> reserved_;
+        mutable std::vector<char> seen_;
+        mutable std::vector<int> queue_;
+        std::vector<std::pair<int, int>> candidates_;
     };
     SpawnPoint MakeSpawn(int row, int col, float tileSize, const char* type) {
         return { { (static_cast<float>(col) + 0.5f) * tileSize, (static_cast<float>(row) + 0.5f) * tileSize }, type };
@@ -469,33 +489,38 @@ int CountWalkableRegions(const TileMap& map) {
 }
 bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats* stats) {
     if (requested.rows < kMinMapGenSide || requested.rows > kMaxMapGenSide || requested.cols < kMinMapGenSide || requested.cols > kMaxMapGenSide) return false;
+
     const MapGenParams p = ClampParams(requested);
     const int rows = p.rows, cols = p.cols;
     const std::size_t total = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
+
     Rng rng(p.seed);
     MapGenStats st;
     TileMap m;
-    m.rows = rows;
-    m.cols = cols;
+    m.rows = rows; m.cols = cols;
     m.data = GenerateTerrain(rows, cols, p);
+
     const BasePlan base = PlanBases(rows, cols, rng);
     CarveClearing(m.data, rows, cols, base.pr, base.pc, base.half);
     CarveClearing(m.data, rows, cols, base.er, base.ec, base.half);
     ConnectRegions(m, rng, st);
+
     Builder b(m, rng);
     b.Reserve(base.pr, base.pc, 3);
     b.Reserve(base.er, base.ec, 2);
+
     TileMap result;
-    result.rows = rows;
-    result.cols = cols;
+    result.rows = rows; result.cols = cols;
     result.startGold = p.startGold;
     result.startFood = p.startFood;
     result.startWood = p.startWood;
     result.startStone = p.startStone;
+
     const int townR = base.pr - kBaseTownhallTiles / 2, townC = base.pc - kBaseTownhallTiles / 2;
     if (b.Place(kBaseTownhallTiles, kBaseTownhallTiles, townR, townC, true)) {
         result.buildings.push_back({ "Townhall", townR, townC, Team::Player });
     }
+
     std::vector<char> usedSpawn(total, 0);
     for (int k = 0; k < 4; ++k) {
         result.spawns.push_back(MakeSpawn(base.pr + 2, base.pc - 2 + k, m.tileSize, "Worker"));
@@ -518,32 +543,45 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
             result.enemySpawns.push_back(MakeSpawn(cells[i].first, cells[i].second, m.tileSize, i % 3 == 2 ? "Archer" : "Grunt"));
         }
     }
-    auto landOk = [&](int r, int c) { const Tile t = b.TileAt(r, c); return t == Tile::Grass || t == Tile::Dirt; };
+
+    auto landOk = [&](int r, int c) {
+        const Tile t = b.TileAt(r, c);
+        return t == Tile::Grass || t == Tile::Dirt;
+     };
     std::vector<std::pair<int, int>> minePos;
     auto addMine = [&](int r, int c, int amount) {
         result.mines.push_back({ r, c, amount });
         minePos.emplace_back(r, c);
-        };
+     };
+    auto mineLandOk = [&](int rr, int cc, int gap) {
+        for (const auto& mp : minePos) {
+            if (std::max(std::abs(rr - mp.first), std::abs(cc - mp.second)) < gap) return false;
+        }
+        for (int dr = 0; dr < kMineTiles; ++dr) {
+            for (int dc = 0; dc < kMineTiles; ++dc) {
+                if (!landOk(rr + dr, cc + dc)) return false;
+            }
+        }
+        return true;
+     };
     const int nearMines = std::min(p.mines, 2);
     for (int i = 0; i < nearMines; ++i) {
         int r = 0, c = 0;
-        auto spaced = [&](int rr, int cc) {
-            for (const auto& mp : minePos) { if (std::max(std::abs(rr - mp.first), std::abs(cc - mp.second)) < 3) return false; }
-            return landOk(rr, cc) && landOk(rr + 1, cc + 1);
-            };
-        if (b.PlaceNear(kMineTiles, kMineTiles, base.pr, base.pc, 4, 9, spaced, r, c)) addMine(r, c, kDefaultMineAmount);
+        auto spacedNear = [&](int rr, int cc) { return mineLandOk(rr, cc, 3); };
+        if (b.PlaceNear(kMineTiles, kMineTiles, base.pr, base.pc, 4, 9, spacedNear, r, c)) {
+            addMine(r, c, kDefaultMineAmount);
+        }
     }
     for (int i = nearMines; i < p.mines; ++i) {
         int r = 0, c = 0;
-        auto spaced = [&](int rr, int cc) {
-            for (const auto& mp : minePos) { if (std::max(std::abs(rr - mp.first), std::abs(cc - mp.second)) < 6) return false; }
-            return landOk(rr, cc) && landOk(rr + 1, cc + 1);
-            };
-        if (b.PlaceNear(kMineTiles, kMineTiles, rows / 2, cols / 2, 0, std::max(rows, cols), spaced, r, c)) addMine(r, c, rng.Int(4, 8) * 250);
+        auto spacedFar = [&](int rr, int cc) { return mineLandOk(rr, cc, 6); };
+        if (b.PlaceNear(kMineTiles, kMineTiles, rows / 2, cols / 2, 0, std::max(rows, cols), spacedFar, r, c)) {
+            addMine(r, c, rng.Int(4, 8) * 250);
+        }
     }
     auto addPlant = [&](ResourceKind kind, int r, int c) {
         result.plants.push_back({ kind, r, c, DefaultResourceAmount(kind) });
-        };
+     };
     const int nearFruit = std::min(p.fruitTrees, 4);
     for (int i = 0; i < nearFruit; ++i) {
         int r = 0, c = 0;
@@ -600,7 +638,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
                 result.animalSpawns.push_back(MakeSpawn(r, c, m.tileSize, type));
                 return;
             }
-            };
+         };
         const int far = std::max(rows, cols);
         const int deer = std::clamp(static_cast<int>(total) / 400, 2, 6);
         const int lions = std::clamp(static_cast<int>(total) / 1200, 1, 3);
@@ -646,7 +684,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
         for (int i = 0; i < nearQuarries; ++i) addQuarry(kDefaultQuarryAmount, base.pr, base.pc, 5, 11, 3);
         for (int i = nearQuarries; i < p.quarries; ++i) addQuarry(rng.Int(4, 8) * 250, rows / 2, cols / 2, 0, std::max(rows, cols), 6);
     }
-    if (!b.Connected() || CountWalkableRegions(m) != 1) return false;
+    if (!b.Connected()) return false;
     m.ClearOccupancy();
     result.data = std::move(m.data);
     for (const auto& pl : result.plants) {

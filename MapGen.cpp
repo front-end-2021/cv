@@ -543,7 +543,6 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
             result.enemySpawns.push_back(MakeSpawn(cells[i].first, cells[i].second, m.tileSize, i % 3 == 2 ? "Archer" : "Grunt"));
         }
     }
-
     auto landOk = [&](int r, int c) {
         const Tile t = b.TileAt(r, c);
         return t == Tile::Grass || t == Tile::Dirt;

@@ -36,13 +36,18 @@ static bool StartSelectedMap(App& app) {
     const MapEntry& selected = menu.maps[static_cast<size_t>(menu.selectedMap)];
     std::string randomNotice;
     if (selected.path == kRandomMapPath) {
+        const std::uint32_t baseSeed = std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicks());
         MapGenParams params;
-        params.seed = std::random_device{}() ^ static_cast<std::uint32_t>(SDL_GetTicks());
-        if (!GenerateRandomMap(params, app.game.map)) {
+        bool generated = false;
+        for (std::uint32_t attempt = 0; attempt < 8 && !generated; ++attempt) {
+            params = MakeMapGenParams(menu.mapSize, menu.mapTheme, baseSeed + attempt * 7919U);
+            generated = GenerateRandomMap(params, app.game.map);
+        }
+        if (!generated) {
             menu.message = "Khong tao duoc map ngau nhien.";
             return false;
         }
-        randomNotice = "Random map, seed " + std::to_string(params.seed);
+        randomNotice = std::string("Random map: ") + MapSizeName(menu.mapSize) + ", " + MapThemeName(menu.mapTheme) + " (seed " + std::to_string(params.seed) + ")";
         SDL_Log("%s (%d x %d)", randomNotice.c_str(), params.rows, params.cols);
     }
     else if (!LoadTileMap(selected.path, app.game.map)) {
@@ -76,7 +81,7 @@ static void LoadBuildingTypes(App& app) {
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     (void)argc;
     (void)argv;
-    SDL_SetAppMetadata("Mini RTS", "0.4", "com.example.minirts");
+    SDL_SetAppMetadata("Mini RTS", "0.5", "com.example.minirts");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
         return SDL_APP_FAILURE;
@@ -105,6 +110,10 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
     if (event->type == SDL_EVENT_QUIT) return SDL_APP_SUCCESS;
     if (!app) return SDL_APP_CONTINUE;
     if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_ESCAPE) {
+        if (app->screen == AppScreen::MapMenu && app->menu.settingsOpen) {
+            app->menu.settingsOpen = false;
+            return SDL_APP_CONTINUE;
+        }
         if (app->screen == AppScreen::Game) {
             if (app->game.settingsOpen) {
                 app->game.settingsOpen = false;
@@ -132,6 +141,17 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
         return SDL_APP_SUCCESS;
     }
     if (app->screen == AppScreen::MapMenu) {
+        if (app->menu.settingsOpen) {
+            if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && event->button.button == SDL_BUTTON_LEFT) {
+                int ww = 0, wh = 0;
+                SDL_GetWindowSize(app->window, &ww, &wh);
+                MenuHandleSettingsClick(app->menu, event->button.x, event->button.y, ww, wh);
+            }
+            else if (event->type == SDL_EVENT_KEY_DOWN && (event->key.key == SDLK_RETURN || event->key.key == SDLK_KP_ENTER)) {
+                app->menu.settingsOpen = false;
+            }
+            return SDL_APP_CONTINUE;
+        }
         if (event->type == SDL_EVENT_KEY_DOWN) {
             if (event->key.key == SDLK_DOWN) {
                 int w = 0, h = 0; SDL_GetWindowSize(app->window, &w, &h);
@@ -149,12 +169,12 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             const int hit = MenuHitMapRow(app->menu, event->button.x, event->button.y, ww, wh);
             if (hit >= 0) app->menu.selectedMap = hit;
             if (MenuHitStartButton(event->button.x, event->button.y, ww, wh)) StartSelectedMap(*app);
+            else if (MenuHitSettingsButton(event->button.x, event->button.y, ww, wh)) app->menu.settingsOpen = true;
         }
         return SDL_APP_CONTINUE;
     }
     GameState& g = app->game;
-    if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_R) {
-        InitializeWorld(g);
+    if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat && event->key.key == SDLK_R && HandleRestartKey(g)) {
         return SDL_APP_CONTINUE;
     }
     if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) {

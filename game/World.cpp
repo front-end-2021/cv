@@ -44,6 +44,7 @@ void InitializeWorld(GameState& g) {
     g.camera.x = 0.0f;
     g.camera.y = 0.0f - g.camera.topInset;
     g.selection = SelectionBox{};
+    g.inspectedId = kNoEntity;
     g.minimapDragging = false;
     for (auto& group : g.controlGroups) group.clear();
     g.result = MatchResult::Playing;

@@ -435,3 +435,100 @@ TEST(ShippedMaps, Map04HasNoIsolatedRegion) {
     EXPECT_EQ(RegionsIndependent(g.map), 1);
     EXPECT_TRUE(IsFullyConnected(g.map));
 }
+
+namespace {
+    int CountTiles(const TileMap& m, Tile t) { return static_cast<int>(std::count(m.data.begin(), m.data.end(), t)); }
+    int CountPlants(const TileMap& m, ResourceKind kind) {
+        int n = 0;
+        for (const auto& p : m.plants) if (p.kind == kind) ++n;
+        return n;
+    }
+    bool GenerateWithRetry(MapSize size, MapTheme theme, std::uint32_t seed, TileMap& out) {
+        for (std::uint32_t k = 0; k < 8; ++k) {
+            if (GenerateRandomMap(MakeMapGenParams(size, theme, seed + k * 7919U), out)) return true;
+        }
+        return false;
+    }
+}
+
+TEST(MapSettings, SizesGrowAndKeepTheMapConnected) {
+    int prevArea = 0;
+    for (int s = 0; s < kMapSizeCount; ++s) {
+        const MapGenParams p = MakeMapGenParams(static_cast<MapSize>(s), MapTheme::Forest, 11U);
+        EXPECT_GT(p.rows * p.cols, prevArea) << MapSizeName(static_cast<MapSize>(s));
+        EXPECT_GE(p.rows, kMinMapGenSide);
+        EXPECT_LE(p.cols, kMaxMapGenSide);
+        prevArea = p.rows * p.cols;
+        TileMap m;
+        ASSERT_TRUE(GenerateWithRetry(static_cast<MapSize>(s), MapTheme::Forest, 11U, m)) << MapSizeName(static_cast<MapSize>(s));
+        EXPECT_EQ(m.rows, p.rows);
+        EXPECT_EQ(m.cols, p.cols);
+        EXPECT_TRUE(IsFullyConnected(m));
+    }
+    EXPECT_EQ(MakeMapGenParams(MapSize::Medium, MapTheme::Forest, 1U).rows, 32);
+    EXPECT_EQ(MakeMapGenParams(MapSize::Medium, MapTheme::Forest, 1U).cols, 48);
+}
+
+TEST(MapSettings, ResourcesScaleWithTheMapSize) {
+    const MapGenParams small = MakeMapGenParams(MapSize::Small, MapTheme::Forest, 1U);
+    const MapGenParams huge = MakeMapGenParams(MapSize::Huge, MapTheme::Forest, 1U);
+    EXPECT_GT(huge.mines, small.mines);
+    EXPECT_GT(huge.quarries, small.quarries);
+    EXPECT_GT(huge.fruitTrees, small.fruitTrees);
+}
+
+TEST(MapSettings, ThemesLookDifferent) {
+    for (std::uint32_t seed : { 3U, 17U, 101U }) {
+        TileMap forest, desert, lakes;
+        ASSERT_TRUE(GenerateWithRetry(MapSize::Medium, MapTheme::Forest, seed, forest));
+        ASSERT_TRUE(GenerateWithRetry(MapSize::Medium, MapTheme::Desert, seed, desert));
+        ASSERT_TRUE(GenerateWithRetry(MapSize::Medium, MapTheme::Lakes, seed, lakes));
+        EXPECT_GT(CountPlants(forest, ResourceKind::Wood), 2 * CountPlants(desert, ResourceKind::Wood)) << seed;
+        EXPECT_GT(CountTiles(desert, Tile::Desert), 3 * CountTiles(forest, Tile::Desert)) << seed;
+        EXPECT_GT(CountTiles(lakes, Tile::Water), 2 * CountTiles(forest, Tile::Water)) << seed;
+        EXPECT_GT(CountTiles(lakes, Tile::Water), 2 * CountTiles(desert, Tile::Water)) << seed;
+        for (const TileMap* m : { &forest, &desert, &lakes }) EXPECT_TRUE(IsFullyConnected(*m)) << seed;
+    }
+}
+
+TEST(MapSettings, LakesThemeHasARiverAcrossTheMap) {
+    TileMap m;
+    ASSERT_TRUE(GenerateWithRetry(MapSize::Large, MapTheme::Lakes, 5U, m));
+    int columnsWithWater = 0;
+    for (int c = 0; c < m.cols; ++c) {
+        for (int r = 0; r < m.rows; ++r) {
+            if (m.data[static_cast<std::size_t>(r * m.cols + c)] == Tile::Water) { ++columnsWithWater; break; }
+        }
+    }
+    EXPECT_GE(columnsWithWater, m.cols * 3 / 4);
+    EXPECT_TRUE(IsFullyConnected(m));
+}
+
+TEST(MapSettings, EverySizeAndThemeStartsAPlayableWorld) {
+    for (int s = 0; s < kMapSizeCount; ++s) {
+        for (int t = 0; t < kMapThemeCount; ++t) {
+            GameState g;
+            ASSERT_TRUE(GenerateWithRetry(static_cast<MapSize>(s), static_cast<MapTheme>(t), 29U, g.map))
+                << MapSizeName(static_cast<MapSize>(s)) << " " << MapThemeName(static_cast<MapTheme>(t));
+            InitializeWorld(g);
+            EXPECT_GT(g.CountUnits(Team::Player, true), 0);
+            EXPECT_GT(g.CountUnits(Team::Enemy, true), 0);
+            EXPECT_FALSE(g.buildings.empty());
+            EXPECT_FALSE(g.resources.empty());
+        }
+    }
+}
+
+TEST(MapSettings, MostSeedsSucceedOnTheFirstTry) {
+    for (int s = 0; s < kMapSizeCount; ++s) {
+        for (int t = 0; t < kMapThemeCount; ++t) {
+            int ok = 0;
+            const int tries = s >= static_cast<int>(MapSize::Large) ? 10 : 30;
+            for (int k = 0; k < tries; ++k) {
+                TileMap m;
+                if (GenerateRandomMap(MakeMapGenParams(static_cast<MapSize>(s), static_cast<MapTheme>(t), 1000U + static_cast<std::uint32_t>(k)), m)) ++ok;
+            }
+            EXPECT_GE(ok * 10, tries * 8) << MapSizeName(static_cast<MapSize>(s)) << " " << MapThemeName(static_cast<MapTheme>(t));
+        }
+    }
+}

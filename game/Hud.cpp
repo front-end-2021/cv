@@ -5,6 +5,7 @@
 #include <limits>
 #include "game/Alerts.h"
 #include "game/Commands.h"
+#include "game/Construction.h"
 #include "game/Economy.h"
 #include "game/Fog.h"
 #include "game/Production.h"
@@ -636,7 +637,9 @@ namespace {
             Frame(r, bar, { 20, 20, 20, 255 });
             Text(r, tx + 168.0f, ty + 1.0f, Num(static_cast<int>(b.progress * 100.0f)) + "%", kWhite, right);
             ty += kLineH;
-            Text(r, tx, ty, "Del: cancel (75% refund)", kDim, right);
+            Text(r, tx, ty, CancelGivesRefund(b)
+                ? "Del: cancel (" + Num(static_cast<int>(kCancelRefundRatio * 100.0f + 0.5f)) + "% refund until " + Num(kCancelRefundMaxPercent) + "%)"
+                : std::string("Del: cancel (no refund)"), kDim, right);
             return;
         }
         std::string roles;
@@ -655,6 +658,84 @@ namespace {
                 DrawQueueIcon(r, b, btn, Inside(btn.rect, mx, my));
             }
         }
+    }
+    std::string ResourceTitle(const ResourceNode& n) {
+        if (n.carcass) return "Carcass";
+        switch (n.kind) {
+        case ResourceKind::Wood:  return "Tree";
+        case ResourceKind::Food:  return "Fruit tree";
+        case ResourceKind::Stone: return "Stone quarry";
+        case ResourceKind::Gold:
+        default:                  return "Gold mine";
+        }
+    }
+    Color ResourceColor(ResourceKind kind) {
+        switch (kind) {
+        case ResourceKind::Wood:  return kWood;
+        case ResourceKind::Food:  return kFood;
+        case ResourceKind::Stone: return kStone;
+        case ResourceKind::Gold:
+        default:                  return kGold;
+        }
+    }
+    std::string TemperText(const Unit& u) {
+        switch (u.temper) {
+        case Temper::Flee:   return "Passive, flees when attacked";
+        case Temper::Defend: return "Fights back when attacked";
+        case Temper::Normal:
+        default:             return u.AggroRange > 0.0f ? "Aggressive, hunts nearby units" : "Neutral";
+        }
+    }
+    void DrawResourceInfo(SDL_Renderer* r, const GameState& g, const ResourceNode& n, const HudLayout& L) {
+        const SDL_FRect& info = L.info;
+        const float right = info.x + info.w;
+        const Color c = ResourceColor(n.kind);
+        const std::string title = ResourceTitle(n);
+        const SDL_FRect portrait = { info.x, info.y, kPortrait, kPortrait };
+        Fill(r, portrait, c);
+        Frame(r, portrait, { 20, 20, 20, 255 });
+        Text(r, portrait.x + (portrait.w - kCharW) * 0.5f, portrait.y + (portrait.h - kCharW) * 0.5f, FirstLetter(title), { 30, 30, 30, 255 });
+        const float ratio = n.maxAmount > 0 ? std::clamp(static_cast<float>(n.amount) / static_cast<float>(n.maxAmount), 0.0f, 1.0f) : 0.0f;
+        Bar(r, { portrait.x, portrait.y + portrait.h + 4.0f, portrait.w, 6.0f }, ratio, c);
+        const float tx = info.x + kPortrait + 12.0f;
+        float ty = info.y;
+        Text(r, tx, ty, title, kTitle, right);
+        ty += kLineH + 2.0f;
+        Text(r, tx, ty, std::string(ResourceName(n.kind)) + " " + Num(n.amount) + "/" + Num(n.maxAmount), c, right);
+        ty += kLineH;
+        int workers = 0;
+        for (const auto& u : g.units) {
+            if (u.team == Team::Player && u.IsAlive() && u.job.kind == JobKind::Gather && u.job.target == n.id) ++workers;
+        }
+        Text(r, tx, ty, "Your workers here: " + Num(workers), kWhite, right);
+        ty += kLineH;
+        if (n.carcass && n.decayPerSec > 0.0f) {
+            Text(r, tx, ty, "Rots " + OneDecimal(n.decayPerSec) + " food/s", kDim, right);
+            ty += kLineH;
+        }
+        Text(r, tx, ty, "Workers: RMB to gather", kDim, right);
+    }
+    void DrawAnimalInfo(SDL_Renderer* r, const GameState& g, const Unit& u, const HudLayout& L) {
+        const SDL_FRect& info = L.info;
+        const float right = info.x + info.w;
+        const std::string name = UnitName(g, u);
+        const Color body = u.hasBodyColor ? Color{ u.bodyR, u.bodyG, u.bodyB, 255 } : Color{ 165, 115, 65, 255 };
+        DrawPortrait(r, { info.x, info.y, kPortrait, kPortrait }, body, FirstLetter(name), u);
+        const float tx = info.x + kPortrait + 12.0f;
+        float ty = info.y;
+        Text(r, tx, ty, name, kTitle, right);
+        ty += kLineH + 2.0f;
+        Text(r, tx, ty, "HP " + Num(std::max(0, u.HpValue)) + "/" + Num(u.HpMax) + "   Armor " + Num(u.Armor), kWhite, right);
+        ty += kLineH;
+        if (u.Damage > 0) {
+            Text(r, tx, ty, "Damage " + Num(u.Damage) + "   Range " + Num(static_cast<int>(u.Range)) + "   Cooldown " + OneDecimal(u.Cooldown) + "s", kWhite, right);
+            ty += kLineH;
+        }
+        Text(r, tx, ty, "Speed " + Num(static_cast<int>(u.MoveSpeed)) + "   Food " + Num(u.foodYield), kWhite, right);
+        ty += kLineH;
+        Text(r, tx, ty, TemperText(u), kDim, right);
+        ty += kLineH;
+        Text(r, tx, ty, "Status: " + HudUnitStatus(u), kGold, right);
     }
     void DrawHints(SDL_Renderer* r, const HudLayout& L) {
         const SDL_FRect& info = L.info;
@@ -694,7 +775,6 @@ namespace {
             }
         }
         Fill(r, L.timeBox, { 0, 0, 0, 150 });
-        Frame(r, L.timeBox, { 110, 150, 115, 255 });
         TextCentered(r, L.timeBox, L.timeBox.y + (L.timeBox.h - kCharW) * 0.5f, HudFormatTime(HudElapsedSeconds(g)), kWhite);
         for (const auto& b : L.headerButtons) {
             if (b.kind == HudButtonKind::HeaderButton) DrawButton(r, b, Inside(b.rect, mx, my));
@@ -784,6 +864,8 @@ void DrawHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     const Picked p = PickSelection(g);
     if (!p.units.empty()) DrawUnitInfo(r, g, p, L, mx, my);
     else if (!p.buildings.empty()) DrawBuildingInfo(r, g, p, L, mx, my);
+    else if (const Unit* animal = InspectedUnit(g)) DrawAnimalInfo(r, g, *animal, L);
+    else if (const ResourceNode* node = InspectedResource(g)) DrawResourceInfo(r, g, *node, L);
     else DrawHints(r, L);
     for (const auto& b : L.buttons) {
         if (b.kind == HudButtonKind::Command) DrawButton(r, b, Inside(b.rect, mx, my));

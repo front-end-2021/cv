@@ -1,6 +1,7 @@
 #include "game/Selection.h"
 #include <algorithm>
 #include <cmath>
+#include "game/Fog.h"
 #include "game/Minimap.h"
 namespace {
     bool InSortedIds(const std::vector<EntityId>& ids, EntityId id) {
@@ -25,6 +26,32 @@ namespace {
             }
         }
         return m;
+    }
+    bool IsInspectableUnit(const GameState& g, const Unit& u) {
+        return u.IsAnimal() && u.IsAlive() && !u.IsGone() && IsUnitVisibleToPlayer(g, u);
+    }
+    bool IsInspectableResource(const GameState& g, const ResourceNode& n) {
+        return !n.Depleted() && (!FogActive(g) || IsFootprintExplored(g, n.fp));
+    }
+    EntityId FindInspectTarget(const GameState& g, const SDL_FRect& probe) {
+        const float px = probe.x + probe.w * 0.5f, py = probe.y + probe.h * 0.5f;
+        const float half = kSquareSize * 0.5f;
+        const Unit* bestUnit = nullptr;
+        float bestDist = 0.0f;
+        for (const auto& u : g.units) {
+            if (!IsInspectableUnit(g, u)) continue;
+            const SDL_FRect rect = { u.x - half, u.y - half, kSquareSize, kSquareSize };
+            if (!SDL_HasRectIntersectionFloat(&probe, &rect)) continue;
+            const float d = (u.x - px) * (u.x - px) + (u.y - py) * (u.y - py);
+            if (!bestUnit || d < bestDist) { bestUnit = &u; bestDist = d; }
+        }
+        if (bestUnit) return bestUnit->id;
+        for (const auto& n : g.resources) {
+            if (!IsInspectableResource(g, n)) continue;
+            const SDL_FRect rect = { n.fp.left, n.fp.top, n.fp.right - n.fp.left, n.fp.bottom - n.fp.top };
+            if (SDL_HasRectIntersectionFloat(&probe, &rect)) return n.id;
+        }
+        return kNoEntity;
     }
     void ApplySelectionBox(GameState& g) {
         SDL_FRect rect = GetNormalizedRect(g.selection.startX, g.selection.startY,
@@ -53,6 +80,7 @@ namespace {
             const bool hit = SDL_HasRectIntersectionFloat(&rect, &buildingRect);
             b.selected = !anyUnit && b.team == Team::Player && decide(hit, InSortedIds(g.selection.baseBuildings, b.id));
         }
+        g.inspectedId = (click && !additive && !HasPlayerSelection(g)) ? FindInspectTarget(g, rect) : kNoEntity;
     }
     void ClearSelectionBox(SelectionBox& s) {
         s.active = false;
@@ -72,6 +100,26 @@ SDL_FRect GetNormalizedRect(float x1, float y1, float x2, float y2) {
 void DeselectAll(GameState& g) {
     for (auto& u : g.units) u.selected = false;
     for (auto& b : g.buildings) b.selected = false;
+    g.inspectedId = kNoEntity;
+}
+bool HasPlayerSelection(const GameState& g) {
+    for (const auto& u : g.units) {
+        if (u.selected && IsSelectableUnit(u)) return true;
+    }
+    for (const auto& b : g.buildings) {
+        if (b.selected && IsSelectableBuilding(b)) return true;
+    }
+    return false;
+}
+const Unit* InspectedUnit(const GameState& g) {
+    if (g.inspectedId == kNoEntity || HasPlayerSelection(g)) return nullptr;
+    const Unit* u = g.FindUnit(g.inspectedId);
+    return (u && IsInspectableUnit(g, *u)) ? u : nullptr;
+}
+const ResourceNode* InspectedResource(const GameState& g) {
+    if (g.inspectedId == kNoEntity || HasPlayerSelection(g)) return nullptr;
+    const ResourceNode* n = g.FindResource(g.inspectedId);
+    return (n && IsInspectableResource(g, *n)) ? n : nullptr;
 }
 void BeginSelection(GameState& g, float screenX, float screenY, bool additive) {
     ClearSelectionBox(g.selection);

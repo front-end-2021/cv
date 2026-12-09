@@ -19,7 +19,15 @@ struct MapGenParams {
     int startFood = 200;
     int startWood = 200;
     int startStone = 0;
+    bool river = false;
 };
+enum class MapSize { Small, Medium, Large, Huge, Count };
+enum class MapTheme { Forest, Desert, Lakes, Count };
+constexpr int kMapSizeCount = static_cast<int>(MapSize::Count);
+constexpr int kMapThemeCount = static_cast<int>(MapTheme::Count);
+const char* MapSizeName(MapSize size);
+const char* MapThemeName(MapTheme theme);
+MapGenParams MakeMapGenParams(MapSize size, MapTheme theme, std::uint32_t seed);
 struct MapGenStats {
     int regionsBeforeFix = 0;
     int islandsFilled = 0;

@@ -45,8 +45,7 @@ public:
 	float RenderX(float alpha) const { return prevX + (x - prevX) * alpha; }
 	float RenderY(float alpha) const { return prevY + (y - prevY) * alpha; }
 	void SnapPrevToCurrent() { prevX = x; prevY = y; }
-	void RenderSelectionOutline(SDL_Renderer* r, const SDL_FRect& rect) const;
-	void RenderHealthBar(SDL_Renderer* r, const SDL_FRect& rect) const;
+	void RenderHealthBar(SDL_Renderer* r, const SDL_FRect& rect, bool always = false) const;
 	float MoveSpeed = 300.0f;
 	float Vision = 320.0f;
 	float Detection = 0.0f;

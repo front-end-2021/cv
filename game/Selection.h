@@ -3,6 +3,9 @@
 #include "game/GameState.h"
 SDL_FRect GetNormalizedRect(float x1, float y1, float x2, float y2);
 void DeselectAll(GameState& g);
+bool HasPlayerSelection(const GameState& g);
+const Unit* InspectedUnit(const GameState& g);
+const ResourceNode* InspectedResource(const GameState& g);
 void BeginSelection(GameState& g, float screenX, float screenY, bool additive = false);
 void EndSelection(GameState& g);
 void UpdateSelection(GameState& g, float mouseX, float mouseY);

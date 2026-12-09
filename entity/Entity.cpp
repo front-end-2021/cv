@@ -3,14 +3,8 @@
 #include <algorithm>
 #include <cmath>
 Entity::Entity(float x, float y, float sz) : x(x), y(y), prevX(x), prevY(y), squareSize(sz), hitSize(std::min(sz, kHitBoxSize)) {}
-void Entity::RenderSelectionOutline(SDL_Renderer* r, const SDL_FRect& rect) const {
-    if (!selected) return;
-    SDL_FRect outline = { rect.x - 3.0f, rect.y - 3.0f, rect.w + 6.0f, rect.h + 6.0f };
-    SDL_SetRenderDrawColor(r, 50, 255, 80, 255);
-    SDL_RenderRect(r, &outline);
-}
-void Entity::RenderHealthBar(SDL_Renderer* r, const SDL_FRect& rect) const {
-    if (HpMax <= 0 || (HpValue >= HpMax && !selected)) return;
+void Entity::RenderHealthBar(SDL_Renderer* r, const SDL_FRect& rect, bool always) const {
+    if (HpMax <= 0 || (HpValue >= HpMax && !selected && !always)) return;
     const float ratio = std::clamp(static_cast<float>(HpValue) / static_cast<float>(HpMax), 0.0f, 1.0f);
     SDL_FRect back = { rect.x, rect.y - 12.0f, rect.w, 5.0f };
     SDL_FRect fill = { rect.x, rect.y - 12.0f, rect.w * ratio, 5.0f };

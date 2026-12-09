@@ -131,6 +131,42 @@ namespace {
         p.startStone = std::max(0, p.startStone);
         return p;
     }
+    void CarveRiver(std::vector<Tile>& data, std::vector<char>& unassigned, int rows, int cols, std::uint32_t seed) {
+        const bool horizontal = cols >= rows;
+        const int length = horizontal ? cols : rows;
+        const int across = horizontal ? rows : cols;
+        const int width = std::max(2, across / 16);
+        const int amp = across / 4;
+        const int cell = std::max(6, length / 3);
+        const std::uint32_t s = Hash3(seed, 9U, 0U);
+        auto at = [&](int t, int a) -> std::size_t { return horizontal ? Idx(a, t, cols) : Idx(t, a, cols); };
+        std::vector<int> lo(static_cast<std::size_t>(length)), hi(static_cast<std::size_t>(length));
+        int prev = -1;
+        for (int t = 0; t < length; ++t) {
+            const int n = ValueNoise(t, 7, cell, s);
+            const int center = across / 2 + (n - 32768) * amp / 32768;
+            const int from = std::min(prev < 0 ? center : prev, center) - width / 2;
+            const int to = std::max(prev < 0 ? center : prev, center) + (width - width / 2) - 1;
+            lo[static_cast<std::size_t>(t)] = std::max(0, from);
+            hi[static_cast<std::size_t>(t)] = std::min(across - 1, to);
+            for (int a = lo[static_cast<std::size_t>(t)]; a <= hi[static_cast<std::size_t>(t)]; ++a) {
+                data[at(t, a)] = Tile::Water;
+                unassigned[at(t, a)] = 0;
+            }
+            prev = center;
+        }
+        const int fords = std::max(2, length / 24);
+        for (int f = 1; f <= fords; ++f) {
+            const int t0 = f * length / (fords + 1);
+            for (int t = std::max(0, t0 - 1); t <= std::min(length - 1, t0); ++t) {
+                const int from = std::max(0, std::min(lo[static_cast<std::size_t>(t)], t > 0 ? lo[static_cast<std::size_t>(t - 1)] : across) - 1);
+                const int to = std::min(across - 1, std::max(hi[static_cast<std::size_t>(t)], t > 0 ? hi[static_cast<std::size_t>(t - 1)] : 0) + 1);
+                for (int a = from; a <= to; ++a) {
+                    if (data[at(t, a)] == Tile::Water) data[at(t, a)] = Tile::Dirt;
+                }
+            }
+        }
+    }
     std::vector<Tile> GenerateTerrain(int rows, int cols, const MapGenParams& p) {
         const std::size_t total = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
         const int side = std::min(rows, cols);
@@ -140,6 +176,7 @@ namespace {
         auto assign = [&](const std::vector<std::size_t>& picked, Tile t) {
             for (std::size_t i : picked) { data[i] = t; unassigned[i] = 0; }
             };
+        if (p.river) CarveRiver(data, unassigned, rows, cols, p.seed);
         assign(PickByKey(MakeKeys(rows, cols, std::max(4, side / 3), Hash3(p.seed, 1U, 0U)), unassigned, countOf(p.water), true), Tile::Water);
         assign(PickByKey(MakeKeys(rows, cols, std::max(3, side / 4), Hash3(p.seed, 2U, 0U)), unassigned, countOf(p.rock), false), Tile::Rock);
         assign(PickByKey(MakeKeys(rows, cols, std::max(6, side / 2), Hash3(p.seed, 3U, 0U)), unassigned, countOf(p.desert), false), Tile::Desert);
@@ -374,6 +411,57 @@ namespace {
     SpawnPoint MakeSpawn(int row, int col, float tileSize, const char* type) {
         return { { (static_cast<float>(col) + 0.5f) * tileSize, (static_cast<float>(row) + 0.5f) * tileSize }, type };
     }
+}
+const char* MapSizeName(MapSize size) {
+    switch (size) {
+    case MapSize::Small:  return "Small";
+    case MapSize::Large:  return "Large";
+    case MapSize::Huge:   return "Huge";
+    case MapSize::Medium:
+    default:              return "Medium";
+    }
+}
+const char* MapThemeName(MapTheme theme) {
+    switch (theme) {
+    case MapTheme::Desert: return "Desert";
+    case MapTheme::Lakes:  return "Rivers & lakes";
+    case MapTheme::Forest:
+    default:               return "Forest";
+    }
+}
+MapGenParams MakeMapGenParams(MapSize size, MapTheme theme, std::uint32_t seed) {
+    MapGenParams p;
+    p.seed = seed;
+    switch (size) {
+    case MapSize::Small:  p.rows = 24; p.cols = 36; break;
+    case MapSize::Large:  p.rows = 48; p.cols = 72; break;
+    case MapSize::Huge:   p.rows = 64; p.cols = 96; break;
+    case MapSize::Medium:
+    default:              p.rows = 32; p.cols = 48; break;
+    }
+    const float area = static_cast<float>(p.rows * p.cols) / static_cast<float>(32 * 48);
+    auto scaled = [&](int medium) { return std::max(1, static_cast<int>(static_cast<float>(medium) * area + 0.5f)); };
+    p.mines = scaled(5);
+    p.quarries = scaled(3);
+    p.fruitTrees = scaled(8);
+    switch (theme) {
+    case MapTheme::Desert:
+        p.water = 0.04f; p.rock = 0.08f; p.desert = 0.50f; p.dirt = 0.06f; p.forest = 0.03f;
+        p.fruitTrees = std::max(2, p.fruitTrees / 2);
+        p.quarries = scaled(4);
+        break;
+    case MapTheme::Lakes:
+        p.water = 0.18f; p.rock = 0.03f; p.desert = 0.04f; p.dirt = 0.10f; p.forest = 0.06f;
+        p.river = true;
+        p.fruitTrees = scaled(10);
+        break;
+    case MapTheme::Forest:
+    default:
+        p.water = 0.06f; p.rock = 0.04f; p.desert = 0.03f; p.dirt = 0.08f; p.forest = 0.18f;
+        p.fruitTrees = scaled(10);
+        break;
+    }
+    return p;
 }
 int CountWalkableRegions(const TileMap& map) {
     if (map.Empty()) return 0;

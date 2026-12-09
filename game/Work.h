@@ -1,6 +1,8 @@
 #pragma once
 #include "game/GameState.h"
 float WorkReach(const Unit& u);
+float WorkGap(const Unit& u, const Footprint& fp);
+float ApproachNudge(float tileSize);
 bool OrderGather(Unit& u, EntityId mineId);
 bool OrderBuild(Unit& u, EntityId buildingId);
 bool OrderReturnCargo(Unit& u, EntityId depotId);

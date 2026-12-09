@@ -114,32 +114,30 @@ if(MINIRTS_BUILD_TESTS)
     # 3. Target StressTest (tự viết main để giữ cờ --bench)
     add_minirts_test(StressTest tests/StressTest.cpp GTest::gtest)
 
-    # 4. Target EconomyTests: kinh tế & xây dựng
-    add_minirts_test(EconomyTests tests/EconomyTests.cpp GTest::gtest_main)
+    add_minirts_test(EconomyTests tests/EconomyTests.cpp GTest::gtest_main) # kinh tế & xây dựng
 
-    # 5. Target CombatTests: lệnh chiến đấu
-    add_minirts_test(CombatTests tests/CombatTests.cpp GTest::gtest_main)
+    add_minirts_test(CombatTests tests/CombatTests.cpp GTest::gtest_main) # lệnh chiến đấu
 
-    # 6. Target UiTests: giao diện & điều khiển bước 5
-    add_minirts_test(UiTests tests/UiTests.cpp GTest::gtest_main)
+    add_minirts_test(UiTests tests/UiTests.cpp GTest::gtest_main) # giao diện & điều khiển
 
-    # 7. Target AlertTests: thông báo bị tấn công (bước 5)
-    add_minirts_test(AlertTests tests/AlertTests.cpp GTest::gtest_main)
+    add_minirts_test(AlertTests tests/AlertTests.cpp GTest::gtest_main) # thông báo bị tấn công
 
-    # 8. Target FogTests: sương mù chiến trường (bước 5)
-    add_minirts_test(FogTests tests/FogTests.cpp GTest::gtest_main)
+    add_minirts_test(FogTests tests/FogTests.cpp GTest::gtest_main) # sương mù chiến trường
 
-    # 9. Target MapGenTests: bản đồ ngẫu nhiên, đảm bảo không có vùng nào bị cô lập
-    add_minirts_test(MapGenTests tests/MapGenTests.cpp GTest::gtest_main)
+    add_minirts_test(MapGenTests tests/MapGenTests.cpp GTest::gtest_main) # bản đồ ngẫu nhiên, đảm bảo không có vùng nào bị cô lập
 
-    # 10. Target AnimationTests: clip animation (số khung, fps, khung trúng đòn) khai báo theo loại đơn vị trong Data/units.txt
+    # 10. clip animation (số khung, fps, khung trúng đòn) khai báo theo loại đơn vị trong Data/units.txt
     add_minirts_test(AnimationTests tests/AnimationTests.cpp GTest::gtest_main)
 
-    # 11. Target SightTests: đường nhìn bị công trình / cây / đá che (bước 5; dùng cho sương mù và AI địch)
+    # 11. đường nhìn bị công trình / cây / đá che (bước 5; dùng cho sương mù và AI địch)
     add_minirts_test(SightTests tests/SightTests.cpp GTest::gtest_main)
 
-    # 12. Target WildlifeTests: thú hoang (nai, sư tử, voi), xác là nguồn thức ăn hao dần theo thời gian
+    # 12. thú hoang (nai, sư tử, voi), xác là nguồn thức ăn hao dần theo thời gian
     add_minirts_test(WildlifeTests tests/WildlifeTests.cpp GTest::gtest_main)
+
+    # 13. menu chon map va bang cai dat ban do ngau nhien (kich thuoc, kieu)
+    add_minirts_test(MenuTests tests/MenuTests.cpp GTest::gtest_main)
+    target_sources(MenuTests PRIVATE ui/Menu.h ui/Menu.cpp)
 endif()
 
 file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/Maps DESTINATION ${CMAKE_CURRENT_BINARY_DIR})

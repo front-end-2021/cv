@@ -80,7 +80,6 @@ void Building::Render(SDL_Renderer* r, float camX, float camY, bool debug) const
             SDL_RenderFillRect(r, &fill);
         }
     }
-    RenderSelectionOutline(r, box);
     RenderHealthBar(r, box);
     if (debug) {
         char text[48];

@@ -13,7 +13,7 @@ namespace {
         u.CancelPathRequest();
     }
     bool WithinReach(const Unit& u, const Footprint& fp) {
-        return u.HitGapToRect(fp.left, fp.top, fp.right, fp.bottom) <= WorkReach(u);
+        return WorkGap(u, fp) <= WorkReach(u);
     }
     void SwitchLeg(Unit& u) {
         StopMoving(u);
@@ -139,8 +139,17 @@ namespace {
         }
     }
 }
-float WorkReach(const Unit& u) {
-    return std::max(0.0f, u.squareSize - u.hitSize) + kWorkReachSlack;
+float WorkReach(const Unit&) {
+    return kWorkReachSlack;
+}
+float WorkGap(const Unit& u, const Footprint& fp) {
+    const float h = kSquareSize * kBoxHalfRatio;
+    const float dx = std::max({ fp.left - (u.x + h), 0.0f, (u.x - h) - fp.right });
+    const float dy = std::max({ fp.top - (u.y + h), 0.0f, (u.y - h) - fp.bottom });
+    return std::sqrt(dx * dx + dy * dy);
+}
+float ApproachNudge(float tileSize) {
+    return std::max(0.0f, tileSize * 0.5f - kPathClearance * kBoxHalfRatio - 0.1f);
 }
 bool OrderGather(Unit& u, EntityId mineId) {
     if (!u.IsWorker()) return false;
@@ -181,6 +190,7 @@ void UpdateWorkerJob(GameState& g, Unit& u, float dt) {
 }
 bool FindApproachPoint(const GameState& g, const Unit& u, const Footprint& fp, Waypoint& out) {
     const float ts = g.map.tileSize;
+    const float nudge = ApproachNudge(ts);
     float best = 1e30f;
     bool found = false;
     auto consider = [&](int r, int c, float sx, float sy) {
@@ -191,17 +201,21 @@ bool FindApproachPoint(const GameState& g, const Unit& u, const Footprint& fp, W
             if (o.id == u.id || !o.IsAlive()) continue;
             if (std::hypot(o.x - p.x, o.y - p.y) < ts * 0.5f || (o.hasMoveGoal && std::hypot(o.moveGoal.x - p.x, o.moveGoal.y - p.y) < ts * 0.5f)) crowd += 1.0f;
         }
+        const Waypoint q = { p.x + sx * nudge, p.y + sy * nudge };
+        if (!g.map.CanBoxStandAt(q.x, q.y, kPathClearance)) return;
         const float score = std::hypot(p.x - u.x, p.y - u.y) + crowd * ts * 2.0f;
         if (score < best) {
             best = score;
-            out = p;
+            out = q;
             found = true;
-            const Waypoint q = { p.x + sx * kApproachNudge, p.y + sy * kApproachNudge };
-            if (g.map.CanBoxStandAt(q.x, q.y, kPathClearance)) out = q;
         }
     };
     for (int c = fp.col; c < fp.col + fp.w; ++c) { consider(fp.row - 1, c, 0.0f, 1.0f); consider(fp.row + fp.h, c, 0.0f, -1.0f); }
     for (int r = fp.row; r < fp.row + fp.h; ++r) { consider(r, fp.col - 1, 1.0f, 0.0f); consider(r, fp.col + fp.w, -1.0f, 0.0f); }
+    consider(fp.row - 1, fp.col - 1, 1.0f, 1.0f);
+    consider(fp.row - 1, fp.col + fp.w, -1.0f, 1.0f);
+    consider(fp.row + fp.h, fp.col - 1, 1.0f, -1.0f);
+    consider(fp.row + fp.h, fp.col + fp.w, -1.0f, -1.0f);
     return found;
 }
 Building* FindNearestDepot(GameState& g, Team team, float x, float y) {

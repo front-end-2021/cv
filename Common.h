@@ -8,6 +8,7 @@ using EntityId = std::uint32_t;
 constexpr EntityId kNoEntity = 0;
 constexpr float kSquareSize = 40.0f;
 constexpr float kHitBoxSize = 24.0f;
+constexpr float kBoxHalfRatio = 0.45f;
 constexpr int kMineTiles = 2;
 constexpr int kDefaultMineAmount = 1500;
 constexpr int kQuarryTiles = 2;

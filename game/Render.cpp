@@ -100,6 +100,13 @@ namespace {
             p->Render(r, camX, camY, alpha, g.debugMode, g.FindUnit(p->attackTargetId));
         }
     }
+    void RenderInspectHealthBar(SDL_Renderer* r, const GameState& g, float camX, float camY) {
+        const Unit* u = InspectedUnit(g);
+        if (!u) return;
+        const float half = u->squareSize * 0.5f;
+        const SDL_FRect rc = { u->RenderX(g.renderAlpha) - half - camX, u->RenderY(g.renderAlpha) - half - camY, u->squareSize, u->squareSize };
+        u->RenderHealthBar(r, rc, true);
+    }
     void RenderProjectiles(SDL_Renderer* r, const GameState& g, float camX, float camY) {
         const float alpha = g.renderAlpha;
         for (const auto& p : g.projectiles) {
@@ -291,6 +298,7 @@ void RenderGame(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     RenderBuildings(r, g, camX, camY);
     RenderPaths(r, g, camX, camY);
     RenderUnits(r, g, camX, camY);
+    RenderInspectHealthBar(r, g, camX, camY);
     RenderProjectiles(r, g, camX, camY);
     RenderFog(r, g, camX, camY, windowW, windowH);
     RenderMoveMarkers(r, g, camX, camY);

@@ -1,6 +1,7 @@
 #include "ui/Menu.h"
 #include <algorithm>
 #include <cctype>
+#include <cstring>
 #include <filesystem>
 #include "Utils.h"
 namespace {
@@ -13,6 +14,93 @@ namespace {
         const float width = 220.0f;
         return { (windowW - width) * 0.5f, static_cast<float>(windowH) - 105.0f, width, 54.0f };
     }
+    SDL_FRect GetSettingsButtonRect(int windowW, int windowH) {
+        const SDL_FRect start = GetStartButtonRect(windowW, windowH);
+        const float width = 160.0f;
+        return { std::max(10.0f, start.x - 16.0f - width), start.y, width, start.h };
+    }
+    constexpr float kSetPanelW = 560.0f;
+    constexpr float kSetPanelH = 250.0f;
+    constexpr float kOptH = 36.0f;
+    constexpr float kOptGap = 8.0f;
+    SDL_FRect GetSettingsPanelRect(int windowW, int windowH) {
+        const float w = std::min(kSetPanelW, static_cast<float>(windowW) - 20.0f);
+        return { (windowW - w) * 0.5f, std::max(10.0f, (windowH - kSetPanelH) * 0.5f), w, kSetPanelH };
+    }
+    float OptionLeft(const SDL_FRect& panel) { return panel.x + 120.0f; }
+    float OptionAreaW(const SDL_FRect& panel) { return std::max(0.0f, panel.x + panel.w - 20.0f - OptionLeft(panel)); }
+    SDL_FRect GetSizeOptionRect(int index, const SDL_FRect& panel) {
+        const float w = (OptionAreaW(panel) - kOptGap * (kMapSizeCount - 1)) / kMapSizeCount;
+        return { OptionLeft(panel) + index * (w + kOptGap), panel.y + 60.0f, w, kOptH };
+    }
+    SDL_FRect GetThemeOptionRect(int index, const SDL_FRect& panel) {
+        const float w = (OptionAreaW(panel) - kOptGap * (kMapThemeCount - 1)) / kMapThemeCount;
+        return { OptionLeft(panel) + index * (w + kOptGap), panel.y + 120.0f, w, kOptH };
+    }
+    SDL_FRect GetSettingsOkRect(const SDL_FRect& panel) {
+        const float w = 120.0f;
+        return { panel.x + (panel.w - w) * 0.5f, panel.y + panel.h - 56.0f, w, 40.0f };
+    }
+    bool Hit(const SDL_FRect& rc, float mx, float my) {
+        const SDL_FPoint p{ mx, my };
+        return SDL_PointInRectFloat(&p, &rc);
+    }
+    void SelectRandomEntry(MenuState& menu) {
+        for (size_t i = 0; i < menu.maps.size(); ++i) {
+            if (menu.maps[i].path == kRandomMapPath) { menu.selectedMap = static_cast<int>(i); return; }
+        }
+    }
+    void DrawOption(SDL_Renderer* r, const SDL_FRect& rc, const char* label, bool active) {
+        SDL_SetRenderDrawColor(r, active ? 55 : 45, active ? 120 : 58, active ? 75 : 70, 255);
+        SDL_RenderFillRect(r, &rc);
+        SDL_SetRenderDrawColor(r, active ? 160 : 95, active ? 235 : 115, active ? 170 : 130, 255);
+        SDL_RenderRect(r, &rc);
+        SDL_SetRenderDrawColor(r, 240, 240, 240, 255);
+        const float textW = static_cast<float>(std::strlen(label)) * 8.0f;
+        SDL_RenderDebugText(r, rc.x + std::max(4.0f, (rc.w - textW) * 0.5f), rc.y + (rc.h - 8.0f) * 0.5f, label);
+    }
+    void DrawSettingsPanel(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) {
+        const SDL_FRect screen{ 0.0f, 0.0f, static_cast<float>(windowW), static_cast<float>(windowH) };
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 150);
+        SDL_RenderFillRect(r, &screen);
+        const SDL_FRect panel = GetSettingsPanelRect(windowW, windowH);
+        SDL_SetRenderDrawColor(r, 30, 42, 52, 255);
+        SDL_RenderFillRect(r, &panel);
+        SDL_SetRenderDrawColor(r, 120, 170, 140, 255);
+        SDL_RenderRect(r, &panel);
+        SDL_SetRenderDrawColor(r, 230, 235, 240, 255);
+        SDL_RenderDebugText(r, panel.x + 20.0f, panel.y + 22.0f, "GAME SETTINGS (random map)");
+        SDL_SetRenderDrawColor(r, 175, 190, 200, 255);
+        SDL_RenderDebugText(r, panel.x + 20.0f, panel.y + 60.0f + (kOptH - 8.0f) * 0.5f, "Map size");
+        SDL_RenderDebugText(r, panel.x + 20.0f, panel.y + 120.0f + (kOptH - 8.0f) * 0.5f, "Map type");
+        for (int i = 0; i < kMapSizeCount; ++i) {
+            DrawOption(r, GetSizeOptionRect(i, panel), MapSizeName(static_cast<MapSize>(i)), static_cast<int>(menu.mapSize) == i);
+        }
+        for (int i = 0; i < kMapThemeCount; ++i) {
+            DrawOption(r, GetThemeOptionRect(i, panel), MapThemeName(static_cast<MapTheme>(i)), static_cast<int>(menu.mapTheme) == i);
+        }
+        DrawOption(r, GetSettingsOkRect(panel), "OK", true);
+    }
+}
+SDL_FRect MenuSettingsButtonRect(int windowW, int windowH) { return GetSettingsButtonRect(windowW, windowH); }
+SDL_FRect MenuSizeOptionRect(int index, int windowW, int windowH) { return GetSizeOptionRect(index, GetSettingsPanelRect(windowW, windowH)); }
+SDL_FRect MenuThemeOptionRect(int index, int windowW, int windowH) { return GetThemeOptionRect(index, GetSettingsPanelRect(windowW, windowH)); }
+SDL_FRect MenuSettingsOkRect(int windowW, int windowH) { return GetSettingsOkRect(GetSettingsPanelRect(windowW, windowH)); }
+std::string RandomMapLabel(const MenuState& menu) {
+    return std::string("Random map: ") + MapSizeName(menu.mapSize) + ", " + MapThemeName(menu.mapTheme);
+}
+bool MenuHitSettingsButton(float mx, float my, int windowW, int windowH) {
+    return Hit(GetSettingsButtonRect(windowW, windowH), mx, my);
+}
+void MenuHandleSettingsClick(MenuState& menu, float mx, float my, int windowW, int windowH) {
+    const SDL_FRect panel = GetSettingsPanelRect(windowW, windowH);
+    for (int i = 0; i < kMapSizeCount; ++i) {
+        if (Hit(GetSizeOptionRect(i, panel), mx, my)) { menu.mapSize = static_cast<MapSize>(i); SelectRandomEntry(menu); return; }
+    }
+    for (int i = 0; i < kMapThemeCount; ++i) {
+        if (Hit(GetThemeOptionRect(i, panel), mx, my)) { menu.mapTheme = static_cast<MapTheme>(i); SelectRandomEntry(menu); return; }
+    }
+    if (Hit(GetSettingsOkRect(panel), mx, my) || !Hit(panel, mx, my)) menu.settingsOpen = false;
 }
 int MenuVisibleRows(int windowH) {
     return std::max(0, (windowH - 300) / 52);
@@ -103,7 +191,8 @@ void DrawMenu(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) 
             selected ? 165 : 130, 255);
         SDL_RenderRect(r, &row);
         SDL_SetRenderDrawColor(r, 240, 240, 240, 255);
-        const std::string label = (selected ? ">  " : "   ") + menu.maps[static_cast<size_t>(i)].name;
+        const MapEntry& entry = menu.maps[static_cast<size_t>(i)];
+        const std::string label = (selected ? ">  " : "   ") + (entry.path == kRandomMapPath ? RandomMapLabel(menu) : entry.name);
         SDL_RenderDebugText(r, row.x + 16.0f, row.y + 15.0f, label.c_str());
     }
     if (!menu.message.empty()) {
@@ -119,7 +208,15 @@ void DrawMenu(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) 
     SDL_RenderRect(r, &start);
     SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
     SDL_RenderDebugText(r, start.x + 78.0f, start.y + 22.0f, "START GAME");
+    const SDL_FRect settings = GetSettingsButtonRect(windowW, windowH);
+    SDL_SetRenderDrawColor(r, 48, 62, 78, 255);
+    SDL_RenderFillRect(r, &settings);
+    SDL_SetRenderDrawColor(r, 150, 180, 200, 255);
+    SDL_RenderRect(r, &settings);
+    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+    SDL_RenderDebugText(r, settings.x + (settings.w - 8.0f * 8.0f) * 0.5f, settings.y + 22.0f, "SETTINGS");
     SDL_SetRenderDrawColor(r, 175, 190, 200, 255);
-    SDL_RenderDebugText(r, panel.x + 28.0f, static_cast<float>(windowH) - 48.0f, "Click a map, then START. Add .txt maps to Maps folder. 'Random map' = new connected map.");
+    SDL_RenderDebugText(r, panel.x + 28.0f, static_cast<float>(windowH) - 48.0f, "Click a map, then START. SETTINGS = random map size/type. Add .txt maps to Maps.");
+    if (menu.settingsOpen) DrawSettingsPanel(r, menu, windowW, windowH);
     SDL_RenderPresent(r);
 }

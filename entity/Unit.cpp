@@ -287,7 +287,6 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         SDL_SetRenderDrawColor(r, 20, 40, 70, 255);
         SDL_RenderRect(r, &mark);
     }
-    RenderSelectionOutline(r, baseRect);
     RenderHealthBar(r, baseRect);
     if (debug) {
         static const char* const kNames[] = { "Idle", "Walk", "Attack", "Dead" };

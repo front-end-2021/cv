@@ -29,10 +29,6 @@ void ResourceNode::RenderGoldMine(SDL_Renderer* r, const SDL_FRect& box, float r
     SDL_RenderFillRect(r, &glint);
     SDL_SetRenderDrawColor(r, 60, 50, 30, 255);
     SDL_RenderRect(r, &body);
-    char text[24];
-    std::snprintf(text, sizeof(text), "%d", amount);
-    SDL_SetRenderDrawColor(r, 255, 235, 120, 255);
-    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) * 0.5f, box.y - 12.0f, text);
 }
 void ResourceNode::RenderStoneMine(SDL_Renderer* r, const SDL_FRect& box, float ratio) const {
     const SDL_FRect body = { box.x + 6.0f, box.y + 6.0f, box.w - 12.0f, box.h - 12.0f };
@@ -63,10 +59,6 @@ void ResourceNode::RenderStoneMine(SDL_Renderer* r, const SDL_FRect& box, float 
     SDL_RenderRect(r, &body);
     SDL_RenderRect(r, &darkChunk);
     SDL_RenderRect(r, &lightChunk);
-    char text[24];
-    std::snprintf(text, sizeof(text), "%d", amount);
-    SDL_SetRenderDrawColor(r, 215, 222, 232, 255);
-    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) * 0.5f, box.y - 12.0f, text);
 }
 void ResourceNode::RenderTree(SDL_Renderer* r, const SDL_FRect& box, float ratio) const {
     const float cx = box.x + box.w * 0.5f;
@@ -144,8 +136,7 @@ void ResourceNode::Render(SDL_Renderer* r, float camX, float camY, bool debug) c
     }
     if (debug) {
         char info[48];
-        if (kind == ResourceKind::Gold || kind == ResourceKind::Stone) std::snprintf(info, sizeof(info), "id %u", id);
-        else std::snprintf(info, sizeof(info), "id %u  %d", id, amount);
+        std::snprintf(info, sizeof(info), "id %u  %d", id, amount);
         SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
         SDL_RenderDebugText(r, box.x + 4.0f, box.y + box.h + 2.0f, info);
     }

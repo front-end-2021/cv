@@ -55,7 +55,7 @@ bool TileMap::IsWalkableWorld(float worldX, float worldY) const {
     return IsWalkableTile(r, c);
 }
 bool TileMap::CanBoxStandAt(float worldX, float worldY, float boxSize) const {
-    const float half = boxSize * 0.45f;
+    const float half = boxSize * kBoxHalfRatio;
     return IsWalkableWorld(worldX - half, worldY - half) &&
         IsWalkableWorld(worldX + half, worldY - half) &&
         IsWalkableWorld(worldX - half, worldY + half) &&

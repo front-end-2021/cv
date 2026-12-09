@@ -8,6 +8,7 @@
 #include "game/Orders.h"
 #include "game/Production.h"
 #include "game/Selection.h"
+#include "game/World.h"
 std::vector<int> TrainableUnitTypes(const GameState& g) {
     std::vector<int> types;
     for (const auto& b : g.buildings) {
@@ -187,8 +188,10 @@ void HandleCancelKey(GameState& g) {
         if (b.selected && b.team == Team::Player && !b.complete) unfinished.push_back(b.id);
     }
     if (!unfinished.empty()) {
-        for (EntityId id : unfinished) CancelConstruction(g, id);
-        g.Notify("Construction cancelled (75% refund)");
+        int refunded = 0;
+        for (EntityId id : unfinished) CancelConstruction(g, id, &refunded);
+        g.Notify(refunded > 0 ? "Construction cancelled (" + std::to_string(refunded) + " gold refunded)"
+                              : std::string("Construction cancelled (no refund)"));
         return;
     }
     for (const auto& b : g.buildings) {
@@ -197,4 +200,9 @@ void HandleCancelKey(GameState& g) {
             return;
         }
     }
+}
+bool HandleRestartKey(GameState& g) {
+    if (g.result == MatchResult::Playing) return false;
+    InitializeWorld(g);
+    return true;
 }

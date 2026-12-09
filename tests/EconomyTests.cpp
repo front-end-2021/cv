@@ -975,11 +975,24 @@ TEST(WorldInit, Map04HasForestFruitAndDesert) {
     EXPECT_EQ(UnitsInsideWalls(g), 0);
 }
 
-TEST(HitBoxWork, ReachIsTheHeadroomAboveTheHitBoxPlusSlack) {
-    GameState g = OpenGame();
-    Unit& w = AddUnit(g, Team::Player, Center(5, 5), "Worker");
-    EXPECT_NEAR(WorkReach(w), (kSquareSize - kHitBoxSize) + kWorkReachSlack, 0.001f);
-    w.hitSize = 16.0f;    EXPECT_NEAR(WorkReach(w), (kSquareSize - 16.0f) + kWorkReachSlack, 0.001f);
+TEST(HitBoxWork, ReachIsMeasuredFromTheTerrainBoxNotTheHitBox) {
+    GameState g = OpenGame(12, 12, 0);
+    const ResourceNode tree = g.AddResource(5, 5, 100, ResourceKind::Wood);
+    Unit& w = AddUnit(g, Team::Player, Center(1, 1), "Worker");
+    EXPECT_NEAR(WorkReach(w), kWorkReachSlack, 0.001f);
+    w.hitSize = 16.0f;    EXPECT_NEAR(WorkReach(w), kWorkReachSlack, 0.001f);
+    const float h = kSquareSize * kBoxHalfRatio;
+    const float ts = g.map.tileSize;
+    const Waypoint touching[] = {
+        { tree.fp.CenterX(), tree.fp.top - h }, { tree.fp.CenterX(), tree.fp.bottom + h },
+        { tree.fp.left - h, tree.fp.CenterY() }, { tree.fp.right + h, tree.fp.CenterY() },
+    };
+    for (const Waypoint& p : touching) {
+        w.x = p.x; w.y = p.y;
+        EXPECT_NEAR(WorkGap(w, tree.fp), 0.0f, 0.001f);
+    }
+    w.x = tree.fp.CenterX(); w.y = tree.fp.bottom + h + ts * 0.25f;
+    EXPECT_GT(WorkGap(w, tree.fp), WorkReach(w));
 }
 
 TEST(HitBoxWork, ApproachPointHugsTheResourceAndIsWithinReachOnEverySide) {
@@ -992,11 +1005,27 @@ TEST(HitBoxWork, ApproachPointHugsTheResourceAndIsWithinReachOnEverySide) {
         w.ApplyType(g.unitTypes.Get(UnitIdx(g, "Worker")), UnitIdx(g, "Worker"));
         Waypoint p;
         ASSERT_TRUE(FindApproachPoint(g, w, tree.fp, p));
-        EXPECT_NEAR(p.x, c.tile.x + c.sx * kApproachNudge, 0.01f);
-        EXPECT_NEAR(p.y, c.tile.y + c.sy * kApproachNudge, 0.01f);
+        EXPECT_NEAR(p.x, c.tile.x + c.sx * ApproachNudge(g.map.tileSize), 0.01f);
+        EXPECT_NEAR(p.y, c.tile.y + c.sy * ApproachNudge(g.map.tileSize), 0.01f);
         EXPECT_TRUE(g.map.CanBoxStandAt(p.x, p.y, kPathClearance));
-        w.x = p.x; w.y = p.y;        EXPECT_LE(w.HitGapToRect(tree.fp.left, tree.fp.top, tree.fp.right, tree.fp.bottom), WorkReach(w));
+        w.x = p.x; w.y = p.y;        EXPECT_LE(WorkGap(w, tree.fp), WorkReach(w));
     }
+}
+
+TEST(HitBoxWork, DiagonalApproachPointTouchesTheResourceCorner) {
+    GameState g = OpenGame(12, 12, 0);
+    const ResourceNode tree = g.AddResource(5, 5, 100, ResourceKind::Wood);
+    const Waypoint from = Center(3, 3);
+    Unit w = Unit(from.x, from.y, kSquareSize);
+    w.ApplyType(g.unitTypes.Get(UnitIdx(g, "Worker")), UnitIdx(g, "Worker"));
+    Waypoint p;
+    ASSERT_TRUE(FindApproachPoint(g, w, tree.fp, p));
+    const Waypoint diag = Center(4, 4);
+    EXPECT_NEAR(p.x, diag.x + ApproachNudge(g.map.tileSize), 0.01f);
+    EXPECT_NEAR(p.y, diag.y + ApproachNudge(g.map.tileSize), 0.01f);
+    EXPECT_TRUE(g.map.CanBoxStandAt(p.x, p.y, kPathClearance));
+    w.x = p.x; w.y = p.y;
+    EXPECT_LE(WorkGap(w, tree.fp), WorkReach(w));
 }
 
 TEST(HitBoxWork, WorkerChopsAndMinesFromEverySideWithoutGivingUp) {
@@ -1013,7 +1042,7 @@ TEST(HitBoxWork, WorkerChopsAndMinesFromEverySideWithoutGivingUp) {
             const ResourceNode* r = g.FindResource(res);
             ASSERT_TRUE(r != nullptr);
             EXPECT_EQ(u.job.kind, JobKind::Gather);
-            EXPECT_LE(u.HitGapToRect(r->fp.left, r->fp.top, r->fp.right, r->fp.bottom), WorkReach(u) + 0.01f);
+            EXPECT_LE(WorkGap(u, r->fp), WorkReach(u) + 0.01f);
             EXPECT_EQ(UnitsInsideWalls(g), 0);
         }
     }

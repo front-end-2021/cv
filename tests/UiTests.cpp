@@ -13,6 +13,7 @@
 #include "game/Commands.h"
 #include "game/Construction.h"
 #include "game/Economy.h"
+#include "game/Fog.h"
 #include "game/GameState.h"
 #include "game/Game.h"
 #include "game/Hud.h"
@@ -863,28 +864,28 @@ TEST(ControlGroupBuildingKeys, ABuildingGroupDoesNotBlockTheTrainKeyAndTheNumber
     HandleNumberKey(g, 1);    EXPECT_EQ(SelectedBuildingCount(g), 2);
     EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);}
 
-TEST(BuildingHotkeys, HotkeysMapToTheFirstThreeTypesInOrder) {
+TEST(BuildingHotkeys, HotkeysMapToTheFirstFourTypesInOrder) {
     GameState g = MakeGame(500);
-    ASSERT_GE(g.buildingTypes.Count(), 3);
+    ASSERT_GE(g.buildingTypes.Count(), 4);
     EXPECT_EQ(BuildingHotkeyLabel(0), 'N');
     EXPECT_EQ(BuildingHotkeyLabel(1), 'E');
     EXPECT_EQ(BuildingHotkeyLabel(2), 'B');
-    EXPECT_EQ(BuildingHotkeyLabel(3), 'V');
+    EXPECT_EQ(BuildingHotkeyLabel(3), 'A');
     EXPECT_EQ(BuildingHotkeyLabel(4), 0);    EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
 }
 
-TEST(BuildingHotkeys, NEAndBChooseTheTypeWhilePlacing) {
+TEST(BuildingHotkeys, NEBAndAChooseTheTypeWhilePlacing) {
     GameState g = MakeGame(500);
     const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
     SelectOnly(g, { w });
     ASSERT_TRUE(BeginPlacement(g, 0));
 
-    EXPECT_FALSE(HandleBuildingHotkey(g, 'a'));    EXPECT_EQ(g.placement.buildingType, 0);
+    EXPECT_FALSE(HandleBuildingHotkey(g, 'q'));    EXPECT_EQ(g.placement.buildingType, 0);
     EXPECT_TRUE(HandleBuildingHotkey(g, 'e'));
     EXPECT_EQ(g.placement.buildingType, 1);
     EXPECT_TRUE(HandleBuildingHotkey(g, 'b'));
     EXPECT_EQ(g.placement.buildingType, 2);
-    EXPECT_TRUE(HandleBuildingHotkey(g, 'v'));
+    EXPECT_TRUE(HandleBuildingHotkey(g, 'a'));
     EXPECT_EQ(g.placement.buildingType, BuildIdx(g, "Archery"));
     EXPECT_TRUE(HandleBuildingHotkey(g, 'n'));
     EXPECT_EQ(g.placement.buildingType, 0);
@@ -1685,7 +1686,38 @@ TEST(HudClick, CancelButtonOnAFoundationRemovesItAndRefunds75Percent) {
     SelectOnlyBuilding(g, f);
     ClickHud(g, HudAction::CancelOrder);
     EXPECT_TRUE(g.FindBuilding(f) == nullptr);
-    EXPECT_EQ(g.Gold(Team::Player), 500 - cost + static_cast<int>(static_cast<float>(cost) * kCancelRefundRatio));
+    EXPECT_EQ(g.Gold(Team::Player), 500 - cost + static_cast<int>(static_cast<float>(cost) * 0.75f));
+}
+
+TEST(CancelConstruction, Refunds75PercentUpToNinePercentThenNothing) {
+    struct Case { float progress; bool refund; };
+    const Case cases[] = { { 0.0f, true }, { 0.05f, true }, { 0.0999f, true }, { 0.10f, false }, { 0.5f, false }, { 0.99f, false } };
+    for (const Case& c : cases) {
+        GameState g = MakeGame(500);
+        const int cost = g.buildingTypes.Get(BuildIdx(g, "Barracks")).cost;
+        Building& f = Foundation(g, "Barracks", 4, 4);
+        f.progress = c.progress;
+        const EntityId id = f.id;
+        EXPECT_EQ(CancelGivesRefund(f), c.refund) << c.progress;
+        int refunded = 0;
+        ASSERT_TRUE(CancelConstruction(g, id, &refunded));
+        const int expected = c.refund ? static_cast<int>(static_cast<float>(cost) * 0.75f) : 0;
+        EXPECT_EQ(refunded, expected) << c.progress;
+        EXPECT_EQ(g.Gold(Team::Player), 500 - cost + expected) << c.progress;
+    }
+}
+
+TEST(CancelConstruction, DeleteKeyReportsTheRefund) {
+    GameState g = MakeGame(500);
+    Building& f = Foundation(g, "Barracks", 4, 4);
+    SelectOnlyBuilding(g, f.id);
+    HandleCancelKey(g);
+    EXPECT_NE(g.notice.find("gold refunded"), std::string::npos) << g.notice;
+    Building& late = Foundation(g, "Barracks", 4, 4);
+    late.progress = 0.4f;
+    SelectOnlyBuilding(g, late.id);
+    HandleCancelKey(g);
+    EXPECT_EQ(g.notice, std::string("Construction cancelled (no refund)"));
 }
 
 TEST(HudClick, GroupButtonRecallsTheGroup) {
@@ -3407,4 +3439,121 @@ TEST(TrainHotkeys, TheTrainButtonsStillWorkByClick) {
     ASSERT_TRUE(ClickHud(g, HudAction::Train, 0));
     ASSERT_EQ(QueueSize(g, archery), 1);
     EXPECT_EQ(QueuedType(g, archery), UnitIdx(g, "Archer"));
+}
+
+TEST(Inspect, ClickingAResourceShowsItWithoutSelectingAnything) {
+    for (ResourceKind kind : { ResourceKind::Gold, ResourceKind::Stone, ResourceKind::Wood, ResourceKind::Food }) {
+        GameState g = MakeGame();
+        const ResourceNode& n = g.AddResource(4, 4, 300, kind);
+        const EntityId id = n.id;
+        Click(g, n.fp.CenterX(), n.fp.CenterY(), false);
+        EXPECT_EQ(g.inspectedId, id);
+        ASSERT_TRUE(InspectedResource(g) != nullptr);
+        EXPECT_EQ(InspectedResource(g)->id, id);
+        EXPECT_TRUE(InspectedUnit(g) == nullptr);
+        EXPECT_EQ(SelectedUnitCount(g), 0);
+        EXPECT_EQ(SelectedBuildingCount(g), 0);
+    }
+}
+
+TEST(Inspect, ClickingAWildAnimalShowsIt) {
+    for (const char* type : { "Deer", "Lion", "Elephant" }) {
+        GameState g = MakeGame();
+        const Waypoint p = Center(5, 8);
+        const EntityId a = Spawn(g, Team::Neutral, p, type);
+        Click(g, p.x, p.y, false);
+        ASSERT_TRUE(InspectedUnit(g) != nullptr) << type;
+        EXPECT_EQ(InspectedUnit(g)->id, a);
+        EXPECT_FALSE(Sel(g, a));
+        EXPECT_EQ(SelectedUnitCount(g), 0);
+    }
+}
+
+TEST(Inspect, PlayerSelectionWinsAndClearsInspection) {
+    GameState g = MakeGame();
+    const ResourceNode& n = g.AddResource(4, 4, 300, ResourceKind::Gold);
+    const float rx = n.fp.CenterX(), ry = n.fp.CenterY();
+    const Waypoint p = Center(8, 12);
+    const EntityId s = Spawn(g, Team::Player, p);
+    Click(g, rx, ry, false);
+    ASSERT_TRUE(InspectedResource(g) != nullptr);
+    ClickUnit(g, s, false);
+    EXPECT_TRUE(Sel(g, s));
+    EXPECT_TRUE(InspectedResource(g) == nullptr);
+    EXPECT_EQ(g.inspectedId, kNoEntity);
+    Click(g, rx, ry, false);
+    ASSERT_TRUE(InspectedResource(g) != nullptr);
+    Click(g, Center(12, 20).x, Center(12, 20).y, false);
+    EXPECT_EQ(g.inspectedId, kNoEntity);
+}
+
+TEST(Inspect, DragBoxAndEnemyUnitsDoNotInspect) {
+    GameState g = MakeGame();
+    const ResourceNode& n = g.AddResource(4, 4, 300, ResourceKind::Wood);
+    Drag(g, n.fp.left - 40.0f, n.fp.top - 40.0f, n.fp.right + 40.0f, n.fp.bottom + 40.0f, false);
+    EXPECT_EQ(g.inspectedId, kNoEntity);
+    const Waypoint p = Center(8, 12);
+    Spawn(g, Team::Enemy, p);
+    Click(g, p.x, p.y, false);
+    EXPECT_EQ(g.inspectedId, kNoEntity);
+}
+
+TEST(Inspect, DepletedOrDeadTargetsDropOut) {
+    GameState g = MakeGame();
+    const EntityId res = g.AddResource(4, 4, 300, ResourceKind::Gold).id;
+    Click(g, g.FindResource(res)->fp.CenterX(), g.FindResource(res)->fp.CenterY(), false);
+    ASSERT_TRUE(InspectedResource(g) != nullptr);
+    g.FindResource(res)->amount = 0;
+    EXPECT_TRUE(InspectedResource(g) == nullptr);
+    const Waypoint p = Center(8, 12);
+    const EntityId deer = Spawn(g, Team::Neutral, p, "Deer");
+    Click(g, p.x, p.y, false);
+    ASSERT_TRUE(InspectedUnit(g) != nullptr);
+    U(g, deer).HpValue = 0;
+    EXPECT_TRUE(InspectedUnit(g) == nullptr);
+}
+
+TEST(Inspect, UnexploredResourceUnderFogCannotBeInspected) {
+    GameState g = MakeGame();
+    Spawn(g, Team::Player, Center(1, 1));
+    const ResourceNode& n = g.AddResource(12, 20, 300, ResourceKind::Gold);
+    const float rx = n.fp.CenterX(), ry = n.fp.CenterY();
+    ResetFog(g);
+    SetFogEnabled(g, true);
+    ASSERT_FALSE(IsFootprintExplored(g, n.fp));
+    Click(g, rx, ry, false);
+    EXPECT_EQ(g.inspectedId, kNoEntity);
+}
+
+TEST(Inspect, HudDrawsInspectedThingsWithoutCrashing) {
+    GameState g = MakeGame();
+    const ResourceNode& n = g.AddResource(4, 4, 300, ResourceKind::Stone);
+    Click(g, n.fp.CenterX(), n.fp.CenterY(), false);
+    RenderGame(nullptr, g, kW, kH);
+    const Waypoint p = Center(8, 12);
+    Spawn(g, Team::Neutral, p, "Lion");
+    Click(g, p.x, p.y, false);
+    RenderGame(nullptr, g, kW, kH);
+    SUCCEED();
+}
+
+TEST(RestartKey, IgnoredWhileTheMatchIsStillPlaying) {
+    GameState g = MakeGame(500);
+    const EntityId s = Spawn(g, Team::Player, Center(4, 4));
+    g.tickCount = 900;
+    ASSERT_EQ(g.result, MatchResult::Playing);
+    EXPECT_FALSE(HandleRestartKey(g));
+    EXPECT_TRUE(g.FindUnit(s) != nullptr);
+    EXPECT_EQ(g.tickCount, 900u);
+}
+
+TEST(RestartKey, RestartsOnceTheMatchHasEnded) {
+    for (MatchResult end : { MatchResult::Victory, MatchResult::Defeat }) {
+        GameState g = MakeGame(500);
+        g.tickCount = 900;
+        g.result = end;
+        EXPECT_TRUE(HandleRestartKey(g));
+        EXPECT_EQ(g.result, MatchResult::Playing);
+        EXPECT_EQ(g.tickCount, 0u);
+    }
 }

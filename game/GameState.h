@@ -54,6 +54,7 @@ struct GameState {
     Camera camera{ 0.0f, 0.0f };
     bool debugMode = false;
     SelectionBox selection;
+    EntityId inspectedId = kNoEntity;
     bool minimapDragging = false;
     std::array<std::vector<EntityId>, kControlGroupCount> controlGroups;
     std::vector<Unit> units;

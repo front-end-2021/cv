@@ -98,13 +98,23 @@ Building* PlaceBuilding(GameState& g, int typeIndex, int row, int col, Team team
     ReplanPathsCrossing(g, fp);
     return &b;
 }
-bool CancelConstruction(GameState& g, EntityId buildingId) {
+int ConstructionPercent(const Building& b) {
+    return static_cast<int>(b.progress * 100.0f);
+}
+bool CancelGivesRefund(const Building& b) {
+    return !b.complete && ConstructionPercent(b) <= kCancelRefundMaxPercent;
+}
+int CancelRefundAmount(const Building& b) {
+    return CancelGivesRefund(b) ? static_cast<int>(static_cast<float>(b.Cost) * kCancelRefundRatio) : 0;
+}
+bool CancelConstruction(GameState& g, EntityId buildingId, int* refunded) {
     const Building* b = g.FindBuilding(buildingId);
     if (!b || b->complete) return false;
     const Team team = b->team;
-    const int refund = static_cast<int>(static_cast<float>(b->Cost) * kCancelRefundRatio);
+    const int refund = CancelRefundAmount(*b);
     g.RemoveBuilding(buildingId);
     Refund(g, team, refund);
+    if (refunded) *refunded += refund;
     return true;
 }
 bool DestroyBuilding(GameState& g, EntityId buildingId) {

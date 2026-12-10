@@ -32,21 +32,22 @@ enum class PlaceResult {
 struct PlacementMode {
     bool active = false;
     int buildingType = -1;
-    int row = 0;
-    int col = 0;
+    int row = 0; int col = 0;
     PlaceResult status = PlaceResult::Ok;
 };
 constexpr int kControlGroupCount = 9;
 struct SelectionBox {
     bool active = false;
-    float startX = 0.0f;
-    float startY = 0.0f;
-    float endX = 0.0f;
-    float endY = 0.0f;
+    float startX = 0.0f; float startY = 0.0f;
+    float endX = 0.0f; float endY = 0.0f;
     bool additive = false;
     std::vector<EntityId> baseUnits;
     std::vector<EntityId> baseBuildings;
 };
+inline constexpr float kDefaultScrollSpeed = 700.0f;
+inline constexpr float kMinScrollSpeed = 100.0f;
+inline constexpr float kMaxScrollSpeed = 2500.0f;
+inline constexpr float kScrollSpeedStep = 100.0f;
 struct GameState {
     TileMap map;
     UnitTypeTable unitTypes;
@@ -71,6 +72,8 @@ struct GameState {
     bool attackMoveArmed = false;
     std::string notice;
     float noticeTimer = 0.0f;
+    float moveMarkerX = 0.0f, moveMarkerY = 0.0f;
+    float moveMarkerTimer = 0.0f;
     std::vector<AttackAlert> alerts;
     bool hasLastAlert = false;
     Waypoint lastAlertPos{ 0.0f, 0.0f };
@@ -88,7 +91,13 @@ struct GameState {
     std::uint64_t matchEndTick = 0;
     bool statsOpen = false;
     bool settingsOpen = false;
-    bool edgeScroll = true;
+    // Tốc độ cuộn camera (px/giây), dùng chung cho phím mũi tên và chuột ở mép màn hình; [kMinScrollSpeed, kMaxScrollSpeed].
+    float scrollSpeed = kDefaultScrollSpeed;
+    bool scrollSpeedDragging = false;
+    // Đếm FPS: số khung hình trong mỗi kFpsWindow giây (đo bằng thời gian thật, chưa bị chặn kMaxFrameDt).
+    float fps = 0.0f;
+    float fpsTimer = 0.0f;
+    int fpsFrames = 0;
     Unit* FindUnit(EntityId id);
     const Unit* FindUnit(EntityId id) const;
     Building* FindBuilding(EntityId id);

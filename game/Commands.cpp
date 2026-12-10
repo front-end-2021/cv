@@ -99,10 +99,15 @@ void HandleAttackMoveKey(GameState& g) {
     if (g.attackMoveArmed) CancelAttackMoveMode(g);
     else BeginAttackMoveMode(g);
 }
-bool HandleHomeKey(GameState& g, int windowW, int windowH) {
-    if (FocusCameraOnMainBase(g, windowW, windowH)) return true;
-    g.Notify("No main base");
-    return false;
+bool HandleHomeKey(GameState& g) {
+    const Building* hall = SelectNextTownhall(g);
+    if (!hall) {
+        g.Notify("No main base");
+        return false;
+    }
+    if (g.placement.active) CancelPlacement(g);
+    if (g.attackMoveArmed) CancelAttackMoveMode(g);
+    return true;
 }
 void HandleBuildKey(GameState& g) {
     if (g.placement.active) CancelPlacement(g);
@@ -200,6 +205,35 @@ void HandleCancelKey(GameState& g) {
             return;
         }
     }
+}
+void HandleDeleteKey(GameState& g) {
+    if (g.placement.active) { CancelPlacement(g); return; }
+    int units = 0;
+    for (auto& u : g.units) {
+        if (!u.selected || u.team != Team::Player || !u.IsAlive()) continue;
+        u.HpValue = 0;
+        u.selected = false;
+        ++units;
+    }
+    std::vector<EntityId> picked;
+    for (const auto& b : g.buildings) {
+        if (b.selected && b.team == Team::Player) picked.push_back(b.id);
+    }
+    int buildings = 0, refunded = 0;
+    for (EntityId id : picked) {
+        const Building* b = g.FindBuilding(id);
+        if (!b) continue;
+        const bool done = b->complete ? DestroyBuilding(g, id) : CancelConstruction(g, id, &refunded);
+        if (done) ++buildings;
+    }
+    if (units == 0 && buildings == 0) return;
+    if (g.attackMoveArmed) CancelAttackMoveMode(g);
+    std::string text = "Destroyed";
+    if (units > 0) text += " " + std::to_string(units) + (units == 1 ? " unit" : " units");
+    if (units > 0 && buildings > 0) text += " and";
+    if (buildings > 0) text += " " + std::to_string(buildings) + (buildings == 1 ? " building" : " buildings");
+    if (refunded > 0) text += " (" + std::to_string(refunded) + " gold refunded)";
+    g.Notify(text);
 }
 bool HandleRestartKey(GameState& g) {
     if (g.result == MatchResult::Playing) return false;

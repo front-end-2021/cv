@@ -167,6 +167,92 @@ namespace {
             }
         }
     }
+    void DrawRockLines(std::vector<Tile>& data, std::vector<char>& unassigned, int rows, int cols, std::size_t target, std::uint32_t seed) {
+        if (target == 0) return;
+        Rng rng(seed);
+        auto blocked = [&](int r, int c) {
+            if (r < 0 || r >= rows || c < 0 || c >= cols) return true;
+            const Tile t = data[Idx(r, c, cols)];
+            return t == Tile::Water || t == Tile::Rock;
+        };
+        auto safe = [&](int r, int c) {
+            static constexpr int kRingRow[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
+            static constexpr int kRingCol[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+            bool walk[8];
+            int walkable = 0;
+            for (int k = 0; k < 8; ++k) {
+                walk[k] = !blocked(r + kRingRow[k], c + kRingCol[k]);
+                walkable += walk[k] ? 1 : 0;
+            }
+            if (walkable == 8) return true;
+            int runsWithEdge = 0;
+            for (int k = 0; k < 8; ++k) {
+                if (!walk[k] || walk[(k + 7) % 8]) continue;
+                bool hasEdge = false;
+                for (int j = k; j < k + 8 && walk[j % 8]; ++j) hasEdge = hasEdge || (j % 2 == 0);
+                if (hasEdge) ++runsWithEdge;
+            }
+            return runsWithEdge <= 1;
+        };
+        std::vector<int> inLine(data.size(), 0);
+        std::vector<std::size_t> line;
+        constexpr int kRecent = 4;
+        constexpr int kClearance = 2;
+        auto clearAround = [&](int r, int c) {
+            for (int rr = r - kClearance; rr <= r + kClearance; ++rr) {
+                for (int cc = c - kClearance; cc <= c + kClearance; ++cc) {
+                    if (rr < 0 || rr >= rows || cc < 0 || cc >= cols) return false;
+                    if (!blocked(rr, cc)) continue;
+                    const int pos = inLine[Idx(rr, cc, cols)];
+                    if (pos == 0 || static_cast<int>(line.size()) - pos >= kRecent) return false;
+                }
+            }
+            return true;
+        };
+        static constexpr int kHeadRow[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
+        static constexpr int kHeadCol[8] = { 0, 1, 1, 1, 0, -1, -1, -1 };
+        const int side = std::min(rows, cols);
+        const int minLen = 4, maxLen = std::max(8, side / 3);
+        std::size_t placed = 0;
+        const std::size_t maxAttempts = target * 8 + 64;
+        for (std::size_t attempt = 0; attempt < maxAttempts && placed < target; ++attempt) {
+            int r = rng.Int(0, rows - 1), c = rng.Int(0, cols - 1);
+            if (blocked(r, c) || !unassigned[Idx(r, c, cols)] || !clearAround(r, c)) continue;
+            int heading = rng.Int(0, 7);
+            const int length = rng.Int(minLen, maxLen);
+            line.clear();
+            auto put = [&](int rr, int cc) {
+                if (blocked(rr, cc) || !unassigned[Idx(rr, cc, cols)] || !clearAround(rr, cc) || !safe(rr, cc)) return false;
+                const std::size_t i = Idx(rr, cc, cols);
+                data[i] = Tile::Rock;
+                line.push_back(i);
+                inLine[i] = static_cast<int>(line.size());
+                return true;
+            };
+            put(r, c);
+            while (static_cast<int>(line.size()) < length && placed + line.size() < target) {
+                if (rng.Chance(25)) heading = (heading + (rng.Chance(50) ? 1 : 7)) % 8;
+                const int dr = kHeadRow[heading], dc = kHeadCol[heading];
+                if (dr != 0 && dc != 0) {
+                    if (!put(r + dr, c)) break;
+                    r += dr;
+                    if (static_cast<int>(line.size()) >= length) break;
+                    if (!put(r, c + dc)) break;
+                    c += dc;
+                } else {
+                    if (!put(r + dr, c + dc)) break;
+                    r += dr; c += dc;
+                }
+            }
+            for (std::size_t i : line) inLine[i] = 0;
+            if (static_cast<int>(line.size()) < 3) {
+                for (std::size_t i : line) data[i] = Tile::Grass;
+                continue;
+            }
+            for (std::size_t i : line) unassigned[i] = 0;
+            placed += line.size();
+        }
+    }
     std::vector<Tile> GenerateTerrain(int rows, int cols, const MapGenParams& p) {
         const std::size_t total = static_cast<std::size_t>(rows) * static_cast<std::size_t>(cols);
         const int side = std::min(rows, cols);
@@ -178,7 +264,7 @@ namespace {
             };
         if (p.river) CarveRiver(data, unassigned, rows, cols, p.seed);
         assign(PickByKey(MakeKeys(rows, cols, std::max(4, side / 3), Hash3(p.seed, 1U, 0U)), unassigned, countOf(p.water), true), Tile::Water);
-        assign(PickByKey(MakeKeys(rows, cols, std::max(3, side / 4), Hash3(p.seed, 2U, 0U)), unassigned, countOf(p.rock), false), Tile::Rock);
+        DrawRockLines(data, unassigned, rows, cols, countOf(p.rock), Hash3(p.seed, 2U, 0U));
         assign(PickByKey(MakeKeys(rows, cols, std::max(6, side / 2), Hash3(p.seed, 3U, 0U)), unassigned, countOf(p.desert), false), Tile::Desert);
         assign(PickByKey(MakeKeys(rows, cols, std::max(3, side / 5), Hash3(p.seed, 4U, 0U)), unassigned, countOf(p.dirt), false), Tile::Dirt);
         for (int r = 0; r < rows; ++r) {

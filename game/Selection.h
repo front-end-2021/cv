@@ -12,6 +12,7 @@ void UpdateSelection(GameState& g, float mouseX, float mouseY);
 void FocusCameraOnSelection(GameState& g, int windowW, int windowH);
 const Building* FindMainBase(const GameState& g);
 bool FocusCameraOnMainBase(GameState& g, int windowW, int windowH);
+const Building* SelectNextTownhall(GameState& g);
 int SelectSameTypeOnScreen(GameState& g, float screenX, float screenY, int windowW, int windowH, bool additive);
 bool SelectOnlyUnit(GameState& g, EntityId id);
 void RemoveUnitFromSelection(GameState& g, EntityId id);

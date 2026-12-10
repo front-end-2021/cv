@@ -47,7 +47,7 @@ namespace {
         }
         if (bestUnit) return bestUnit->id;
         for (const auto& n : g.resources) {
-            if (!IsInspectableResource(g, n)) continue;
+            if (!IsInspectableResource(g, n) || !IsFootprintVisible(g, n.fp)) continue;
             const SDL_FRect rect = { n.fp.left, n.fp.top, n.fp.right - n.fp.left, n.fp.bottom - n.fp.top };
             if (SDL_HasRectIntersectionFloat(&probe, &rect)) return n.id;
         }
@@ -314,6 +314,35 @@ const Building* FindMainBase(const GameState& g) {
         if (!best || rank < bestRank) { best = &b; bestRank = rank; }
     }
     return best;
+}
+const Building* SelectNextTownhall(GameState& g) {
+    const int townhallType = g.buildingTypes.IndexOf("Townhall");
+    if (townhallType < 0) return nullptr;
+    std::vector<EntityId> halls;
+    for (const auto& b : g.buildings) {
+        if (b.team == Team::Player && b.complete && b.typeId == townhallType) halls.push_back(b.id);
+    }
+    if (halls.empty()) return nullptr;
+    std::sort(halls.begin(), halls.end(), [](EntityId a, EntityId b) { return a > b; });
+    EntityId current = kNoEntity;
+    int selectedBuildings = 0;
+    bool anyUnit = false;
+    for (const auto& u : g.units) anyUnit = anyUnit || (u.selected && IsSelectableUnit(u));
+    for (const auto& b : g.buildings) {
+        if (!b.selected || !IsSelectableBuilding(b)) continue;
+        ++selectedBuildings;
+        current = b.id;
+    }
+    EntityId next = halls.front();
+    if (!anyUnit && selectedBuildings == 1) {
+        auto it = std::find(halls.begin(), halls.end(), current);
+        if (it != halls.end() && it + 1 != halls.end()) next = *(it + 1);
+    }
+    ClearSelectionBox(g.selection);
+    DeselectAll(g);
+    Building* chosen = g.FindBuilding(next);
+    chosen->selected = true;
+    return chosen;
 }
 bool FocusCameraOnMainBase(GameState& g, int windowW, int windowH) {
     const Building* base = FindMainBase(g);

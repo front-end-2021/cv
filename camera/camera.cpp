@@ -24,5 +24,6 @@ void Camera::UpdateCamera(const Input& in, float dt, int windowW, int windowH, f
     dx = std::clamp(dx, -step, step);
     dy = std::clamp(dy, -step, step);
     Utils::NormalizeDirection(dx, dy);
-    ClampCamera(x + dx * cameraSpeed * dt, y + dy * cameraSpeed * dt, windowW, windowH, worldW, worldH);
+    const float speed = std::max(0.0f, scrollSpeed);
+    ClampCamera(x + dx * speed * dt, y + dy * speed * dt, windowW, windowH, worldW, worldH);
 }

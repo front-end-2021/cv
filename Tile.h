@@ -1,8 +1,2 @@
 #pragma once
-enum class Tile {
-    Grass,
-    Dirt,
-    Water,
-    Rock,
-    Desert
-};
+enum class Tile { Grass, Dirt, Water, Rock, Desert };

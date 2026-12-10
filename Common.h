@@ -1,9 +1,6 @@
 #pragma once
 #include <cstdint>
-struct Waypoint {
-    float x;
-    float y;
-};
+struct Waypoint { float x; float y; };
 using EntityId = std::uint32_t;
 constexpr EntityId kNoEntity = 0;
 constexpr float kSquareSize = 40.0f;

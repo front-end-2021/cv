@@ -46,6 +46,7 @@ void InitializeWorld(GameState& g) {
     g.selection = SelectionBox{};
     g.inspectedId = kNoEntity;
     g.minimapDragging = false;
+    g.scrollSpeedDragging = false;
     for (auto& group : g.controlGroups) group.clear();
     g.result = MatchResult::Playing;
     g.tickAccumulator = 0.0f;
@@ -63,6 +64,7 @@ void InitializeWorld(GameState& g) {
     g.attackMoveArmed = false;
     g.notice.clear();
     g.noticeTimer = 0.0f;
+    g.moveMarkerTimer = 0.0f;
     ClearAlerts(g);
     g.gold[0] = g.gold[1] = 0;
     g.wood[0] = g.wood[1] = 0;

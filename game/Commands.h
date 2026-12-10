@@ -15,7 +15,7 @@ void HandleAttackMoveKey(GameState& g);
 inline constexpr char kHoldHotkey = 'd';
 inline constexpr char kHomeHotkey = 'h';
 constexpr char HotkeyLabel(char key) { return (key >= 'a' && key <= 'z') ? static_cast<char>(key - 'a' + 'A') : key; }
-bool HandleHomeKey(GameState& g, int windowW, int windowH);
+bool HandleHomeKey(GameState& g);
 bool HandleRestartKey(GameState& g);
 void HandleBuildKey(GameState& g);
 inline constexpr char kBuildingHotkeys[] = { 'n', 'e', 'b', 'a' };
@@ -34,4 +34,5 @@ void HandleNumberKey(GameState& g, int number);
 void TrainOption(GameState& g, int index);
 void HandleSaveGroupKey(GameState& g, int number);
 void HandleCancelKey(GameState& g);
+void HandleDeleteKey(GameState& g);
 std::vector<int> TrainableUnitTypes(const GameState& g);

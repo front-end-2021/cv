@@ -28,7 +28,7 @@ Unit* FindEnemyAt(GameState& g, float wx, float wy) {
 }
 ResourceNode* FindResourceAt(GameState& g, float wx, float wy) {
     for (auto& n : g.resources) {
-        if (!n.Depleted() && n.fp.ContainsPoint(wx, wy)) return &n;
+        if (!n.Depleted() && n.fp.ContainsPoint(wx, wy) && IsFootprintVisible(g, n.fp)) return &n;
     }
     return nullptr;
 }
@@ -169,6 +169,9 @@ void IssueSmartOrder(GameState& g, float wx, float wy) {
         }
         return;
     }
+    g.moveMarkerX = wx;
+    g.moveMarkerY = wy;
+    g.moveMarkerTimer = kMoveMarkerTime;
     if (const Unit* foe = FindEnemyAt(g, wx, wy)) {
         IssueAttackOrder(g, foe->id);
         return;

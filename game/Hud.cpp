@@ -50,6 +50,9 @@ namespace {
     constexpr float kStatsRowH = 16.0f;
     constexpr float kToggleH = 24.0f;
     constexpr float kToggleGap = 4.0f;
+    constexpr float kSliderH = 40.0f;
+    constexpr float kSliderTrackH = 8.0f;
+    constexpr float kSliderPadX = 10.0f;
     constexpr float kMinInfoW = 180.0f;
     struct Color { Uint8 r, g, b, a; };
     constexpr Color kWhite{ 235, 235, 235, 255 };
@@ -272,8 +275,8 @@ namespace {
         }
         else if (g.settingsOpen) {
             L.hasSettingsPanel = true;
-            L.settingsPanel = { dropX, dropY, dropW, 2.0f * kDropPad + kDropTitleH + 3.0f * kToggleH + 2.0f * kToggleGap };
             float ty = dropY + kDropPad + kDropTitleH;
+            const float rowW = std::max(0.0f, dropW - 2.0f * kDropPad);
             auto addToggle = [&](HudAction action, const char* label, bool on) {
                 HudButton b;
                 b.kind = HudButtonKind::SettingToggle;
@@ -285,9 +288,17 @@ namespace {
                 ty += kToggleH + kToggleGap;
                 L.headerButtons.push_back(std::move(b));
             };
-            addToggle(HudAction::ToggleEdgeScroll, "Edge scrolling", g.edgeScroll);
+            HudButton slider;
+            slider.kind = HudButtonKind::SettingSlider;
+            slider.action = HudAction::ScrollSpeed;
+            slider.label = "Scroll speed";
+            slider.sub = ScrollSpeedLabel(g.scrollSpeed);
+            slider.active = true;
+            slider.rect = { dropX + kDropPad, ty, rowW, kSliderH };
+            ty += kSliderH + kToggleGap;
+            L.headerButtons.push_back(std::move(slider));
             addToggle(HudAction::ToggleFog, "Fog of war", g.fog.enabled);
-            addToggle(HudAction::ToggleDebug, "Debug info", g.debugMode);
+            L.settingsPanel = { dropX, dropY, dropW, ty - kToggleGap + kDropPad - dropY };
         }
     }
 }
@@ -396,6 +407,29 @@ std::vector<std::pair<std::string, std::string>> HudStatsRows(const GameState& g
         { "Map", Num(g.map.cols) + " x " + Num(g.map.rows) },
     };
 }
+SDL_FRect HudSliderTrack(const HudButton& slider) {
+    const SDL_FRect& r = slider.rect;
+    const float w = std::max(0.0f, r.w - 2.0f * kSliderPadX);
+    return { r.x + kSliderPadX, r.y + r.h - kSliderTrackH - 8.0f, w, kSliderTrackH };
+}
+float ScrollSpeedAt(const SDL_FRect& track, float x) {
+    if (track.w <= 0.0f) return 0.0f;
+    const float t = std::clamp((x - track.x) / track.w, 0.0f, 1.0f);
+    const float steps = std::round(t * (kMaxScrollSpeed - kMinScrollSpeed) / kScrollSpeedStep);
+    return std::clamp(kMinScrollSpeed + steps * kScrollSpeedStep, kMinScrollSpeed, kMaxScrollSpeed);
+}
+std::string ScrollSpeedLabel(float speed) { return Num(static_cast<int>(std::lround(speed))); }
+void UpdateHudSliderDrag(GameState& g, int windowW, int windowH, float mouseX) {
+    if (!g.scrollSpeedDragging) return;
+    const HudLayout L = BuildHudLayout(g, windowW, windowH);
+    for (const auto& b : L.headerButtons) {
+        if (b.action != HudAction::ScrollSpeed) continue;
+        g.scrollSpeed = ScrollSpeedAt(HudSliderTrack(b), mouseX);
+        return;
+    }
+    g.scrollSpeedDragging = false;
+}
+void EndHudSliderDrag(GameState& g) { g.scrollSpeedDragging = false; }
 bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bool shift) {
     const HudLayout layout = BuildHudLayout(g, windowW, windowH);
     if (!HudBlocksPoint(layout, x, y)) return false;
@@ -426,9 +460,11 @@ bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bo
         g.settingsOpen = !g.settingsOpen;
         if (g.settingsOpen) g.statsOpen = false;
         break;
-    case HudAction::ToggleEdgeScroll: g.edgeScroll = !g.edgeScroll; break;
+    case HudAction::ScrollSpeed:
+        g.scrollSpeed = ScrollSpeedAt(HudSliderTrack(b), x);
+        g.scrollSpeedDragging = true;
+        break;
     case HudAction::ToggleFog:        SetFogEnabled(g, !g.fog.enabled); break;
-    case HudAction::ToggleDebug:      g.debugMode = !g.debugMode; break;
     case HudAction::None: break;
     }
     return true;
@@ -780,6 +816,23 @@ namespace {
             if (b.kind == HudButtonKind::HeaderButton) DrawButton(r, b, Inside(b.rect, mx, my));
         }
     }
+    void DrawSlider(SDL_Renderer* r, const GameState& g, const HudButton& b, bool hover) {
+        const bool live = hover || g.scrollSpeedDragging;
+        Fill(r, b.rect, live ? Color{ 52, 74, 58, 235 } : Color{ 38, 58, 44, 235 });
+        Frame(r, b.rect, live ? Color{ 200, 240, 200, 255 } : Color{ 110, 150, 115, 255 });
+        const float ty = b.rect.y + 6.0f;
+        Text(r, b.rect.x + 8.0f, ty, b.label, kWhite, b.rect.x + b.rect.w - 8.0f - TextW(b.sub) - 8.0f);
+        Text(r, b.rect.x + b.rect.w - 8.0f - TextW(b.sub), ty, b.sub, b.active ? kTitle : kDim);
+        const SDL_FRect track = HudSliderTrack(b);
+        const float t = std::clamp((g.scrollSpeed - kMinScrollSpeed) / (kMaxScrollSpeed - kMinScrollSpeed), 0.0f, 1.0f);
+        Fill(r, track, { 20, 26, 20, 255 });
+        Fill(r, { track.x, track.y, track.w * t, track.h }, b.active ? Color{ 110, 200, 120, 255 } : kDim);
+        Frame(r, track, { 90, 120, 95, 255 });
+        const float kx = track.x + track.w * t;
+        const SDL_FRect knob = { kx - 4.0f, track.y - 4.0f, 8.0f, track.h + 8.0f };
+        Fill(r, knob, live ? kGold : kWhite);
+        Frame(r, knob, { 20, 20, 20, 255 });
+    }
     void DrawDropdowns(SDL_Renderer* r, const GameState& g, const HudLayout& L, float mx, float my) {
         if (L.hasStatsPanel) {
             const SDL_FRect& p = L.statsPanel;
@@ -801,6 +854,7 @@ namespace {
             Text(r, p.x + kDropPad, p.y + kDropPad, "SETTINGS", kTitle, p.x + p.w - kDropPad);
             for (const auto& b : L.headerButtons) {
                 if (b.kind == HudButtonKind::SettingToggle) DrawButton(r, b, Inside(b.rect, mx, my));
+                else if (b.kind == HudButtonKind::SettingSlider) DrawSlider(r, g, b, Inside(b.rect, mx, my));
             }
         }
     }

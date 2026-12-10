@@ -11,6 +11,7 @@ void IssueAttackOrder(GameState& g, EntityId victim);
 int IssueStopOrder(GameState& g);
 int IssueHoldOrder(GameState& g);
 int IssueAttackMoveOrder(GameState& g, float wx, float wy);
+inline constexpr float kMoveMarkerTime = 0.8f;
 void IssueSmartOrder(GameState& g, float wx, float wy);
 std::vector<EntityId> SelectedWorkerIds(const GameState& g);
 bool IssueBuildOrder(GameState& g, int typeIndex, int row, int col, PlaceResult* result = nullptr);

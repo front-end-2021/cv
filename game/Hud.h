@@ -23,11 +23,10 @@ enum class HudAction : std::uint8_t {
     SelectUnit,
     ToggleStats,
     ToggleSettings,
-    ToggleEdgeScroll,
-    ToggleFog,
-    ToggleDebug
+    ScrollSpeed,
+    ToggleFog
 };
-enum class HudButtonKind : std::uint8_t { Command, Group, UnitIcon, QueueIcon, HeaderButton, SettingToggle };
+enum class HudButtonKind : std::uint8_t { Command, Group, UnitIcon, QueueIcon, HeaderButton, SettingToggle, SettingSlider };
 struct HudButton {
     HudButtonKind kind = HudButtonKind::Command;
     HudAction action = HudAction::None;
@@ -69,5 +68,12 @@ std::string HudFormatTime(int totalSeconds);
 std::vector<std::pair<std::string, std::string>> HudStatsRows(const GameState& g);
 bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bool shift);
 bool HandleHudRightClick(GameState& g, int windowW, int windowH, float x, float y);
+// Thanh trượt trong bảng Settings: phần rãnh để click/kéo nằm ở nửa dưới của hàng.
+SDL_FRect HudSliderTrack(const HudButton& slider);
+float ScrollSpeedAt(const SDL_FRect& track, float x);
+std::string ScrollSpeedLabel(float speed);
+// Đang kéo thanh trượt (giữ chuột trái) thì cập nhật giá trị theo chuột; nhả chuột thì gọi EndHudSliderDrag.
+void UpdateHudSliderDrag(GameState& g, int windowW, int windowH, float mouseX);
+void EndHudSliderDrag(GameState& g);
 std::string HudUnitStatus(const Unit& u);
 void DrawHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH);

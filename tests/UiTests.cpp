@@ -1155,53 +1155,77 @@ TEST(MainBase, ADestroyedTownhallIsNoLongerTheBase) {
     EXPECT_TRUE(FindMainBase(g) == nullptr);
 }
 
-TEST(HomeKey, TheCameraCentersOnTheMainBase) {
-    GameState g = BigViewGame();
-    Prebuilt(g, "Townhall", 20, 30);    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
-    ExpectCameraCenteredOn(g, 2016, 1376);
-    EXPECT_EQ(g.noticeTimer, 0.0f);}
-
-TEST(HomeKey, TheCameraJumpsBackFromFarAwayAndHonoursTheHudStrip) {
+TEST(HomeKey, OnlySelectsTheCameraWaitsForSpace) {
     GameState g = BigViewGame();
     Prebuilt(g, "Townhall", 20, 30);
     g.camera.x = 10.0f;
     g.camera.y = 10.0f;
-    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
-    EXPECT_NEAR(g.camera.y, 1376.0f - (static_cast<float>(kH) - kHudPanelHeight) * 0.5f, 0.01);
+    EXPECT_TRUE(HandleHomeKey(g));
+    EXPECT_NEAR(g.camera.x, 10.0f, 0.01);
+    EXPECT_NEAR(g.camera.y, 10.0f, 0.01);
+    EXPECT_EQ(g.noticeTimer, 0.0f);
+    StepFrame(g, true);
     ExpectCameraCenteredOn(g, 2016, 1376);
 }
 
-TEST(HomeKey, NearTheMapCornerTheCameraIsClamped) {
+TEST(HomeKey, SpaceNearTheMapCornerClampsTheCamera) {
     GameState g = BigViewGame();
     Prebuilt(g, "Townhall", 2, 2);    g.camera.x = 2000.0f;
     g.camera.y = 1500.0f;
-    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
+    EXPECT_TRUE(HandleHomeKey(g));
+    StepFrame(g, true);
     EXPECT_NEAR(g.camera.x, 0.0f, 0.01);
-    EXPECT_NEAR(g.camera.y, 0.0f, 0.01);
+    ExpectCameraCenteredOn(g, 2 * 64.0f + 96.0f, 2 * 64.0f + 96.0f);
 }
 
-TEST(HomeKey, WorksInATinyWindow) {
+TEST(HomeKey, SpaceWorksInATinyWindow) {
     GameState g = BigViewGame();
     Prebuilt(g, "Townhall", 20, 30);
-    EXPECT_TRUE(HandleHomeKey(g, 320, 200));
+    EXPECT_TRUE(HandleHomeKey(g));
+    StepFrame(g, true, 320, 200);
     ExpectCameraCenteredOn(g, 2016, 1376, 320, 200);
 }
 
-TEST(HomeKey, OnlyTheCameraMovesSelectionAndModesStay) {
+TEST(HomeKey, SelectsTheTownhallAndLeavesModes) {
     GameState g = BigViewGame(500);
-    Prebuilt(g, "Townhall", 20, 30);
+    const EntityId town = Prebuilt(g, "Townhall", 20, 30).id;
     const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
     const EntityId s = SpawnAt(g, 300, 100);
     SelectOnly(g, { w, s });
     g.attackMoveArmed = true;
-    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
-    EXPECT_TRUE(Sel(g, w) && Sel(g, s));
-    EXPECT_TRUE(g.attackMoveArmed);    g.attackMoveArmed = false;
+    EXPECT_TRUE(HandleHomeKey(g));
+    EXPECT_FALSE(Sel(g, w) || Sel(g, s));
+    EXPECT_TRUE(g.FindBuilding(town)->selected);
+    EXPECT_FALSE(g.attackMoveArmed);
     SelectOnly(g, { w });
     ASSERT_TRUE(BeginPlacement(g, 1));
-    EXPECT_TRUE(HandleHomeKey(g, kW, kH));    EXPECT_TRUE(g.placement.active);
-    EXPECT_EQ(g.placement.buildingType, 1);
-    EXPECT_TRUE(Sel(g, w));
+    EXPECT_TRUE(HandleHomeKey(g));
+    EXPECT_FALSE(g.placement.active);
+    EXPECT_TRUE(g.FindBuilding(town)->selected);
+}
+
+TEST(HomeKey, RepeatedPressesCycleTownhallsByDescendingId) {
+    GameState g = BigViewGame(1000);
+    const EntityId a = Prebuilt(g, "Townhall", 4, 4).id;
+    Prebuilt(g, "House", 10, 10);
+    const EntityId b = Prebuilt(g, "Townhall", 20, 30).id;
+    Foundation(g, "Townhall", 12, 20);
+    const EntityId c = Prebuilt(g, "Townhall", 4, 30).id;
+    Prebuilt(g, "Townhall", 20, 4, Team::Enemy);
+    ASSERT_TRUE(a < b && b < c);
+    auto selectedOnly = [&](EntityId id) {
+        for (const auto& bd : g.buildings) if (bd.selected != (bd.id == id)) return false;
+        return true;
+    };
+    const EntityId order[] = { c, b, a, c, b };
+    for (EntityId want : order) {
+        ASSERT_TRUE(HandleHomeKey(g));
+        EXPECT_TRUE(selectedOnly(want)) << want;
+    }
+    SelectOnlyBuilding(g, a);
+    g.FindBuilding(b)->selected = true;
+    ASSERT_TRUE(HandleHomeKey(g));
+    EXPECT_TRUE(selectedOnly(c));
 }
 
 TEST(HomeKey, WithoutAMainBaseTheCameraStaysAndThePlayerIsTold) {
@@ -1210,7 +1234,7 @@ TEST(HomeKey, WithoutAMainBaseTheCameraStaysAndThePlayerIsTold) {
     Prebuilt(g, "House", 8, 8);
     g.camera.x = 300.0f;
     g.camera.y = 200.0f;
-    EXPECT_FALSE(HandleHomeKey(g, kW, kH));
+    EXPECT_FALSE(HandleHomeKey(g));
     EXPECT_NEAR(g.camera.x, 300.0f, 0.01);
     EXPECT_NEAR(g.camera.y, 200.0f, 0.01);
     EXPECT_GT(g.noticeTimer, 0.0f);
@@ -1220,18 +1244,105 @@ TEST(HomeKey, WithoutAMainBaseTheCameraStaysAndThePlayerIsTold) {
 TEST(HomeKey, AfterTheMainBaseIsLostItSaysSo) {
     GameState g = BigViewGame();
     const EntityId town = Prebuilt(g, "Townhall", 20, 30).id;
-    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
+    EXPECT_TRUE(HandleHomeKey(g));
     ASSERT_TRUE(DestroyBuilding(g, town));
     g.camera.x = 5.0f;
-    EXPECT_FALSE(HandleHomeKey(g, kW, kH));
+    EXPECT_FALSE(HandleHomeKey(g));
     EXPECT_NEAR(g.camera.x, 5.0f, 0.01);
 }
 
-TEST(HomeKey, AFoundationOfANewTownhallCountsWhenThereIsNothingElse) {
+TEST(HomeKey, AFoundationIsNotSelected) {
     GameState g = BigViewGame(1000);
-    Foundation(g, "Townhall", 20, 30);
-    EXPECT_TRUE(HandleHomeKey(g, kW, kH));
-    ExpectCameraCenteredOn(g, 2016, 1376);
+    const EntityId f = Foundation(g, "Townhall", 20, 30).id;
+    EXPECT_FALSE(HandleHomeKey(g));
+    EXPECT_FALSE(g.FindBuilding(f)->selected);
+}
+
+TEST(DeleteKey, DestroysSelectedPlayerUnitsAndBuildings) {
+    GameState g = MakeGame(500);
+    const EntityId s1 = SpawnAt(g, 100, 100), s2 = SpawnAt(g, 300, 100), keep = SpawnAt(g, 500, 100);
+    SelectOnly(g, { s1, s2 });
+    HandleDeleteKey(g);
+    EXPECT_FALSE(U(g, s1).IsAlive());
+    EXPECT_FALSE(U(g, s2).IsAlive());
+    EXPECT_TRUE(U(g, keep).IsAlive());
+    EXPECT_FALSE(HasPlayerSelection(g));
+    EXPECT_NE(g.notice.find("2 units"), std::string::npos) << g.notice;
+    RunSteps(g, 5 * kTickRate);
+    EXPECT_TRUE(g.FindUnit(s1) == nullptr || g.FindUnit(s1)->IsGone());
+
+    const EntityId house = Prebuilt(g, "House", 8, 8).id;
+    SelectOnlyBuilding(g, house);
+    HandleDeleteKey(g);
+    EXPECT_TRUE(g.FindBuilding(house) == nullptr);
+    EXPECT_TRUE(g.map.IsWalkableTile(8, 8));
+
+    const int gold = g.Gold(Team::Player);
+    const EntityId f = Foundation(g, "Barracks", 4, 4).id;
+    const int afterPlace = g.Gold(Team::Player);
+    ASSERT_LT(afterPlace, gold);
+    SelectOnlyBuilding(g, f);
+    HandleDeleteKey(g);
+    EXPECT_TRUE(g.FindBuilding(f) == nullptr);
+    EXPECT_GT(g.Gold(Team::Player), afterPlace);
+}
+
+TEST(DeleteKey, LeavesEnemiesAloneAndCancelsPlacement) {
+    GameState g = MakeGame(500);
+    const EntityId foe = Spawn(g, Team::Enemy, Center(8, 12));
+    U(g, foe).selected = true;
+    HandleDeleteKey(g);
+    EXPECT_TRUE(U(g, foe).IsAlive());
+    const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
+    SelectOnly(g, { w });
+    ASSERT_TRUE(BeginPlacement(g, 1));
+    HandleDeleteKey(g);
+    EXPECT_FALSE(g.placement.active);
+    EXPECT_TRUE(U(g, w).IsAlive());
+}
+
+TEST(MoveMarker, RightClickPutsTheMarkerExactlyAtTheClickEvenOnWalls) {
+    GameState g = MakeGame();
+    const EntityId s = SpawnAt(g, 100, 100);
+    SelectOnly(g, { s });
+    EXPECT_EQ(g.moveMarkerTimer, 0.0f);
+    const float wx = -50.0f, wy = 123.4f;
+    IssueSmartOrder(g, wx, wy);
+    EXPECT_GT(g.moveMarkerTimer, 0.0f);
+    EXPECT_EQ(g.moveMarkerX, wx);
+    EXPECT_EQ(g.moveMarkerY, wy);
+    Input in;
+    static bool keys[512] = {};
+    in.keys = keys;
+    for (int i = 0; i < 10; ++i) UpdateGameFrame(g, in, 0.1f, kW, kH);
+    EXPECT_EQ(g.moveMarkerTimer, 0.0f);
+    DeselectAll(g);
+    IssueSmartOrder(g, 300.0f, 300.0f);
+    EXPECT_EQ(g.moveMarkerTimer, 0.0f);
+}
+
+TEST(Inspect, ExploredResourceUnderFogCannotBeClickedOrGathered) {
+    GameState g = MakeGame();
+    const EntityId w = Spawn(g, Team::Player, Center(1, 1), "Worker");
+    const ResourceNode& n = g.AddResource(12, 20, 300, ResourceKind::Gold);
+    const EntityId res = n.id;
+    const float rx = n.fp.CenterX(), ry = n.fp.CenterY();
+    ResetFog(g);
+    SetFogEnabled(g, true);
+    for (auto& cell : g.fog.cells) cell = FogState::Explored;
+    ASSERT_TRUE(IsFootprintExplored(g, n.fp));
+    ASSERT_FALSE(IsFootprintVisible(g, n.fp));
+    Click(g, rx, ry, false);
+    EXPECT_EQ(g.inspectedId, kNoEntity);
+    EXPECT_TRUE(FindResourceAt(g, rx, ry) == nullptr);
+    SelectOnly(g, { w });
+    IssueSmartOrder(g, rx, ry);
+    EXPECT_NE(U(g, w).job.target, res);
+    for (auto& cell : g.fog.cells) cell = FogState::Visible;
+    EXPECT_TRUE(FindResourceAt(g, rx, ry) != nullptr);
+    DeselectAll(g);
+    Click(g, rx, ry, false);
+    EXPECT_EQ(g.inspectedId, res);
 }
 
 TEST(Hotkeys, NormalModeKeysAreAllDistinct) {
@@ -1914,7 +2025,7 @@ TEST(UiStress, RandomSelectionGroupsAndHudClicks) {
             case 10: RunSteps(g, rng.Int(1, 40)); break;
             case 11: if (rng.Chance(30)) HandleBuildKey(g); else if (rng.Chance(30)) HandleCancelKey(g); break;
             case 12: IssueSmartOrder(g, mx, my); break;
-            case 13: HandleHomeKey(g, w, h); break;
+            case 13: HandleHomeKey(g); break;
             case 14: StepFrame(g, true, w, h); break;            }
             const std::string bad = CheckInvariants(g);
             ASSERT_TRUE(bad.empty()) << "seed " << seed << " step " << step << ": " << bad;
@@ -2855,12 +2966,12 @@ TEST(HudHeaderLayout, StatsAndSettingsDropDownBelowTheHeaderAndNeverOverlapThePa
         EXPECT_FALSE(Overlaps(t.settingsPanel, t.panel)) << sz.w;
         int toggles = 0;
         for (size_t i = 0; i < t.headerButtons.size(); ++i) {
-            if (t.headerButtons[i].kind != HudButtonKind::SettingToggle) continue;
+            if (t.headerButtons[i].kind != HudButtonKind::SettingToggle && t.headerButtons[i].kind != HudButtonKind::SettingSlider) continue;
             ++toggles;
             EXPECT_TRUE(InsideRect(t.settingsPanel, t.headerButtons[i].rect)) << sz.w;
             for (size_t j = i + 1; j < t.headerButtons.size(); ++j) EXPECT_FALSE(Overlaps(t.headerButtons[i].rect, t.headerButtons[j].rect)) << sz.w;
         }
-        EXPECT_EQ(toggles, 3);
+        EXPECT_EQ(toggles, 2);
     }
 }
 
@@ -2942,32 +3053,76 @@ TEST(HudHeaderClick, ClickingTheHeaderLeavesTheSelectionAndTheBottomPanelAlone) 
 TEST(HudHeaderClick, ANewMatchClosesSettingsButKeepsStatsAndTheChosenSettings) {
     GameState g = MakeGame();
     g.statsOpen = true;
-    g.edgeScroll = false;
+    g.scrollSpeed = 300.0f;
+    g.scrollSpeedDragging = true;
     InitializeWorld(g);
     EXPECT_TRUE(g.statsOpen);
-    EXPECT_FALSE(g.edgeScroll);
+    EXPECT_EQ(g.scrollSpeed, 300.0f);
+    EXPECT_FALSE(g.scrollSpeedDragging);
     g.statsOpen = false;
     g.settingsOpen = true;
     InitializeWorld(g);
     EXPECT_FALSE(g.settingsOpen);
 }
 
-TEST(HudSettings, EdgeScrollingToggleFlipsTheFlagAndItsLabel) {
+TEST(HudSettings, EdgeScrollSliderSetsTheSpeedFromZeroToTheMaximum) {
     GameState g = MakeGame();
     g.settingsOpen = true;
     HudLayout L = BuildHudLayout(g, kW, kH);
-    const HudButton* row = FindHeaderButton(L, HudAction::ToggleEdgeScroll);
+    const HudButton* row = FindHeaderButton(L, HudAction::ScrollSpeed);
     ASSERT_TRUE(row != nullptr);
-    EXPECT_EQ(row->sub, "On");
-    EXPECT_TRUE(row->active);
-    EXPECT_TRUE(ClickHeaderButton(g, HudAction::ToggleEdgeScroll));
-    EXPECT_FALSE(g.edgeScroll);
+    EXPECT_EQ(row->kind, HudButtonKind::SettingSlider);
+    EXPECT_EQ(g.scrollSpeed, kDefaultScrollSpeed);
+    EXPECT_EQ(row->sub, "700");
+    const SDL_FRect track = HudSliderTrack(*row);
+    ASSERT_GT(track.w, 0.0f);
+    EXPECT_TRUE(InsideRect(row->rect, track));
+    const float midY = track.y + track.h * 0.5f;
+
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, track.x - 3.0f, midY, false));
+    EndHudSliderDrag(g);
+    EXPECT_EQ(g.scrollSpeed, kMinScrollSpeed);
     L = BuildHudLayout(g, kW, kH);
-    row = FindHeaderButton(L, HudAction::ToggleEdgeScroll);
-    ASSERT_TRUE(row != nullptr);
-    EXPECT_EQ(row->sub, "Off");
-    EXPECT_FALSE(row->active);
-    EXPECT_TRUE(g.settingsOpen);}
+    EXPECT_EQ(FindHeaderButton(L, HudAction::ScrollSpeed)->sub, "100");
+
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, track.x + track.w + 3.0f, midY, false));
+    EndHudSliderDrag(g);
+    EXPECT_EQ(g.scrollSpeed, kMaxScrollSpeed);
+
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, track.x + track.w * 0.5f, midY, false));
+    EndHudSliderDrag(g);
+    EXPECT_NEAR(g.scrollSpeed, (kMinScrollSpeed + kMaxScrollSpeed) * 0.5f, kScrollSpeedStep);
+    EXPECT_EQ(std::fmod(g.scrollSpeed, kScrollSpeedStep), 0.0f);
+    EXPECT_TRUE(g.settingsOpen);
+}
+
+TEST(HudSettings, DraggingTheSliderFollowsTheMouseUntilReleased) {
+    GameState g = MakeGame();
+    g.settingsOpen = true;
+    const SDL_FRect track = HudSliderTrack(*FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ScrollSpeed));
+    const float midY = track.y + track.h * 0.5f;
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, track.x + track.w * 0.2f, midY, false));
+    EXPECT_TRUE(g.scrollSpeedDragging);
+    Input in = NoInput();
+    in.mouseX = track.x + track.w + 50.0f;
+    in.mouseY = midY + 200.0f;
+    UpdateGameFrame(g, in, 0.0f, kW, kH);
+    EXPECT_EQ(g.scrollSpeed, kMaxScrollSpeed);
+    EndHudSliderDrag(g);
+    in.mouseX = track.x;
+    UpdateGameFrame(g, in, 0.0f, kW, kH);
+    EXPECT_EQ(g.scrollSpeed, kMaxScrollSpeed);
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, track.x + track.w * 0.5f, midY, false));
+    g.settingsOpen = false;
+    UpdateGameFrame(g, in, 0.0f, kW, kH);
+    EXPECT_FALSE(g.scrollSpeedDragging);
+}
+
+TEST(HudSettings, ThereIsNoDebugToggleAnyMore) {
+    GameState g = MakeGame();
+    g.settingsOpen = true;
+    for (const auto& b : BuildHudLayout(g, kW, kH).headerButtons) EXPECT_NE(b.label, "Debug info");
+}
 
 TEST(HudSettings, FogToggleSwitchesTheFogOfWar) {
     GameState g = MakeGame();
@@ -2981,21 +3136,11 @@ TEST(HudSettings, FogToggleSwitchesTheFogOfWar) {
     EXPECT_FALSE(g.fog.enabled);
 }
 
-TEST(HudSettings, DebugToggleSwitchesTheDebugOverlay) {
-    GameState g = MakeGame();
-    g.settingsOpen = true;
-    EXPECT_FALSE(g.debugMode);
-    ClickHeaderButton(g, HudAction::ToggleDebug);
-    EXPECT_TRUE(g.debugMode);
-    ClickHeaderButton(g, HudAction::ToggleDebug);
-    EXPECT_FALSE(g.debugMode);
-}
-
 TEST(HudSettings, ClickingTheEmptyPartOfThePanelIsConsumedAndChangesNothing) {
     GameState g = MakeGame();
     g.settingsOpen = true;
     const HudLayout L = BuildHudLayout(g, kW, kH);
-    EXPECT_TRUE(HandleHudClick(g, kW, kH, L.settingsPanel.x + 2.0f, L.settingsPanel.y + 2.0f, false));    EXPECT_TRUE(g.edgeScroll);
+    EXPECT_TRUE(HandleHudClick(g, kW, kH, L.settingsPanel.x + 2.0f, L.settingsPanel.y + 2.0f, false));    EXPECT_EQ(g.scrollSpeed, kDefaultScrollSpeed);
     EXPECT_FALSE(g.fog.enabled);
     EXPECT_FALSE(g.debugMode);
     EXPECT_TRUE(g.settingsOpen);
@@ -3122,7 +3267,7 @@ TEST(HeaderCamera, TheMinimapFrameCoversExactlyTheStripBetweenHeaderAndPanel) {
     EXPECT_NEAR(got.h, want.h, 0.01);
 }
 
-TEST(HeaderCamera, TheMouseScrollsAtTheEdgeUnlessEdgeScrollingIsOff) {
+TEST(HeaderCamera, TheMouseScrollsAtTheEdgeAtTheChosenSpeedNeverBelowTheMinimum) {
     GameState g = BigViewGame();
     Input in = NoInput();
     in.mouseInWindow = true;
@@ -3131,14 +3276,17 @@ TEST(HeaderCamera, TheMouseScrollsAtTheEdgeUnlessEdgeScrollingIsOff) {
     g.camera.x = 500.0f;
     g.camera.y = 500.0f;
     UpdateGameFrame(g, in, 0.1f, kW, kH);
-    EXPECT_LT(g.camera.x, 500.0f);    g.camera.x = 500.0f;
-    g.edgeScroll = false;
+    EXPECT_NEAR(g.camera.x, 500.0f - kDefaultScrollSpeed * 0.1f, 0.01);    g.camera.x = 500.0f;
+    g.scrollSpeed = 2000.0f;
     UpdateGameFrame(g, in, 0.1f, kW, kH);
-    EXPECT_NEAR(g.camera.x, 500.0f, 0.01);}
+    EXPECT_NEAR(g.camera.x, 300.0f, 0.01);    g.camera.x = 500.0f;
+    g.scrollSpeed = 0.0f;
+    UpdateGameFrame(g, in, 0.1f, kW, kH);
+    EXPECT_EQ(g.scrollSpeed, kMinScrollSpeed);
+    EXPECT_NEAR(g.camera.x, 500.0f - kMinScrollSpeed * 0.1f, 0.01);}
 
-TEST(HeaderCamera, ArrowKeysStillScrollWhenEdgeScrollingIsOff) {
+TEST(HeaderCamera, ArrowKeysUseTheSameSpeedAsTheMouseAtTheEdge) {
     GameState g = BigViewGame();
-    g.edgeScroll = false;
     static bool keys[512] = {};
     keys[SDL_SCANCODE_RIGHT] = true;
     Input in;
@@ -3146,10 +3294,13 @@ TEST(HeaderCamera, ArrowKeysStillScrollWhenEdgeScrollingIsOff) {
     in.mouseInWindow = true;
     in.mouseX = 640.0f;
     in.mouseY = 360.0f;
-    g.camera.x = 500.0f;
-    UpdateGameFrame(g, in, 0.1f, kW, kH);
+    for (float speed : { kDefaultScrollSpeed, 2000.0f, kMinScrollSpeed }) {
+        g.scrollSpeed = speed;
+        g.camera.x = 500.0f;
+        UpdateGameFrame(g, in, 0.1f, kW, kH);
+        EXPECT_NEAR(g.camera.x, 500.0f + speed * 0.1f, 0.01) << speed;
+    }
     keys[SDL_SCANCODE_RIGHT] = false;
-    EXPECT_GT(g.camera.x, 500.0f);
 }
 
 TEST(HeaderCamera, TheMouseOverTheHeaderButtonsDoesNotScrollTheMap) {
@@ -3556,4 +3707,20 @@ TEST(RestartKey, RestartsOnceTheMatchHasEnded) {
         EXPECT_EQ(g.result, MatchResult::Playing);
         EXPECT_EQ(g.tickCount, 0u);
     }
+}
+
+TEST(DebugFps, CountsFramesOverHalfASecondWindow) {
+    GameState g = MakeGame();
+    EXPECT_EQ(g.fps, 0.0f);
+    int frames = 0;
+    while (g.fps == 0.0f && frames < 40) { UpdateFpsCounter(g, 1.0f / 60.0f); ++frames; }
+    EXPECT_GE(frames, 30);
+    EXPECT_NEAR(g.fps, 60.0f, 0.5f);
+    EXPECT_EQ(g.fpsFrames, 0);
+    for (int i = 0; i < 3; ++i) UpdateFpsCounter(g, 0.2f);
+    EXPECT_NEAR(g.fps, 5.0f, 0.01f);
+    UpdateFpsCounter(g, 1.0f);
+    EXPECT_NEAR(g.fps, 1.0f, 0.01f);
+    g.debugMode = true;
+    RenderGame(nullptr, g, kW, kH);
 }

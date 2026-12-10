@@ -186,15 +186,12 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             return SDL_APP_CONTINUE;
 
         if (key == SDLK_B) { HandleBuildKey(g); return SDL_APP_CONTINUE; }
-        if (key == SDLK_DELETE || key == SDLK_BACKSPACE) { HandleCancelKey(g); return SDL_APP_CONTINUE; }
+        if (key == SDLK_BACKSPACE) { HandleCancelKey(g); return SDL_APP_CONTINUE; }
         if (key == SDLK_S) { HandleStopKey(g); return SDL_APP_CONTINUE; }
         if (key == static_cast<SDL_Keycode>(kHoldHotkey)) { HandleHoldKey(g); return SDL_APP_CONTINUE; }
         if (key == SDLK_A) { HandleAttackMoveKey(g); return SDL_APP_CONTINUE; }
         if (key == static_cast<SDL_Keycode>(kHomeHotkey)) {
-            int ww = 0, wh = 0;
-            SDL_GetWindowSize(app->window, &ww, &wh);
-            DeselectAll(g);
-            HandleHomeKey(g, ww, wh);
+            HandleHomeKey(g);
             return SDL_APP_CONTINUE;
         }
         if (key == SDLK_TAB) {
@@ -214,6 +211,10 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             else HandleNumberKey(g, number);
             return SDL_APP_CONTINUE;
         }
+    }
+    if (event->type == SDL_EVENT_KEY_UP && event->key.key == SDLK_DELETE) {
+        HandleDeleteKey(g);
+        return SDL_APP_CONTINUE;
     }
     if (event->type == SDL_EVENT_KEY_UP && event->key.key == SDLK_BACKSLASH) {
         g.debugMode = !g.debugMode;
@@ -249,6 +250,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             if (event->button.button == SDL_BUTTON_LEFT) {
                 EndSelection(g);
                 EndMinimapDrag(g);
+                EndHudSliderDrag(g);
             } else if (event->button.button == SDL_BUTTON_RIGHT) {
                 if (g.placement.active) {
                     CancelPlacement(g);

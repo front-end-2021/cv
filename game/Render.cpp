@@ -7,6 +7,7 @@
 #include "game/Construction.h"
 #include "game/Fog.h"
 #include "game/Hud.h"
+#include "game/Orders.h"
 #include "game/Selection.h"
 #include "entity/Team.h"
 namespace {
@@ -59,16 +60,14 @@ namespace {
             }
         }
     }
-    void RenderMoveMarkers(SDL_Renderer* r, const GameState& g, float camX, float camY) {
-        for (const auto& p : g.units) {
-            if (p.path.empty() || !p.IsAlive()) continue;
-            if (p.HasTarget() || p.team != Team::Player || p.IsAttackMoving()) continue;
-            const float gx = p.path.back().x - camX;
-            const float gy = p.path.back().y - camY;
-            SDL_SetRenderDrawColor(r, 100, 255, 120, 230);
-            SDL_RenderLine(r, gx - 5.0f, gy, gx + 5.0f, gy);
-            SDL_RenderLine(r, gx, gy - 5.0f, gx, gy + 5.0f);
-        }
+    void RenderMoveMarker(SDL_Renderer* r, const GameState& g, float camX, float camY) {
+        if (g.moveMarkerTimer <= 0.0f) return;
+        const float gx = g.moveMarkerX - camX;
+        const float gy = g.moveMarkerY - camY;
+        const float fade = std::clamp(g.moveMarkerTimer / kMoveMarkerTime, 0.0f, 1.0f);
+        SDL_SetRenderDrawColor(r, 100, 255, 120, static_cast<Uint8>(230.0f * fade));
+        SDL_RenderLine(r, gx - 5.0f, gy, gx + 5.0f, gy);
+        SDL_RenderLine(r, gx, gy - 5.0f, gx, gy + 5.0f);
     }
     void RenderAttackMoveMarkers(SDL_Renderer* r, const GameState& g, float camX, float camY) {
         SDL_SetRenderDrawColor(r, 255, 90, 70, 230);
@@ -272,7 +271,8 @@ namespace {
         const float worldMouseY = mouseY + g.camera.y;
         const int tileCol = static_cast<int>(std::floor(worldMouseX / g.map.tileSize));
         const int tileRow = static_cast<int>(std::floor(worldMouseY / g.map.tileSize));
-        std::string debugText = "Tile: (" + std::to_string(tileCol) + ", " + std::to_string(tileRow) + ")";
+        std::string debugText = "FPS: " + std::to_string(static_cast<int>(std::lround(g.fps)));
+        debugText += " | Tile: (" + std::to_string(tileCol) + ", " + std::to_string(tileRow) + ")";
         if (tileCol >= 0 && tileCol < g.map.cols && tileRow >= 0 && tileRow < g.map.rows) {
             debugText += " | World: (" +
                 std::to_string(static_cast<int>(worldMouseX)) + ", " +
@@ -301,7 +301,7 @@ void RenderGame(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     RenderInspectHealthBar(r, g, camX, camY);
     RenderProjectiles(r, g, camX, camY);
     RenderFog(r, g, camX, camY, windowW, windowH);
-    RenderMoveMarkers(r, g, camX, camY);
+    RenderMoveMarker(r, g, camX, camY);
     RenderRallyPoints(r, g, camX, camY);
     RenderAttackMoveMarkers(r, g, camX, camY);
     RenderAlertMarkers(r, g, camX, camY, windowW, windowH);

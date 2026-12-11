@@ -96,8 +96,23 @@ TEST(Sight, AnEmptyMapHasNothingToBlockAndPointsJustOutsideAreClamped) {
 TEST(SightDiagonal, TwoBlockersTouchingAtACornerBlockTheDiagonalLine) {
     TileMap m = MakeMap(8, 8);
     SetTile(m, 3, 4, Tile::Rock);
-    SetTile(m, 4, 3, Tile::Rock);    EXPECT_FALSE(Sees(m, 3, 3, 4, 4));
-    EXPECT_FALSE(Sees(m, 4, 4, 3, 3));}
+    SetTile(m, 4, 3, Tile::Rock);    EXPECT_FALSE(Sees(m, 2, 2, 5, 5));
+    EXPECT_FALSE(Sees(m, 3, 3, 5, 5));
+    EXPECT_FALSE(Sees(m, 5, 5, 3, 3));}
+
+TEST(SightDiagonal, InTheCornerOfTwoDiagonalTreesTheUnitStillSeesOneTile) {
+    TileMap m = MakeMap(8, 8);
+    m.SetFootprintBlocksSight(3, 4, 1, 1, true);  // hai cây đứng chéo sát nhau
+    m.SetFootprintBlocksSight(4, 3, 1, 1, true);
+    ASSERT_TRUE(m.BlocksSight(3, 4));
+    EXPECT_TRUE(Sees(m, 3, 3, 4, 4)) << "ô chéo ngay sau khe";
+    EXPECT_TRUE(Sees(m, 4, 4, 3, 3));
+    // đứng lệch về phía góc trong ô (3,3)
+    EXPECT_TRUE(sight::HasSightLine(m, 3.0f * kTile + 60.0f, 3.0f * kTile + 60.0f, CX(4), CY(4)));
+    EXPECT_TRUE(sight::HasSightLine(m, 3.0f * kTile + 10.0f, 3.0f * kTile + 10.0f, CX(4), CY(4)));
+    EXPECT_FALSE(Sees(m, 3, 3, 5, 5)) << "chỉ 1 ô, xa hơn vẫn bị che";
+    EXPECT_FALSE(Sees(m, 3, 3, 5, 4));
+}
 
 TEST(SightDiagonal, ALoneBlockerLetsTheLineGrazeItsCorner) {
     TileMap m = MakeMap(8, 8);

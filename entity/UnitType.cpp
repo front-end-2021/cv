@@ -26,7 +26,7 @@ namespace {
             if (v > maxValue) return "'" + key + "' phai <= " + std::to_string(maxValue);
             field = v;
             return "";
-            };
+        };
         auto setFloat = [&](float& field, float minValue, bool strictlyAbove, float maxValue = std::numeric_limits<float>::infinity()) -> std::string {
             float v = 0.0f;
             if (!ParseFloat(value, v)) return "gia tri cua '" + key + "' phai la so";
@@ -36,7 +36,7 @@ namespace {
             if (v > maxValue) return "'" + key + "' phai <= " + std::to_string(static_cast<int>(maxValue));
             field = v;
             return "";
-            };
+        };
         if (key == "hp")       return setInt(t.hpMax, 1);
         if (key == "armor")    return setInt(t.armor, 0);
         if (key == "shield")   return setInt(t.shield, 0);
@@ -55,6 +55,8 @@ namespace {
         if (key == "buildspeed") return setInt(t.buildSpeed, 0);
         if (key == "carry")      return setInt(t.carry, 1);
         if (key == "projectile") return setFloat(t.projectileSpeed, 0.0f, false);
+        if (key == "huntrange")  return setFloat(t.huntRange, 0.0f, false);
+        if (key == "huntprojectile") return setFloat(t.huntProjectile, 0.0f, false);
         if (key == "food")       return setInt(t.food, 0);
         if (key == "decay")      return setFloat(t.foodDecay, 0.0f, false);
         if (key == "temper") {
@@ -107,12 +109,11 @@ bool UnitTypeTable::LoadFromStream(std::istream& in, std::string* error) {
     std::vector<UnitType> parsed;
     std::vector<std::string> seenKeys;
     std::string line;
-    int lineNo = 0;
-    int blockLine = 0;
+    int lineNo = 0, blockLine = 0;
     auto failAt = [&](int at, const std::string& why) {
         if (error) *error = "dong " + std::to_string(at) + ": " + why;
         return false;
-        };
+    };
     auto fail = [&](const std::string& why) { return failAt(lineNo, why); };
     while (std::getline(in, line)) {
         ++lineNo;
@@ -198,6 +199,8 @@ void UnitTypeTable::LoadBuiltInDefaults() {
     worker.trainTime = 8.0f;
     worker.buildSpeed = 100;
     worker.carry = 10;
+    worker.huntRange = 128.0f;
+    worker.huntProjectile = 420.0f;
     types_.push_back(worker);
     UnitType archer;
     archer.name = "Archer";

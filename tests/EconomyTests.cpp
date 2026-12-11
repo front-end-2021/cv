@@ -375,12 +375,12 @@ TEST(BuildingData, ParsesAFullFile) {
     EXPECT_EQ(k.cost, 250);
     EXPECT_FLOAT_EQ(k.buildTime, 45.5f);
     EXPECT_EQ(k.supply, 12);
-    EXPECT_TRUE(k.dropoff);
+    EXPECT_TRUE(k.IsDropoff());
     ASSERT_EQ(k.produces.size(), 3u);
     EXPECT_EQ(k.produces[0], "Worker");
     EXPECT_EQ(k.produces[1], "Soldier");
     EXPECT_EQ(k.produces[2], "Grunt");
-    const BuildingType& h = t.Get(t.IndexOf("Hut"));    EXPECT_FALSE(h.dropoff);
+    const BuildingType& h = t.Get(t.IndexOf("Hut"));    EXPECT_FALSE(h.IsDropoff());
     EXPECT_TRUE(h.produces.empty());
     EXPECT_EQ(h.supply, 0);
     EXPECT_EQ(t.IndexOf("Nope"), -1);
@@ -439,7 +439,7 @@ TEST(BuildingData, ShippedDataFilesAreConsistent) {
     EXPECT_GT(units.Get(units.IndexOf("Worker")).buildSpeed, 0);
     EXPECT_EQ(units.Get(units.IndexOf("Soldier")).buildSpeed, 0);
     bool dropoff = false, supply = false, trains = false;
-    for (const auto& b : buildings.All()) { dropoff |= b.dropoff; supply |= b.supply > 0; trains |= !b.produces.empty(); }
+    for (const auto& b : buildings.All()) { dropoff |= b.IsDropoff(); supply |= b.supply > 0; trains |= !b.produces.empty(); }
     EXPECT_TRUE(dropoff && supply && trains);
     BuildingTypeTable builtin;
     builtin.LoadBuiltInDefaults();
@@ -449,6 +449,11 @@ TEST(BuildingData, ShippedDataFilesAreConsistent) {
         EXPECT_EQ(buildings.Get(idx).cost, b.cost) << b.name;
         EXPECT_EQ(buildings.Get(idx).width, b.width) << b.name;
         EXPECT_EQ(buildings.Get(idx).supply, b.supply) << b.name;
+        EXPECT_EQ(buildings.Get(idx).woodCost, b.woodCost) << b.name;
+        EXPECT_EQ(buildings.Get(idx).accepts, b.accepts) << b.name;
+        EXPECT_EQ(buildings.Get(idx).prerequisites, b.prerequisites) << b.name;
+        EXPECT_EQ(buildings.Get(idx).DisplayName(), b.DisplayName()) << b.name;
+        EXPECT_EQ(idx, builtin.IndexOf(b.name)) << "cùng thứ tự để phím tắt khớp: " << b.name;
     }
 }
 
@@ -1142,4 +1147,234 @@ TEST(TrainCostResources, FormatCostSkipsZeroParts) {
     EXPECT_EQ(FormatCost(ResourceCost{ 3, 30, 30 }), std::string("3g 30f 30w"));
     EXPECT_EQ(FormatCost(ResourceCost{ 3, 0, 30 }), std::string("3g 30f"));
     EXPECT_EQ(FormatCost(ResourceCost{}), std::string("0g"));
+}
+
+namespace {
+    GameState WoodGame(int wood = 1000, int gold = 1000) {
+        GameState g = OpenGame(16, 24, gold);
+        g.Wood(Team::Player) = wood;
+        return g;
+    }
+    EntityId DepotChosenFor(GameState& g, EntityId worker) {
+        const float t = RunUntil(g, 30.0f, [&] { const Unit* u = g.FindUnit(worker); return u && u->job.returning && u->job.depot != kNoEntity; });
+        EXPECT_GE(t, 0.0f) << "thợ không mang hàng về kho nào";
+        const Unit* u = g.FindUnit(worker);
+        return u ? u->job.depot : kNoEntity;
+    }
+}
+
+TEST(WoodCosts, HouseAndTownhallCostWoodNotGold) {
+    GameState g = WoodGame();
+    const BuildingType& house = g.buildingTypes.Get(BuildIdx(g, "House"));
+    const BuildingType& hall = g.buildingTypes.Get(BuildIdx(g, "Townhall"));
+    EXPECT_EQ(house.woodCost, 35);    EXPECT_EQ(house.cost, 0);
+    EXPECT_EQ(hall.woodCost, 200);    EXPECT_EQ(hall.cost, 0);
+    PlaceResult r = PlaceResult::Ok;
+    ASSERT_NE(PlaceBuilding(g, BuildIdx(g, "House"), 2, 2, Team::Player, false, &r), nullptr);
+    EXPECT_EQ(g.Wood(Team::Player), 1000 - 35);
+    EXPECT_EQ(g.Gold(Team::Player), 1000);
+    ASSERT_NE(PlaceBuilding(g, BuildIdx(g, "Townhall"), 6, 6, Team::Player, false, &r), nullptr);
+    EXPECT_EQ(g.Wood(Team::Player), 1000 - 35 - 200);
+    EXPECT_EQ(g.Gold(Team::Player), 1000);
+}
+
+TEST(WoodCosts, WithoutEnoughWoodNothingIsBuiltOrSpent) {
+    GameState g = WoodGame(34);
+    PlaceResult r = PlaceResult::Ok;
+    EXPECT_EQ(PlaceBuilding(g, BuildIdx(g, "House"), 2, 2, Team::Player, false, &r), nullptr);
+    EXPECT_EQ(r, PlaceResult::NotEnoughWood);
+    EXPECT_STREQ(DescribePlaceResult(r), "Not enough wood");
+    EXPECT_EQ(g.Wood(Team::Player), 34);
+    EXPECT_TRUE(g.buildings.empty());
+    g.Wood(Team::Player) = 35;
+    EXPECT_NE(PlaceBuilding(g, BuildIdx(g, "House"), 2, 2, Team::Player, false, &r), nullptr);
+    EXPECT_EQ(g.Wood(Team::Player), 0);
+}
+
+TEST(WoodCosts, CancellingEarlyRefundsTheWood) {
+    GameState g = WoodGame(200);
+    Building* pit = PlaceBuilding(g, BuildIdx(g, "StoragePit"), 2, 2, Team::Player, false);
+    ASSERT_NE(pit, nullptr);
+    EXPECT_EQ(g.Wood(Team::Player), 80);
+    ResourceCost refunded;
+    ASSERT_TRUE(CancelConstruction(g, pit->id, &refunded));
+    EXPECT_EQ(refunded.wood, 90);
+    EXPECT_EQ(refunded.gold, 0);
+    EXPECT_EQ(g.Wood(Team::Player), 170);
+}
+
+TEST(StoragePit, CostsWoodAcceptsGoldWoodAndMeatAndHasHotkeyS) {
+    GameState g = WoodGame();
+    const int idx = BuildIdx(g, "StoragePit");
+    ASSERT_GE(idx, 0);
+    const BuildingType& t = g.buildingTypes.Get(idx);
+    EXPECT_EQ(t.DisplayName(), "Storage Pit");
+    EXPECT_EQ(t.woodCost, 120);    EXPECT_EQ(t.cost, 0);
+    EXPECT_EQ(t.accepts, kCargoGold | kCargoWood | kCargoMeat);
+    EXPECT_EQ(BuildingHotkeyLabel(idx), 'S');
+    const int granary = BuildIdx(g, "Granary");
+    ASSERT_GE(granary, 0);
+    EXPECT_EQ(g.buildingTypes.Get(granary).woodCost, 120);
+    EXPECT_EQ(g.buildingTypes.Get(granary).accepts, kCargoFruit);
+    EXPECT_EQ(BuildingHotkeyLabel(granary), 'G');
+    EXPECT_EQ(g.buildingTypes.Get(BuildIdx(g, "Townhall")).accepts, kCargoAll);
+}
+
+TEST(StoragePit, BarracksAndArcheryNeedAFinishedStoragePit) {
+    GameState g = WoodGame();
+    for (const char* type : { "Barracks", "Archery" }) {
+        PlaceResult r = PlaceResult::Ok;
+        EXPECT_EQ(PlaceBuilding(g, BuildIdx(g, type), 8, 8, Team::Player, false, &r), nullptr) << type;
+        EXPECT_EQ(r, PlaceResult::MissingPrerequisite) << type;
+        EXPECT_EQ(DescribePlacement(g, BuildIdx(g, type), Team::Player, r), "Requires a Storage Pit");
+        EXPECT_EQ(g.Gold(Team::Player), 1000) << "không trừ tiền";
+    }
+    Building* pit = PlaceBuilding(g, BuildIdx(g, "StoragePit"), 2, 2, Team::Player, false);
+    ASSERT_NE(pit, nullptr);
+    EXPECT_EQ(CheckBuildRequirements(g, BuildIdx(g, "Barracks"), Team::Player), PlaceResult::MissingPrerequisite) << "móng chưa xây xong chưa tính";
+    pit->AdvanceConstruction(1.0f);
+    ASSERT_TRUE(pit->complete);
+    EXPECT_EQ(CheckBuildRequirements(g, BuildIdx(g, "Barracks"), Team::Player), PlaceResult::Ok);
+    EXPECT_NE(PlaceBuilding(g, BuildIdx(g, "Barracks"), 8, 8, Team::Player, false), nullptr);
+    EXPECT_NE(PlaceBuilding(g, BuildIdx(g, "Archery"), 8, 14, Team::Player, false), nullptr);
+    EXPECT_EQ(CheckBuildRequirements(g, BuildIdx(g, "Barracks"), Team::Enemy), PlaceResult::MissingPrerequisite) << "kho của phe khác không tính";
+}
+
+TEST(StoragePit, MapBuildingsIgnoreThePrerequisite) {
+    GameState g = WoodGame(0, 0);
+    EXPECT_NE(PlaceBuilding(g, BuildIdx(g, "Barracks"), 8, 8, Team::Player, true), nullptr);
+}
+
+TEST(StoragePit, TheBuildMenuShowsWoodCostsAndGreysOutBarracksUntilThereIsAPit) {
+    GameState g = WoodGame();
+    const EntityId w = AddUnit(g, Team::Player, Center(5, 5), "Worker").id;
+    g.FindUnit(w)->selected = true;
+    ASSERT_TRUE(BeginPlacement(g, 0));
+    auto card = [&](const char* name) -> HudButton {
+        const int idx = BuildIdx(g, name);
+        for (const auto& b : BuildHudLayout(g, 1280, 720).buttons) if (b.action == HudAction::ChooseBuilding && b.arg == idx) return b;
+        ADD_FAILURE() << "no build button " << name;
+        return {};
+    };
+    EXPECT_EQ(card("StoragePit").label, "Storage Pit");
+    EXPECT_EQ(card("StoragePit").sub, "120w [S]");
+    EXPECT_EQ(card("Granary").sub, "120w [G]");
+    EXPECT_EQ(card("House").sub, "35w [E]");
+    EXPECT_EQ(card("Townhall").sub, "200w [N]");
+    EXPECT_TRUE(card("StoragePit").enabled);
+    EXPECT_FALSE(card("Barracks").enabled);
+    EXPECT_FALSE(card("Archery").enabled);
+    Prebuilt(g, "StoragePit", 12, 2);
+    EXPECT_TRUE(card("Barracks").enabled);
+    EXPECT_TRUE(card("Archery").enabled);
+    g.Wood(Team::Player) = 100;
+    EXPECT_FALSE(card("StoragePit").enabled) << "không đủ gỗ";
+}
+
+TEST(Dropoff, WoodGoesToTheNearStoragePitAndFruitSkipsIt) {
+    GameState g = WoodGame();
+    const EntityId hall = Prebuilt(g, "Townhall", 1, 1).id;
+    const EntityId pit = Prebuilt(g, "StoragePit", 10, 18).id;
+    g.AddResource(13, 20, 100, ResourceKind::Wood);
+    Unit& w = AddUnit(g, Team::Player, Center(13, 19), "Worker");
+    const EntityId worker = w.id;
+    OrderGather(w, g.resources.back().id);
+    EXPECT_EQ(DepotChosenFor(g, worker), pit);
+    ASSERT_GE(RunUntil(g, 20.0f, [&] { return g.Wood(Team::Player) > 1000; }), 0.0f);
+
+    GameState f = WoodGame();
+    const EntityId hall2 = Prebuilt(f, "Townhall", 1, 1).id;
+    Prebuilt(f, "StoragePit", 10, 18);
+    f.AddResource(13, 20, 100, ResourceKind::Food);
+    Unit& picker = AddUnit(f, Team::Player, Center(13, 19), "Worker");
+    const EntityId pickerId = picker.id;
+    OrderGather(picker, f.resources.back().id);
+    EXPECT_EQ(DepotChosenFor(f, pickerId), hall2) << "kho gỗ không nhận quả: mang về Townhall";
+    (void)hall;
+}
+
+TEST(Dropoff, FruitGoesToTheGranaryAndMeatToTheStoragePit) {
+    GameState g = WoodGame();
+    Prebuilt(g, "Townhall", 1, 1);
+    const EntityId granary = Prebuilt(g, "Granary", 10, 18).id;
+    const EntityId pit = Prebuilt(g, "StoragePit", 10, 12).id;
+    g.AddResource(13, 19, 100, ResourceKind::Food);
+    Unit& a = AddUnit(g, Team::Player, Center(13, 18), "Worker");
+    const EntityId picker = a.id;
+    OrderGather(a, g.resources.back().id);
+    EXPECT_EQ(DepotChosenFor(g, picker), granary);
+    ASSERT_GE(RunUntil(g, 20.0f, [&] { return g.Food(Team::Player) > 0; }), 0.0f);
+
+    GameState m = WoodGame();
+    Prebuilt(m, "Townhall", 1, 1);
+    Prebuilt(m, "Granary", 10, 18);
+    const EntityId pit2 = Prebuilt(m, "StoragePit", 10, 12).id;
+    const EntityId carcass = m.AddCarcass(13, 19, 100, 0.0f).id;
+    Unit& b = AddUnit(m, Team::Player, Center(13, 18), "Worker");
+    const EntityId butcher = b.id;
+    OrderGather(b, carcass);
+    EXPECT_EQ(DepotChosenFor(m, butcher), pit2) << "thịt không nộp ở Granary";
+    ASSERT_GE(RunUntil(m, 20.0f, [&] { return m.Food(Team::Player) > 0; }), 0.0f);
+    EXPECT_TRUE(m.FindUnit(butcher)->carryMeat || m.FindUnit(butcher)->carrying == 0);
+    (void)pit;
+}
+
+TEST(Dropoff, GoldGoesToTheNearStoragePitButSkipsTheGranary) {
+    GameState g = WoodGame();
+    Prebuilt(g, "Townhall", 1, 1);
+    const EntityId pit = Prebuilt(g, "StoragePit", 10, 14).id;
+    Prebuilt(g, "Granary", 10, 18);
+    Mine(g, 12, 21, 500);
+    Unit& w = AddUnit(g, Team::Player, Center(11, 20), "Worker");
+    const EntityId worker = w.id;
+    OrderGather(w, g.resources.back().id);
+    EXPECT_EQ(DepotChosenFor(g, worker), pit) << "Granary gần hơn nhưng không nhận vàng";
+    ASSERT_GE(RunUntil(g, 20.0f, [&] { return g.Gold(Team::Player) > 1000; }), 0.0f);
+}
+
+TEST(Dropoff, WithNoDepotForTheCargoTheWorkerKeepsIt) {
+    GameState g = WoodGame();
+    Prebuilt(g, "StoragePit", 10, 18);
+    g.AddResource(13, 20, 100, ResourceKind::Food);
+    Unit& w = AddUnit(g, Team::Player, Center(13, 19), "Worker");
+    const EntityId worker = w.id;
+    OrderGather(w, g.resources.back().id);
+    RunSeconds(g, 15.0f);
+    EXPECT_EQ(g.Food(Team::Player), 0);
+    EXPECT_GT(g.FindUnit(worker)->carrying, 0) << "không vứt quả đi";
+    EXPECT_EQ(g.FindUnit(worker)->job.depot, kNoEntity);
+}
+
+TEST(Dropoff, RightClickingADepotOnlyDeliversWhatItAccepts) {
+    GameState g = WoodGame();
+    const EntityId pit = Prebuilt(g, "StoragePit", 10, 18).id;
+    const EntityId granary = Prebuilt(g, "Granary", 4, 18).id;
+    Unit& w = AddUnit(g, Team::Player, Center(8, 8), "Worker");
+    w.carrying = 10;
+    w.carryKind = ResourceKind::Gold;
+    w.selected = true;
+    const Building& gr = *g.FindBuilding(granary);
+    IssueSmartOrder(g, gr.x, gr.y);
+    EXPECT_NE(w.job.depot, granary) << "Granary không nhận vàng";
+    const Building& b = *g.FindBuilding(pit);
+    for (ResourceKind kind : { ResourceKind::Gold, ResourceKind::Wood }) {
+        w.carryKind = kind;
+        IssueSmartOrder(g, b.x, b.y);
+        EXPECT_EQ(w.job.depot, pit) << ResourceName(kind);
+        EXPECT_TRUE(w.job.returning);
+    }
+}
+
+TEST(Dropoff, AButcherWhoseCarcassRunsOutLooksForMeatNotFruit) {
+    GameState g = WoodGame();
+    Prebuilt(g, "Townhall", 1, 1);
+    const EntityId small = g.AddCarcass(13, 19, 3, 0.0f).id;
+    const EntityId fruit = g.AddResource(13, 21, 100, ResourceKind::Food).id;
+    const EntityId bigCarcass = g.AddCarcass(10, 22, 100, 0.0f).id;
+    Unit& b = AddUnit(g, Team::Player, Center(13, 18), "Worker");
+    const EntityId butcher = b.id;
+    OrderGather(b, small);
+    ASSERT_GE(RunUntil(g, 30.0f, [&] { const Unit* u = g.FindUnit(butcher); return u->job.target != small && u->job.target != kNoEntity; }), 0.0f);
+    EXPECT_EQ(g.FindUnit(butcher)->job.target, bigCarcass);
+    EXPECT_NE(g.FindUnit(butcher)->job.target, fruit);
 }

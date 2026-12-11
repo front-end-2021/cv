@@ -49,6 +49,7 @@ namespace {
         g.buildingTypes.LoadBuiltInDefaults();
         g.economyActive = true;
         g.Gold(Team::Player) = 1000;
+        g.Wood(Team::Player) = 1000;
         return g;
     }
 
@@ -109,6 +110,7 @@ namespace {
         const double d[2] = { p1[0] - p0[0], p1[1] - p0[1] };
         const double length = std::hypot(d[0], d[1]);
         const int sc = static_cast<int>(std::floor(p0[0])), sr = static_cast<int>(std::floor(p0[1]));
+        if (std::abs(tr - sr) <= 1 && std::abs(tc - sc) <= 1) return 1;  // luôn thấy 1 ô quanh mình
         int verdict = 1;
         for (const auto& b : blockers) {
             if ((b.row == sr && b.col == sc) || (b.row == tr && b.col == tc)) continue;
@@ -803,12 +805,12 @@ TEST(FogPlacement, UnexploredGroundCannotBeBuiltOn) {
     ASSERT_EQ(FogAtTile(g, 12, 20), FogState::Unexplored);
     EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player), PlaceResult::Unexplored);
 
-    const int gold = g.Gold(Team::Player);
+    const int wood = g.Wood(Team::Player);
     const size_t buildings = g.buildings.size();
     PlaceResult r = PlaceResult::Ok;
     EXPECT_TRUE(PlaceBuilding(g, House(g), 12, 20, Team::Player, false, &r) == nullptr);
     EXPECT_EQ(r, PlaceResult::Unexplored);
-    EXPECT_EQ(g.Gold(Team::Player), gold);    EXPECT_EQ(g.buildings.size(), buildings);
+    EXPECT_EQ(g.Wood(Team::Player), wood);    EXPECT_EQ(g.buildings.size(), buildings);
 }
 
 TEST(FogPlacement, OneUnexploredTileInTheFootprintIsEnoughToRefuse) {
@@ -832,7 +834,7 @@ TEST(FogPlacement, FogOffAndTheEnemyAndMapBuildingsAreNotBound) {
     GameState g = FogPlacementGame();
     EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Enemy), PlaceResult::Ok);    EXPECT_EQ(CheckPlacement(g, House(g), 12, 20, Team::Player, false), PlaceResult::Ok);    PlaceResult r = PlaceResult::Unexplored;
     EXPECT_TRUE(PlaceBuilding(g, House(g), 12, 20, Team::Player, true, &r) != nullptr);    EXPECT_EQ(r, PlaceResult::Ok);
-    g.Gold(Team::Enemy) = 1000;
+    g.Gold(Team::Enemy) = 1000;    g.Wood(Team::Enemy) = 1000;
     EXPECT_TRUE(PlaceBuilding(g, House(g), 12, 12, Team::Enemy, false, &r) != nullptr);    g.fog.enabled = false;    EXPECT_EQ(CheckPlacement(g, House(g), 4, 20, Team::Player), PlaceResult::Ok);
 }
 
@@ -860,14 +862,14 @@ TEST(FogPlacement, TheBuildOrderRefusesUnexploredGroundAndSpendsNothing) {
     GameState g = FogPlacementGame();
     const EntityId worker = g.AddUnit(Center(5, 5).x, Center(5, 5).y, Team::Player, g.unitTypes.IndexOf("Worker")).id;
     U(g, worker).selected = true;
-    const int gold = g.Gold(Team::Player);
+    const int wood = g.Wood(Team::Player);
     PlaceResult r = PlaceResult::Ok;
     EXPECT_FALSE(IssueBuildOrder(g, House(g), 12, 20, &r));
     EXPECT_EQ(r, PlaceResult::Unexplored);
-    EXPECT_EQ(g.Gold(Team::Player), gold);
+    EXPECT_EQ(g.Wood(Team::Player), wood);
     ASSERT_TRUE(IsTileExplored(g, 7, 4));
     EXPECT_TRUE(IssueBuildOrder(g, House(g), 6, 3, &r));    EXPECT_EQ(r, PlaceResult::Ok);
-    EXPECT_LT(g.Gold(Team::Player), gold);
+    EXPECT_LT(g.Wood(Team::Player), wood);
 }
 
 TEST(FogPlacement, TheGhostShowsRedAndSaysWhy) {

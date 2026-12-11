@@ -132,6 +132,7 @@ void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
         u.unreachableTimer -= dt;
         if (u.unreachableTimer <= 0.0f) u.unreachableTargetId = kNoEntity;
     }
+    if (IsHunterAnimal(u) && UpdateHuntCheck(g, u, dt)) return;
     if (u.HasTarget()) {
         const Unit* target = g.FindUnit(u.attackTargetId);
         if (!target || !target->IsAlive()) {
@@ -145,6 +146,7 @@ void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
             u.ClearTarget();
         }
     }
+    if (IsDefenderAnimal(u)) UpdateDefenderHome(g, u, dt);
     if (u.HasTarget()) return;
     if (u.IsAttackMoving()) {
         if (u.attackMoveEngaged) {
@@ -174,7 +176,7 @@ void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
         EngageAuto(u, foe->id);
         return;
     }
-    if (aiControlled && u.hasHome && !u.hasMoveGoal && u.path.empty() && u.state != UnitState::Attack &&
+    if (aiControlled && u.hasHome && u.huntCheckTimer < 0.0f && !u.hasMoveGoal && u.path.empty() && u.state != UnitState::Attack &&
         std::hypot(u.home.x - u.x, u.home.y - u.y) > kHomeArriveDist) {
         OrderMoveTo(g, u, u.home.x, u.home.y);
     }

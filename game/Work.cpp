@@ -66,23 +66,33 @@ namespace {
         u.OrderMove({});
         u.CancelJob();
     }
-    bool IsUsableDepot(const Building* d, Team team) {
-        return d && d->complete && d->dropoff && d->team == team;
+    ResourceNode* FindNearestSource(GameState& g, float x, float y, float radius, unsigned cargo) {
+        ResourceNode* best = nullptr;
+        float bestDist = radius;
+        for (auto& n : g.resources) {
+            if (n.Depleted() || CargoBit(n.kind, n.carcass) != cargo) continue;
+            const float d = n.fp.DistanceToPoint(x, y);
+            if (d <= bestDist) { bestDist = d; best = &n; }
+        }
+        return best;
+    }
+    bool IsUsableDepot(const Building* d, Team team, unsigned cargo) {
+        return d && d->complete && d->Accepts(cargo) && d->team == team;
     }
     void UpdateGather(GameState& g, Unit& u, float dt) {
         WorkJob& j = u.job;
         if (!j.returning) {
             ResourceNode* mine = g.FindResource(j.target);
             if (mine && mine->Depleted()) mine = nullptr;
-            if (mine) j.resource = mine->kind;
+            if (mine) { j.resource = mine->kind; j.meat = mine->carcass; }
             if (!mine) {
-                mine = FindNearestResource(g, u.x, u.y, kAutoMineRadius, j.resource);
+                mine = FindNearestSource(g, u.x, u.y, kAutoMineRadius, CargoBit(j.resource, j.meat));
                 if (mine) {
                     j.target = mine->id;
                     SwitchLeg(u);
                 }
             }
-            const bool wrongCargo = mine && u.carrying > 0 && u.carryKind != mine->kind;
+            const bool wrongCargo = mine && u.carrying > 0 && CargoOf(u) != CargoBit(mine->kind, mine->carcass);
             if (u.carrying >= u.carryCapacity || (!mine && u.carrying > 0) || wrongCargo) {
                 j.depot = kNoEntity;
                 if (wrongCargo) {
@@ -98,8 +108,8 @@ namespace {
         }
         if (j.returning) {
             Building* depot = g.FindBuilding(j.depot);
-            if (!IsUsableDepot(depot, u.team)) {
-                depot = FindNearestDepot(g, u.team, u.x, u.y);
+            if (!IsUsableDepot(depot, u.team, CargoOf(u))) {
+                depot = FindNearestDepot(g, u.team, u.x, u.y, CargoOf(u));
                 const EntityId id = depot ? depot->id : kNoEntity;
                 if (id != j.depot) { j.depot = id; SwitchLeg(u); }
             }
@@ -119,7 +129,7 @@ namespace {
             const int want = static_cast<int>(u.gatherAccum);
             if (want > 0) {
                 const int got = std::min({ want, u.carryCapacity - u.carrying, mine->amount });
-                if (got > 0) u.carryKind = mine->kind;
+                if (got > 0) { u.carryKind = mine->kind; u.carryMeat = mine->carcass; }
                 u.carrying += got;
                 mine->amount -= got;
                 u.gatherAccum = (got == want) ? u.gatherAccum - static_cast<float>(want) : 0.0f;
@@ -169,10 +179,12 @@ bool OrderReturnCargo(Unit& u, EntityId depotId) {
     if (!u.IsWorker()) return false;
     const EntityId lastMine = (u.job.kind == JobKind::Gather) ? u.job.target : kNoEntity;
     const ResourceKind lastKind = u.carrying > 0 ? u.carryKind : (u.job.kind == JobKind::Gather ? u.job.resource : ResourceKind::Gold);
+    const bool lastMeat = u.carrying > 0 ? u.carryMeat : (u.job.kind == JobKind::Gather && u.job.meat);
     HaltForNewJob(u);
     u.job.kind = JobKind::Gather;
     u.job.target = lastMine;
     u.job.resource = lastKind;
+    u.job.meat = lastMeat;
     u.job.depot = depotId;
     u.job.returning = true;
     return true;
@@ -218,11 +230,12 @@ bool FindApproachPoint(const GameState& g, const Unit& u, const Footprint& fp, W
     consider(fp.row + fp.h, fp.col + fp.w, -1.0f, -1.0f);
     return found;
 }
-Building* FindNearestDepot(GameState& g, Team team, float x, float y) {
+unsigned CargoOf(const Unit& u) { return CargoBit(u.carryKind, u.carryMeat); }
+Building* FindNearestDepot(GameState& g, Team team, float x, float y, unsigned cargo) {
     Building* best = nullptr;
     float bestDist = 1e30f;
     for (auto& b : g.buildings) {
-        if (!IsUsableDepot(&b, team)) continue;
+        if (!IsUsableDepot(&b, team, cargo)) continue;
         const float d = b.fp.DistanceToPoint(x, y);
         if (d < bestDist) { bestDist = d; best = &b; }
     }

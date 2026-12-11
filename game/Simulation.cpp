@@ -53,7 +53,8 @@ namespace {
             }
         }
         if (u.UpdateState(dt, target, inRange) && target) {
-            if (u.IsRanged()) FireProjectile(g, u, *target);
+            if (IsHunterAnimal(u)) ArmHuntCheck(g, u);
+            if (u.RangedAgainst(*target)) FireProjectile(g, u, *target);
             else if (u.HitGapTo(*target) <= u.Range + kMeleeDodgeSlack) {
                 ApplyHit(g, u.id, u.team, u.Damage, *target);
             }

@@ -25,7 +25,7 @@ void FireProjectile(GameState& g, const Unit& shooter, const Unit& target) {
     p.shooterId = shooter.id;
     p.targetId = target.id;
     p.damage = shooter.Damage;
-    p.speed = shooter.projectileSpeed;
+    p.speed = shooter.ProjectileSpeedAgainst(target);
     const float sx = shooter.HitCenterX(), sy = shooter.HitCenterY();
     const float dx = target.HitCenterX() - sx;
     const float dy = target.HitCenterY() - sy;

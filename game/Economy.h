@@ -31,6 +31,8 @@ struct ResourceCost {
     ResourceCost& operator+=(const ResourceCost& o) { gold += o.gold; wood += o.wood; food += o.food; return *this; }
 };
 inline ResourceCost TrainCost(const UnitType& t) { return ResourceCost{ t.cost, t.woodCost, t.foodCost }; }
+inline ResourceCost BuildCost(const BuildingType& t) { return ResourceCost{ t.cost, t.woodCost, 0 }; }
+inline ResourceCost BuildCost(const Building& b) { return ResourceCost{ b.Cost, b.WoodCost, 0 }; }
 bool FindShortfall(const GameState& g, Team team, const ResourceCost& cost, ResourceKind* missing = nullptr);
 bool CanAfford(const GameState& g, Team team, const ResourceCost& cost);
 bool Spend(GameState& g, Team team, const ResourceCost& cost);

@@ -35,24 +35,50 @@ namespace {
             t.buildTime = v;
             return "";
         }
+        if (key == "wood")   return setInt(t.woodCost, 0, kBig);
+        if (key == "title") {
+            t.title = value;
+            return "";
+        }
         if (key == "dropoff") {
             bool b = false;
             if (!ParseBool(value, b)) return "gia tri cua 'dropoff' phai la 1/0 (hoac true/false)";
-            t.dropoff = b;
+            t.accepts = b ? kCargoAll : 0u;
             return "";
         }
-        if (key == "produces") {
+        std::vector<std::string> names;
+        if (key == "produces" || key == "accepts" || key == "requires") {
             std::string spaced = value;
             for (char& c : spaced) if (c == ',') c = ' ';
             std::istringstream is(spaced);
-            std::vector<std::string> names;
             std::string name;
             while (is >> name) {
-                for (const auto& n : names) if (n == name) return "'produces' bi ghi trung loai '" + name + "'";
+                for (const auto& n : names) if (n == name) return "'" + key + "' bi ghi trung '" + name + "'";
                 names.push_back(name);
             }
-            if (names.empty()) return "'produces' khong co ten loai nao";
+            if (names.empty()) return "'" + key + "' khong co ten nao";
+        }
+        if (key == "produces") {
             t.produces = std::move(names);
+            return "";
+        }
+        if (key == "requires") {
+            t.prerequisites = std::move(names);
+            return "";
+        }
+        if (key == "accepts") {
+            unsigned mask = 0;
+            for (const auto& n : names) {
+                if (n == "gold") mask |= kCargoGold;
+                else if (n == "wood") mask |= kCargoWood;
+                else if (n == "fruit") mask |= kCargoFruit;
+                else if (n == "stone") mask |= kCargoStone;
+                else if (n == "meat") mask |= kCargoMeat;
+                else if (n == "food") mask |= kCargoFruit | kCargoMeat;
+                else if (n == "all") mask |= kCargoAll;
+                else return "'accepts' khong biet loai hang '" + n + "' (gold, wood, fruit, meat, food, stone, all)";
+            }
+            t.accepts = mask;
             return "";
         }
         return "khoa khong ro: '" + key + "'";
@@ -121,10 +147,11 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     hall.height = 3;
     hall.hpMax = 800;
     hall.armor = 2;
-    hall.cost = 200;
+    hall.cost = 0;
+    hall.woodCost = 200;
     hall.buildTime = 40.0f;
     hall.supply = 10;
-    hall.dropoff = true;
+    hall.accepts = kCargoAll;
     hall.produces = { "Worker" };
     types_.push_back(hall);
     BuildingType house;
@@ -132,7 +159,8 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     house.width = 1;
     house.height = 1;
     house.hpMax = 300;
-    house.cost = 80;
+    house.cost = 0;
+    house.woodCost = 35;
     house.buildTime = 20.0f;
     house.supply = 8;
     types_.push_back(house);
@@ -144,6 +172,7 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     barracks.cost = 150;
     barracks.buildTime = 30.0f;
     barracks.produces = { "Soldier" };
+    barracks.prerequisites = { "StoragePit" };
     types_.push_back(barracks);
     BuildingType archery;
     archery.name = "Archery";
@@ -153,13 +182,41 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     archery.cost = 150;
     archery.buildTime = 30.0f;
     archery.produces = { "Archer" };
+    archery.prerequisites = { "StoragePit" };
     types_.push_back(archery);
+    BuildingType pit;
+    pit.name = "StoragePit";
+    pit.title = "Storage Pit";
+    pit.width = 2;
+    pit.height = 2;
+    pit.hpMax = 350;
+    pit.cost = 0;
+    pit.woodCost = 120;
+    pit.buildTime = 25.0f;
+    pit.accepts = kCargoGold | kCargoWood | kCargoMeat;
+    types_.push_back(pit);
+    BuildingType granary;
+    granary.name = "Granary";
+    granary.width = 2;
+    granary.height = 2;
+    granary.hpMax = 350;
+    granary.cost = 0;
+    granary.woodCost = 120;
+    granary.buildTime = 25.0f;
+    granary.accepts = kCargoFruit;
+    types_.push_back(granary);
 }
 bool BuildingTypeTable::Validate(const UnitTypeTable& units, std::string* error) const {
     for (const auto& t : types_) {
         for (const auto& name : t.produces) {
             if (units.IndexOf(name) < 0) {
                 if (error) *error = "cong trinh '" + t.name + "' san xuat loai don vi khong co that: '" + name + "'";
+                return false;
+            }
+        }
+        for (const auto& name : t.prerequisites) {
+            if (IndexOf(name) < 0) {
+                if (error) *error = "cong trinh '" + t.name + "' can cong trinh khong co that: '" + name + "'";
                 return false;
             }
         }

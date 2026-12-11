@@ -18,7 +18,8 @@ constexpr char HotkeyLabel(char key) { return (key >= 'a' && key <= 'z') ? stati
 bool HandleHomeKey(GameState& g);
 bool HandleRestartKey(GameState& g);
 void HandleBuildKey(GameState& g);
-inline constexpr char kBuildingHotkeys[] = { 'n', 'e', 'b', 'a' };
+// Theo thứ tự các loại trong Data/buildings.txt: Townhall, House, Barracks, Archery, StoragePit, Granary.
+inline constexpr char kBuildingHotkeys[] = { 'n', 'e', 'b', 'a', 's', 'g' };
 inline constexpr int kBuildingHotkeyCount = static_cast<int>(sizeof(kBuildingHotkeys));
 char BuildingHotkeyLabel(int buildingType);
 void ChooseBuildingType(GameState& g, int buildingType);

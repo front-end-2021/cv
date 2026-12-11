@@ -82,12 +82,34 @@ PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, 
     }
     return PlaceResult::Ok;
 }
+int MissingPrerequisite(const GameState& g, int typeIndex, Team team) {
+    if (typeIndex < 0 || typeIndex >= g.buildingTypes.Count()) return -1;
+    for (const auto& name : g.buildingTypes.Get(typeIndex).prerequisites) {
+        const int need = g.buildingTypes.IndexOf(name);
+        if (need < 0) continue;
+        bool have = false;
+        for (const auto& b : g.buildings) {
+            if (b.team == team && b.complete && b.typeId == need) { have = true; break; }
+        }
+        if (!have) return need;
+    }
+    return -1;
+}
+PlaceResult CheckBuildRequirements(const GameState& g, int typeIndex, Team team) {
+    if (typeIndex < 0 || typeIndex >= g.buildingTypes.Count()) return PlaceResult::UnknownType;
+    if (MissingPrerequisite(g, typeIndex, team) >= 0) return PlaceResult::MissingPrerequisite;
+    ResourceKind missing = ResourceKind::Gold;
+    if (FindShortfall(g, team, BuildCost(g.buildingTypes.Get(typeIndex)), &missing)) {
+        return missing == ResourceKind::Wood ? PlaceResult::NotEnoughWood : PlaceResult::NotEnoughGold;
+    }
+    return PlaceResult::Ok;
+}
 Building* PlaceBuilding(GameState& g, int typeIndex, int row, int col, Team team, bool prebuilt, PlaceResult* result) {
     PlaceResult r = CheckPlacement(g, typeIndex, row, col, team, !prebuilt);
-    int cost = 0;
+    ResourceCost cost;
     if (r == PlaceResult::Ok) {
-        cost = g.buildingTypes.Get(typeIndex).cost;
-        if (!prebuilt && !CanAfford(g, team, cost)) r = PlaceResult::NotEnoughGold;
+        cost = BuildCost(g.buildingTypes.Get(typeIndex));
+        if (!prebuilt) r = CheckBuildRequirements(g, typeIndex, team);
     }
     if (result) *result = r;
     if (r != PlaceResult::Ok) return nullptr;
@@ -98,20 +120,21 @@ Building* PlaceBuilding(GameState& g, int typeIndex, int row, int col, Team team
     ReplanPathsCrossing(g, fp);
     return &b;
 }
-int ConstructionPercent(const Building& b) {
-    return static_cast<int>(b.progress * 100.0f);
-}
+int ConstructionPercent(const Building& b) { return static_cast<int>(b.progress * 100.0f); }
 bool CancelGivesRefund(const Building& b) {
     return !b.complete && ConstructionPercent(b) <= kCancelRefundMaxPercent;
 }
-int CancelRefundAmount(const Building& b) {
-    return CancelGivesRefund(b) ? static_cast<int>(static_cast<float>(b.Cost) * kCancelRefundRatio) : 0;
+int CancelRefundAmount(const Building& b) { return CancelRefundCost(b).gold; }
+ResourceCost CancelRefundCost(const Building& b) {
+    if (!CancelGivesRefund(b)) return {};
+    auto part = [](int amount) { return static_cast<int>(static_cast<float>(amount) * kCancelRefundRatio); };
+    return ResourceCost{ part(b.Cost), part(b.WoodCost), 0 };
 }
-bool CancelConstruction(GameState& g, EntityId buildingId, int* refunded) {
+bool CancelConstruction(GameState& g, EntityId buildingId, ResourceCost* refunded) {
     const Building* b = g.FindBuilding(buildingId);
     if (!b || b->complete) return false;
     const Team team = b->team;
-    const int refund = CancelRefundAmount(*b);
+    const ResourceCost refund = CancelRefundCost(*b);
     g.RemoveBuilding(buildingId);
     Refund(g, team, refund);
     if (refunded) *refunded += refund;
@@ -152,8 +175,7 @@ void ReplanPathsCrossing(GameState& g, const Footprint& fp) {
                 hit = true;
                 break;
             }
-            px = wp.x;
-            py = wp.y;
+            px = wp.x; py = wp.y;
         }
         if (!hit) continue;
         if (u.hasMoveGoal) {
@@ -181,6 +203,15 @@ const char* DescribePlaceResult(PlaceResult r) {
     case PlaceResult::NotEnoughGold: return "Not enough gold";
     case PlaceResult::NoWorker: return "Select a worker first";
     case PlaceResult::Unexplored: return "Cannot build in unexplored area";
+    case PlaceResult::NotEnoughWood: return "Not enough wood";
+    case PlaceResult::MissingPrerequisite: return "Requires another building first";
     }
     return "";
+}
+std::string DescribePlacement(const GameState& g, int typeIndex, Team team, PlaceResult r) {
+    if (r == PlaceResult::MissingPrerequisite) {
+        const int need = MissingPrerequisite(g, typeIndex, team);
+        if (need >= 0) return "Requires a " + g.buildingTypes.Get(need).DisplayName();
+    }
+    return DescribePlaceResult(r);
 }

@@ -14,6 +14,17 @@ enum class ResourceKind : std::uint8_t {
     Gold, Wood, Food, Stone, Count
 };
 constexpr int kResourceKindCount = static_cast<int>(ResourceKind::Count);
+constexpr unsigned kCargoGold = 1u, kCargoWood = 2u, kCargoFruit = 4u, kCargoStone = 8u, kCargoMeat = 16u;
+constexpr unsigned kCargoAll = kCargoGold | kCargoWood | kCargoFruit | kCargoStone | kCargoMeat;
+constexpr unsigned CargoBit(ResourceKind kind, bool meat) {
+    switch (kind) {
+    case ResourceKind::Wood:  return kCargoWood;
+    case ResourceKind::Food:  return meat ? kCargoMeat : kCargoFruit;
+    case ResourceKind::Stone: return kCargoStone;
+    case ResourceKind::Gold:
+    default:                  return kCargoGold;
+    }
+}
 constexpr bool ResourceBlocksSight(ResourceKind kind) { return kind == ResourceKind::Wood || kind == ResourceKind::Food; }
 constexpr int kTreeTiles = 1;
 constexpr int kDefaultTreeAmount = 100;

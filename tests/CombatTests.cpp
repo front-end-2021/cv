@@ -1572,15 +1572,15 @@ TEST(HitBox, SoldiersFightCloserThanTheDrawCellsWouldAllow) {
     EXPECT_LT(d, U(g, s).Range + kSquareSize - 10.0f) << "sát hơn hẳn khi còn đo bằng cả ô vẽ";
 }
 
-TEST(HitBox, WorkerHuntsADeerFromHitBoxReach) {
+TEST(HitBox, WorkerHuntsADeerWithAJavelinFromItsHuntRange) {
     GameState g = OpenGame();
-    const EntityId deer = Spawn(g, Team::Neutral, Center(8, 12), "Deer");
+    const EntityId deer = Spawn(g, Team::Neutral, Center(8, 14), "Deer");
     U(g, deer).MoveSpeed = 0.0f;    const EntityId w = Spawn(g, Team::Player, Center(8, 8), "Worker");
     U(g, w).OrderAttack(deer, false);
     ASSERT_GE(RunUntil(g, 10.0f, [&] { return U(g, w).state == UnitState::Attack; }), 0.0f);
-    const float d = Dist(U(g, w), U(g, deer));
-    EXPECT_LE(d, U(g, w).Range + kHitBoxSize + 2.0f);
-    EXPECT_LT(d, U(g, w).Range + kSquareSize - 10.0f);
+    const float gap = U(g, w).HitGapTo(U(g, deer));
+    EXPECT_LE(gap, U(g, w).huntRange + 2.0f) << "dừng lại ở tầm ném";
+    EXPECT_GT(gap, U(g, w).huntRange - kSquareSize) << "không cần lại gần hơn";
     EXPECT_GE(RunUntil(g, 10.0f, [&] { return !Alive(g, deer) || U(g, deer).HpValue < U(g, deer).HpMax; }), 0.0f) << "đánh trúng từ tầm đó";
 }
 

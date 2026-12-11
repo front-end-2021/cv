@@ -309,7 +309,7 @@ const Building* FindMainBase(const GameState& g) {
     const Building* best = nullptr;
     int bestRank = 0;
     for (const auto& b : g.buildings) {
-        if (b.team != Team::Player || !b.dropoff) continue;
+        if (b.team != Team::Player || b.accepts != kCargoAll) continue;
         const int rank = (b.complete ? 0 : 2) + (b.producesUnits ? 0 : 1);
         if (!best || rank < bestRank) { best = &b; bestRank = rank; }
     }

@@ -82,7 +82,7 @@ void UpdateFog(GameState& g) {
         if (b.team != Team::Player && !b.seenByPlayer && IsFootprintVisible(g, b.fp)) b.seenByPlayer = true;
     }
 }
-bool FogActive(const GameState& g) { return g.fog.enabled && GridMatchesMap(g); }
+bool FogActive(const GameState& g) { return g.fog.enabled && g.result == MatchResult::Playing && GridMatchesMap(g); }
 FogState FogAtTile(const GameState& g, int row, int col) {
     if (!FogActive(g)) return FogState::Visible;
     if (row < 0 || col < 0 || row >= g.fog.rows || col >= g.fog.cols) return FogState::Unexplored;

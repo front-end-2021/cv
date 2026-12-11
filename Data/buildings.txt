@@ -1,14 +1,21 @@
 # Bang chi so cac loai cong trinh. Moi loai bat dau bang [Ten] (khong chua khoang trang).
 # Khoa duoc ho tro (khoa nao khong ghi thi lay gia tri mac dinh):
+#   title     ten hien thi (duoc co khoang trang); khong ghi thi dung [Ten]
 #   width     so o chiem theo chieu ngang            (1..8)
 #   height    so o chiem theo chieu doc              (1..8)
 #   hp        mau toi da                             (so nguyen > 0)
 #   armor     giap                                   (so nguyen >= 0)
 #   cost      vang tra khi dat mong                  (so nguyen >= 0)
+#   wood      go tra khi dat mong                    (so nguyen >= 0)
 #   buildtime giay de MOT tho (buildspeed 100) xay xong; nhieu tho thi nhanh hon (so > 0)
 #   supply    so slot quan cong trinh cap them khi xay XONG (so nguyen >= 0)
-#   dropoff   1 = la kho, tho mang tai nguyen ve nop o day
+#   dropoff   1 = la kho nhan MOI loai tai nguyen
+#   accepts   kho chi nhan mot so loai: gold, wood, stone, fruit (qua cay), meat (thit thu), food (= fruit + meat)
+#   requires  phai co san (da xay xong) cac cong trinh nay moi duoc xay, cach nhau bang dau cach hoac dau phay
 #   produces  cac loai don vi huan luyen duoc (ten trong Data/units.txt), cach nhau bang dau cach hoac dau phay
+#
+# Thu tu cac loai trong file quyet dinh phim tat khi chon cong trinh (game/Commands.h, kBuildingHotkeys):
+#   Townhall N, House E, Barracks B, Archery A, StoragePit S, Granary G.
 #
 # Trong file map: "@building <Loai> <cot> <hang> [player|enemy]" dat san mot cong trinh da xay xong
 # (cot, hang la o GOC TREN-TRAI cua cong trinh, so nguyen).
@@ -18,7 +25,8 @@ width = 3
 height = 3
 hp = 900
 armor = 5
-cost = 200
+cost = 0
+wood = 200
 buildtime = 40
 supply = 10
 dropoff = 1
@@ -29,7 +37,8 @@ width = 1
 height = 1
 hp = 300
 armor = 3
-cost = 80
+cost = 0
+wood = 35
 buildtime = 20
 supply = 8
 
@@ -40,6 +49,7 @@ hp = 500
 armor = 1
 cost = 150
 buildtime = 30
+requires = StoragePit
 produces = Soldier
 
 [Archery]
@@ -49,4 +59,28 @@ hp = 450
 armor = 3
 cost = 150
 buildtime = 30
+requires = StoragePit
 produces = Archer
+
+# Kho vang, go va thit (xac nai, voi, su tu). Phai co Storage Pit moi xay duoc Barracks / Archery.
+[StoragePit]
+title = Storage Pit
+width = 2
+height = 2
+hp = 350
+armor = 1
+cost = 0
+wood = 120
+buildtime = 25
+accepts = gold, wood, meat, stone
+
+# Kho qua hai tu cay an qua.
+[Granary]
+width = 2
+height = 2
+hp = 350
+armor = 1
+cost = 0
+wood = 120
+buildtime = 25
+accepts = fruit

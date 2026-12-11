@@ -10,6 +10,7 @@
 
 #include "TileMap.h"
 #include "entity/UnitType.h"
+#include "game/Ai.h"
 #include "game/Construction.h"
 #include "game/PathService.h"
 #include "Pathfinder.h"
@@ -164,6 +165,15 @@ TEST(WildlifeMap, AnimalDirectiveSpawnsNeutralUnitsAndSkipsUnknownTypes) {
     EXPECT_EQ(g.CountUnits(Team::Player, true), 1);
     for (const auto& u : g.units) if (u.team == Team::Neutral) { EXPECT_TRUE(u.IsAnimal()); EXPECT_TRUE(u.hasHome); }
     std::remove(path.c_str());
+
+    const std::string withElephant = WriteTempMap("elephant", "@animal 5.5 5.5 Elephant\n0 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0\n");
+    GameState e;
+    e.unitTypes.LoadBuiltInDefaults();
+    ASSERT_TRUE(LoadTileMap(withElephant, e.map));
+    InitializeWorld(e);
+    ASSERT_EQ(e.CountUnits(Team::Neutral, true), 1);
+    for (const auto& u : e.units) if (u.team == Team::Neutral) EXPECT_FALSE(u.hasHome) << "voi không nhớ chỗ sinh ra";
+    std::remove(withElephant.c_str());
 
     const std::string bad = WriteTempMap("bad", "@animal 1 1\n0 0\n0 0\n");    TileMap m;
     EXPECT_FALSE(LoadTileMap(bad, m));
@@ -330,6 +340,72 @@ TEST(WildlifeTemper, AnElephantStrikesBackAndChasesFurtherThanUsual) {
     RunSeconds(g, 2.0f);
     EXPECT_EQ(U(g, elephant).attackTargetId, archer);
     EXPECT_LT(U(g, elephant).x, Center(10, 19).x);
+}
+
+TEST(WildlifeTemper, AChasingElephantMarksWhereItStandsAsHomeAndStaysThereAfterwards) {
+    GameState g = OpenGame(20, 40);
+    const Waypoint born = Center(10, 30);
+    const EntityId elephant = Animal(g, born, "Elephant");
+    U(g, elephant).hasHome = false;
+    const EntityId archer = Spawn(g, Team::Player, Center(10, 27), "Archer");
+    U(g, archer).OrderAttack(elephant, false);
+    ASSERT_GE(RunUntil(g, 3.0f, [&] { return U(g, elephant).attackTargetId == archer; }), 0.0f);
+    U(g, archer).StartMoveOrder(Center(10, 1).x, Center(10, 1).y);
+    const float marked = RunUntil(g, 4.0f, [&] { return U(g, elephant).hasHome; });
+    ASSERT_GE(marked, 0.0f) << "đang đuổi thì phải nhớ chỗ đứng làm điểm trở về";
+    EXPECT_GE(marked, kHomeMarkMin - 0.01f);
+    EXPECT_LE(marked, kHomeMarkMax + 0.1f);
+    const Waypoint first = U(g, elephant).home;
+    EXPECT_LT(first.x, born.x - 64.0f) << "điểm trở về là chỗ đã đuổi tới, không phải chỗ sinh ra";
+
+    const float again = RunUntil(g, kHomeMarkMax + 0.2f, [&] { return U(g, elephant).home.x != first.x; });
+    EXPECT_GE(again, kHomeMarkMin - 0.1f) << "đánh dấu lại mỗi 2.1-2.7s";
+    U(g, archer).TakeDamage(100000);
+    const Waypoint last = U(g, elephant).home;
+    RunSeconds(g, 6.0f);
+    EXPECT_FALSE(U(g, elephant).HasTarget());
+    EXPECT_LT(DistToId(g, elephant, last), kHomeArriveDist + 10.0f);
+    EXPECT_GT(DistToId(g, elephant, born), 128.0f) << "không quay về chỗ sinh ra";
+}
+
+TEST(WildlifeHunt, AfterEachBiteTheLionLooksAroundLaterAndStopsWhenNobodyIsInSight) {
+    GameState g = OpenGame(20, 40);
+    const Waypoint born = Center(10, 30);
+    const EntityId lion = Animal(g, born, "Lion");
+    const EntityId worker = Spawn(g, Team::Player, Center(10, 28), "Worker");
+    U(g, worker).HpValue = U(g, worker).HpMax = 100000;
+    ASSERT_GE(RunUntil(g, 4.0f, [&] { return !Untouched(g, worker); }), 0.0f);
+    Step(g, 1);
+    EXPECT_GE(U(g, lion).huntCheckTimer, kHuntCheckMin - 0.05f);
+    EXPECT_LE(U(g, lion).huntCheckTimer, kHuntCheckMax);
+
+    RunSeconds(g, kHuntCheckMax + 0.5f);
+    EXPECT_EQ(U(g, lion).attackTargetId, worker) << "con mồi còn trong tầm nhìn: săn tiếp";
+
+    U(g, worker).OrderStop();
+    U(g, worker).x = Center(10, 2).x;
+    U(g, worker).y = Center(10, 2).y;
+    const float gaveUp = RunUntil(g, kHuntCheckMax + 0.2f, [&] { return !U(g, lion).HasTarget(); });
+    ASSERT_GE(gaveUp, 0.0f) << "không còn ai trong tầm nhìn thì thôi đuổi";
+    const Waypoint stop = { U(g, lion).x, U(g, lion).y };
+    RunSeconds(g, 5.0f);
+    EXPECT_LT(DistToId(g, lion, stop), 4.0f) << "đứng lại tại chỗ, không về chỗ sinh ra";
+    EXPECT_FALSE(U(g, lion).HasTarget());
+}
+
+TEST(WildlifeHunt, ALionWhosePreyDiesStandsWhereItIs) {
+    GameState g = OpenGame(20, 40);
+    const Waypoint born = Center(10, 30);
+    const EntityId lion = Animal(g, born, "Lion");
+    const EntityId worker = Spawn(g, Team::Player, Center(10, 28), "Worker");
+    ASSERT_GE(RunUntil(g, 4.0f, [&] { return !Untouched(g, worker); }), 0.0f);
+    U(g, worker).TakeDamage(100000);
+    RunSeconds(g, 0.5f);
+    const Waypoint stop = { U(g, lion).x, U(g, lion).y };
+    ASSERT_GT(DistToId(g, lion, born), kHomeArriveDist);
+    RunSeconds(g, kHuntCheckMax + 3.0f);
+    EXPECT_LT(DistToId(g, lion, stop), 4.0f) << "không đi về chỗ sinh ra";
+    EXPECT_LT(U(g, lion).huntCheckTimer, 0.0f);
 }
 
 TEST(WildlifeTemper, AnElephantIsSlowerThanTheUnitsHuntingIt) {
@@ -606,4 +682,53 @@ TEST(WildlifeRules, RightClickingAnAnimalIsAHuntOrder) {
     IssueAttackOrder(g, deer);
     EXPECT_EQ(U(g, soldier).attackTargetId, deer);
     ASSERT_GE(RunUntil(g, 20.0f, [&] { return !Alive(g, deer); }), 0.0f);
+}
+
+TEST(WildlifeHunt, AWorkerThrowsJavelinsAtAnimalsFromAfar) {
+    GameState g = OpenGame(20, 40);
+    const EntityId deer = Animal(g, Center(8, 14), "Deer");
+    const EntityId worker = Spawn(g, Team::Player, Center(8, 10), "Worker");
+    const Unit& w = U(g, worker);
+    EXPECT_TRUE(w.ThrowsAt(U(g, deer)));
+    EXPECT_GT(w.RangeAgainst(U(g, deer)), w.Range);
+    U(g, worker).OrderAttack(deer, false);
+    bool thrown = false;
+    float closest = 1e9f;
+    ASSERT_GE(RunUntil(g, 6.0f, [&] {
+        for (const auto& p : g.projectiles) if (p.shooterId == worker) thrown = true;
+        if (Alive(g, deer)) closest = std::min(closest, U(g, worker).HitGapTo(U(g, deer)));
+        return !Untouched(g, deer);
+    }), 0.0f);
+    EXPECT_TRUE(thrown) << "trúng thú bằng phi lao, không phải chém";
+    EXPECT_GT(closest, U(g, worker).Range + 30.0f) << "ném từ xa, không cần lại sát";
+}
+
+TEST(WildlifeHunt, AWorkerStillFightsAGruntUpClose) {
+    GameState g = OpenGame(20, 40);
+    const EntityId grunt = Spawn(g, Team::Enemy, Center(8, 13), "Grunt");
+    const EntityId worker = Spawn(g, Team::Player, Center(8, 10), "Worker");
+    EXPECT_FALSE(U(g, worker).ThrowsAt(U(g, grunt)));
+    EXPECT_EQ(U(g, worker).RangeAgainst(U(g, grunt)), U(g, worker).Range);
+    U(g, worker).OrderAttack(grunt, false);
+    U(g, grunt).OrderHold();
+    U(g, grunt).Damage = 0;
+    bool thrown = false;
+    ASSERT_GE(RunUntil(g, 8.0f, [&] {
+        for (const auto& p : g.projectiles) if (p.shooterId == worker) thrown = true;
+        return U(g, grunt).HpValue < U(g, grunt).HpMax;
+    }), 0.0f);
+    EXPECT_FALSE(thrown) << "đánh Grunt bằng đòn gần";
+    EXPECT_LE(U(g, worker).HitGapTo(U(g, grunt)), U(g, worker).Range + 30.0f);
+}
+
+TEST(WildlifeHunt, TheShippedWorkerHasAJavelin) {
+    UnitTypeTable file;
+    const std::string path = FindDataFile("Data/units.txt");
+    if (path.empty()) { std::printf("      (skip: Data/units.txt not found)\n"); return; }
+    std::string err;
+    ASSERT_TRUE(file.LoadFromFile(path, &err)) << err;
+    const UnitType& w = file.Get(file.IndexOf("Worker"));
+    EXPECT_GT(w.huntRange, w.range);
+    EXPECT_GT(w.huntProjectile, 0.0f);
+    EXPECT_EQ(w.projectileSpeed, 0.0f) << "vẫn là lính đánh gần";
 }

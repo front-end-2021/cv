@@ -8,6 +8,7 @@ bool OrderBuild(Unit& u, EntityId buildingId);
 bool OrderReturnCargo(Unit& u, EntityId depotId);
 void UpdateWorkerJob(GameState& g, Unit& u, float dt);
 bool FindApproachPoint(const GameState& g, const Unit& u, const Footprint& fp, Waypoint& out);
-Building* FindNearestDepot(GameState& g, Team team, float x, float y);
+unsigned CargoOf(const Unit& u);
+Building* FindNearestDepot(GameState& g, Team team, float x, float y, unsigned cargo = kCargoAll);
 ResourceNode* FindNearestResource(GameState& g, float x, float y, float radius, ResourceKind kind);
 ResourceNode* FindNearestMine(GameState& g, float x, float y, float radius);

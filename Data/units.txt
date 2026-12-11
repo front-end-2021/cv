@@ -22,6 +22,8 @@
 #   buildspeed toc do lam viec theo %, 100 = binh thuong (so nguyen >= 0). > 0 nghia la THO: dao/chat/hai duoc, xay duoc
 #   carry     luong tai nguyen mang moi chuyen          (so nguyen >= 1, chi tho dung)
 #   projectile toc do bay cua dan, pixel/giay (so >= 0). 0 (mac dinh) = danh GAN: sat thuong ngay o khung trung don.
+#   huntrange  tam nem phi lao khi SAN THU (pixel, >= 0). 0 (mac dinh) = khong co. Danh unit khac (vd. Grunt) van danh gan theo 'range'.
+#   huntprojectile toc do bay cua phi lao, pixel/giay (> 0 thi moi nem duoc).
 #             > 0 = danh XA: khung trung don ban ra mot vien dan bam theo muc tieu, toi noi moi gay sat thuong.
 #             Linh danh xa nen co range lon va aggro >= range (neu khong se dung yen nhin ke dich dung trong tam ban).
 #   food      thuc an trong XAC khi chet (so nguyen >= 0). > 0 danh cho thu hoang: xac la nguon thuc an, tho lay nhu hai qua.
@@ -106,6 +108,8 @@ supply = 1
 traintime = 8
 buildspeed = 100
 carry = 10
+huntrange = 128
+huntprojectile = 420
 idle.frames = 4
 idle.fps = 4
 walk.frames = 6
@@ -167,6 +171,7 @@ temper = flee
 color = 165, 115, 65
 
 # Su tu: tu san bat ky ai lot vao tam phat hien (ca phe ta lan phe dich, ca nai; khong dung toi voi), nhanh.
+# Sau moi lan danh 1.8-3.6s su tu nhin quanh (tam vision); khong con ai thi dung lai tai cho (kHuntCheck* trong game/Wildlife.h).
 [Lion]
 hp = 90
 armor = 0
@@ -184,6 +189,7 @@ temper = normal
 color = 215, 120, 30
 
 # Voi: rat trau, danh dau nhung cham; khong tu gay su, bi danh thi danh tra va duoi xa.
+# Voi khong nho cho sinh ra; dang duoi thi moi 2.1-2.7s lay cho dang dung lam diem tro ve (kHomeMark* trong game/Wildlife.h).
 [Elephant]
 hp = 400
 armor = 2

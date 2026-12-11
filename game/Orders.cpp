@@ -118,8 +118,7 @@ void IssueFormationMoveOrder(GameState& g, const std::vector<EntityId>& ids, flo
 void IssueAttackOrder(GameState& g, EntityId victim) {
     for (auto& p : g.units) {
         if (p.selected && p.team == Team::Player && p.IsAlive()) {
-            p.CancelJob();
-            p.OrderAttack(victim);
+            p.CancelJob(); p.OrderAttack(victim);
         }
     }
 }
@@ -169,8 +168,7 @@ void IssueSmartOrder(GameState& g, float wx, float wy) {
         }
         return;
     }
-    g.moveMarkerX = wx;
-    g.moveMarkerY = wy;
+    g.moveMarkerX = wx; g.moveMarkerY = wy;
     g.moveMarkerTimer = kMoveMarkerTime;
     if (const Unit* foe = FindEnemyAt(g, wx, wy)) {
         IssueAttackOrder(g, foe->id);
@@ -196,7 +194,7 @@ void IssueSmartOrder(GameState& g, float wx, float wy) {
             for (EntityId id : workers) {
                 Unit* u = g.FindUnit(id);
                 if (!u) continue;
-                if (u->carrying > 0) OrderReturnCargo(*u, b->id);
+                if (u->carrying > 0 && b->Accepts(CargoOf(*u))) OrderReturnCargo(*u, b->id);
                 else rest.push_back(id);
             }
             IssueFormationMoveOrder(g, rest, wx, wy);

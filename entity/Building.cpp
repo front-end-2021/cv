@@ -5,19 +5,21 @@
 Building::Building(const BuildingType& type, int typeIndex, int row, int col, float tileSize, Team teamOwner, bool isComplete)
     : Entity(0.0f, 0.0f, tileSize * static_cast<float>(std::max(type.width, type.height))) {
     typeId = typeIndex;
-    label = type.name;
+    label = type.DisplayName();
     fp = Footprint::Make(row, col, type.width, type.height, tileSize);
     x = fp.CenterX();
     y = fp.CenterY();
     SnapPrevToCurrent();
     team = teamOwner;
     buildTime = type.buildTime;
-    dropoff = type.dropoff;
+    accepts = type.accepts;
+    dropoff = type.IsDropoff();
     producesUnits = !type.produces.empty();
     supplyProvided = type.supply;
     HpMax = type.hpMax;
     Armor = type.armor;
     Cost = type.cost;
+    WoodCost = type.woodCost;
     complete = isComplete;
     progress = isComplete ? 1.0f : 0.0f;
     HpValue = isComplete ? HpMax : std::max(1, HpMax / 10);

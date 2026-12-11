@@ -21,6 +21,9 @@ public:
     float progress = 1.0f;
     bool seenByPlayer = false;
     bool dropoff = false;
+    unsigned accepts = 0;
+    int WoodCost = 0;
+    bool Accepts(unsigned cargo) const { return (accepts & cargo) != 0; }
     bool producesUnits = false;
     int supplyProvided = 0;
     std::vector<QueuedUnit> queue;

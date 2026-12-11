@@ -7,6 +7,7 @@
 #include "game/Construction.h"
 #include "game/Economy.h"
 #include "game/Fog.h"
+#include "game/Wildlife.h"
 namespace {
     bool IsSpotFree(const GameState& g, const Waypoint& p, const std::vector<Waypoint>& taken) {
         if (!g.map.CanBoxStandAt(p.x, p.y, kSquareSize)) return false;
@@ -117,7 +118,7 @@ void InitializeWorld(GameState& g) {
         }
         placed.push_back(pos);
         Unit& u = g.AddUnit(pos.x, pos.y, team, ResolveTypeIndex(g, sp.unitType, team));
-        if (team != Team::Player) {
+        if (team != Team::Player && !IsDefenderAnimal(u)) {
             u.hasHome = true;
             u.home = pos;
         }
@@ -144,14 +145,21 @@ void RemoveDepletedResources(GameState& g) {
         if (g.resources[i].Depleted()) g.RemoveResource(g.resources[i].id);
     }
 }
+bool AcceptDefeat(GameState& g) {
+    if (g.result != MatchResult::Playing) return false;
+    g.result = MatchResult::Defeat;
+    g.matchEndTick = g.tickCount;
+    SDL_Log("DEFEATED (dau hang).");
+    return true;
+}
 void UpdateMatchResult(GameState& g) {
     if (g.result != MatchResult::Playing) return;
     if (g.CountUnits(Team::Player, true) == 0 && !HasProductionBuilding(g, Team::Player)) {
         g.result = MatchResult::Defeat;
-        SDL_Log("THAT BAI.");
+        SDL_Log("DEFEATED.");
     }
     else if (g.StartCount(Team::Enemy) > 0 && g.CountUnits(Team::Enemy, true) == 0) {
         g.result = MatchResult::Victory;
-        SDL_Log("CHIEN THANG.");
+        SDL_Log("VICTORY!");
     }
 }

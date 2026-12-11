@@ -2,18 +2,24 @@
 #include <iosfwd>
 #include <string>
 #include <vector>
+#include "../Common.h"
 class UnitTypeTable;
 struct BuildingType {
     std::string name;
+    std::string title;
     int   width = 2;
     int   height = 2;
     int   hpMax = 400;
     int   armor = 1;
     int   cost = 100;
+    int   woodCost = 0;
     float buildTime = 30.0f;
     int   supply = 0;
-    bool  dropoff = false;
+    unsigned accepts = 0; // các loại hàng (kCargo*) nhận ở kho này; 0 = không phải kho
     std::vector<std::string> produces;
+    std::vector<std::string> prerequisites;
+    bool IsDropoff() const { return accepts != 0; }
+    const std::string& DisplayName() const { return title.empty() ? name : title; }
 };
 class BuildingTypeTable {
 public:

@@ -43,6 +43,8 @@ void Unit::ApplyType(const UnitType& type, int typeIndex) {
     BuildSpeed = type.buildSpeed;
     carryCapacity = type.carry;
     projectileSpeed = type.projectileSpeed;
+    huntRange = type.huntRange;
+    huntProjectile = type.huntProjectile;
     foodYield = type.food;
     foodDecay = type.foodDecay;
     temper = type.temper;
@@ -115,9 +117,8 @@ void Unit::OrderAttack(EntityId target, bool automatic) {
     repathTimer = 0.0f;
 }
 bool Unit::IsGone() const { return state == UnitState::Dead && anim.Finished(clips[UnitState::Dead]); }
-bool Unit::InAttackRange(const Entity& t) const {
-    return HitGapTo(t) <= Range;
-}
+bool Unit::InAttackRange(const Entity& t) const { return HitGapTo(t) <= Range; }
+bool Unit::InAttackRange(const Unit& t) const { return HitGapTo(t) <= RangeAgainst(t); }
 void Unit::EnterState(UnitState s) {
     state = s;
     anim.Restart();
@@ -188,6 +189,8 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
     FacingVector(facing, fx, fy);
     const AnimClip& clip = clips[state];
     const int frame = anim.frame;
+    const bool throwing = attackTarget && ThrowsAt(*attackTarget);
+    const bool rangedNow = IsRanged() || throwing;
     if (state == UnitState::Dead) {
         const float t = static_cast<float>(frame) / static_cast<float>(clip.frameCount);
         SDL_FRect corpse = baseRect;
@@ -217,7 +220,7 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         break;
     }
     case UnitState::Attack: {
-        const float l = IsRanged() ? RecoilOffset(frame, clip) : LungeOffset(frame, clip);
+        const float l = rangedNow ? RecoilOffset(frame, clip) : LungeOffset(frame, clip);
         body.x += fx * l;
         body.y += fy * l;
         break;
@@ -260,7 +263,15 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
             SDL_RenderLine(r, cx, cy, bx + fx * 8.0f, by + fy * 8.0f);
         }
     }
-    const float len = (state == UnitState::Attack && !IsRanged()) ? SlashLength(frame, clip) : 0.0f;
+    if (throwing && state == UnitState::Attack && clip.hitFrame >= 0 && frame < clip.hitFrame) {
+        const float px = -fy, py = fx; // cây phi lao giơ trên tay trước khi ném
+        const float hx = cx + px * 8.0f, hy = cy + py * 8.0f;
+        SDL_SetRenderDrawColor(r, 150, 105, 55, 255);
+        SDL_RenderLine(r, hx - fx * 14.0f, hy - fy * 14.0f, hx + fx * 18.0f, hy + fy * 18.0f);
+        SDL_SetRenderDrawColor(r, 210, 210, 215, 255);
+        SDL_RenderLine(r, hx + fx * 18.0f, hy + fy * 18.0f, hx + fx * 23.0f, hy + fy * 23.0f);
+    }
+    const float len = (state == UnitState::Attack && !rangedNow) ? SlashLength(frame, clip) : 0.0f;
     if (len > 0.0f) {
         const float px = -fy, py = fx;
         const float sx = cx + fx * (half + 2.0f);

@@ -224,11 +224,11 @@ namespace {
         SDL_SetRenderDrawColor(r, ok ? 120 : 255, ok ? 255 : 90, ok ? 140 : 90, 255);
         SDL_RenderRect(r, &box);
         SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-        SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(type.name.size()) * 8.0f) * 0.5f, box.y + box.h * 0.5f - 4.0f, type.name.c_str());
+        SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(type.DisplayName().size()) * 8.0f) * 0.5f, box.y + box.h * 0.5f - 4.0f, type.DisplayName().c_str());
         if (!ok) {
-            const char* why = DescribePlaceResult(p.status);
+            const std::string why = DescribePlacement(g, p.buildingType, Team::Player, p.status);
             SDL_SetRenderDrawColor(r, 255, 120, 120, 255);
-            SDL_RenderDebugText(r, box.x, box.y + box.h + 6.0f, why);
+            SDL_RenderDebugText(r, box.x, box.y + box.h + 6.0f, why.c_str());
         }
     }
     void RenderSelectionBox(SDL_Renderer* r, const GameState& g, float camX, float camY) {

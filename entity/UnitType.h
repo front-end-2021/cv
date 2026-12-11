@@ -24,6 +24,8 @@ struct UnitType {
     float vision = 320.0f;
     float hitSize = kHitBoxSize;
     float projectileSpeed = 0.0f;
+    float huntRange = 0.0f;
+    float huntProjectile = 0.0f;
     int   cost = 0;
     int   woodCost = 0;
     int   foodCost = 0;

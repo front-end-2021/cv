@@ -27,7 +27,9 @@ enum class PlaceResult {
     EnemyInWay,
     NotEnoughGold,
     NoWorker,
-    Unexplored
+    Unexplored,
+    NotEnoughWood,
+    MissingPrerequisite
 };
 struct PlacementMode {
     bool active = false;
@@ -91,7 +93,6 @@ struct GameState {
     std::uint64_t matchEndTick = 0;
     bool statsOpen = false;
     bool settingsOpen = false;
-    // Tốc độ cuộn camera (px/giây), dùng chung cho phím mũi tên và chuột ở mép màn hình; [kMinScrollSpeed, kMaxScrollSpeed].
     float scrollSpeed = kDefaultScrollSpeed;
     bool scrollSpeedDragging = false;
     // Đếm FPS: số khung hình trong mỗi kFpsWindow giây (đo bằng thời gian thật, chưa bị chặn kMaxFrameDt).

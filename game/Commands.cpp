@@ -48,7 +48,7 @@ void UpdatePlacement(GameState& g, float mouseX, float mouseY) {
     p.col = static_cast<int>(std::lround((worldX - static_cast<float>(type.width) * ts * 0.5f) / ts));
     p.row = static_cast<int>(std::lround((worldY - static_cast<float>(type.height) * ts * 0.5f) / ts));
     p.status = CheckPlacement(g, p.buildingType, p.row, p.col, Team::Player);
-    if (p.status == PlaceResult::Ok && !CanAfford(g, Team::Player, type.cost)) p.status = PlaceResult::NotEnoughGold;
+    if (p.status == PlaceResult::Ok) p.status = CheckBuildRequirements(g, p.buildingType, Team::Player);
     if (p.status == PlaceResult::Ok && SelectedWorkerIds(g).empty()) p.status = PlaceResult::NoWorker;
 }
 bool ConfirmPlacement(GameState& g) {
@@ -56,7 +56,7 @@ bool ConfirmPlacement(GameState& g) {
     if (!p.active) return false;
     PlaceResult result = PlaceResult::Ok;
     if (!IssueBuildOrder(g, p.buildingType, p.row, p.col, &result)) {
-        g.Notify(DescribePlaceResult(result));
+        g.Notify(DescribePlacement(g, p.buildingType, Team::Player, result));
         return false;
     }
     p.active = false;
@@ -186,6 +186,20 @@ void HandleSaveGroupKey(GameState& g, int number) {
     const char* noun = ControlGroupHoldsBuildings(g, number) ? (saved == 1 ? " building" : " buildings") : (saved == 1 ? " unit" : " units");
     g.Notify("Group " + std::to_string(number) + " saved: " + std::to_string(saved) + noun);
 }
+namespace {
+    std::string DescribeRefund(const ResourceCost& c) {
+        std::string s;
+        auto add = [&](int amount, const char* name) {
+            if (amount <= 0) return;
+            if (!s.empty()) s += ", ";
+            s += std::to_string(amount) + " " + name;
+        };
+        add(c.gold, "gold");
+        add(c.wood, "wood");
+        add(c.food, "food");
+        return s;
+    }
+}
 void HandleCancelKey(GameState& g) {
     if (g.placement.active) { CancelPlacement(g); return; }
     std::vector<EntityId> unfinished;
@@ -193,10 +207,11 @@ void HandleCancelKey(GameState& g) {
         if (b.selected && b.team == Team::Player && !b.complete) unfinished.push_back(b.id);
     }
     if (!unfinished.empty()) {
-        int refunded = 0;
+        ResourceCost refunded;
         for (EntityId id : unfinished) CancelConstruction(g, id, &refunded);
-        g.Notify(refunded > 0 ? "Construction cancelled (" + std::to_string(refunded) + " gold refunded)"
-                              : std::string("Construction cancelled (no refund)"));
+        const std::string refund = DescribeRefund(refunded);
+        g.Notify(!refund.empty() ? "Construction cancelled (" + refund + " refunded)"
+                                 : std::string("Construction cancelled (no refund)"));
         return;
     }
     for (const auto& b : g.buildings) {
@@ -219,7 +234,8 @@ void HandleDeleteKey(GameState& g) {
     for (const auto& b : g.buildings) {
         if (b.selected && b.team == Team::Player) picked.push_back(b.id);
     }
-    int buildings = 0, refunded = 0;
+    int buildings = 0;
+    ResourceCost refunded;
     for (EntityId id : picked) {
         const Building* b = g.FindBuilding(id);
         if (!b) continue;
@@ -232,7 +248,7 @@ void HandleDeleteKey(GameState& g) {
     if (units > 0) text += " " + std::to_string(units) + (units == 1 ? " unit" : " units");
     if (units > 0 && buildings > 0) text += " and";
     if (buildings > 0) text += " " + std::to_string(buildings) + (buildings == 1 ? " building" : " buildings");
-    if (refunded > 0) text += " (" + std::to_string(refunded) + " gold refunded)";
+    if (const std::string refund = DescribeRefund(refunded); !refund.empty()) text += " (" + refund + " refunded)";
     g.Notify(text);
 }
 bool HandleRestartKey(GameState& g) {

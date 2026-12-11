@@ -79,6 +79,10 @@ namespace {
     }
     Building& Foundation(GameState& g, const char* type, int row, int col) {
         PlaceResult r = PlaceResult::Ok;
+        if (const int need = MissingPrerequisite(g, BuildIdx(g, type), Team::Player); need >= 0) {
+            const BuildingType& t = g.buildingTypes.Get(need);
+            EXPECT_TRUE(PlaceBuilding(g, need, g.map.rows - t.height, g.map.cols - t.width, Team::Player, true) != nullptr);
+        }
         Building* b = PlaceBuilding(g, BuildIdx(g, type), row, col, Team::Player, false, &r);
         EXPECT_TRUE(b != nullptr) << "foundation " << type << " failed, result " << static_cast<int>(r);
         return *g.FindBuilding(b ? b->id : g.buildings.back().id);
@@ -864,14 +868,16 @@ TEST(ControlGroupBuildingKeys, ABuildingGroupDoesNotBlockTheTrainKeyAndTheNumber
     HandleNumberKey(g, 1);    EXPECT_EQ(SelectedBuildingCount(g), 2);
     EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);}
 
-TEST(BuildingHotkeys, HotkeysMapToTheFirstFourTypesInOrder) {
+TEST(BuildingHotkeys, HotkeysMapToTheSixTypesInOrder) {
     GameState g = MakeGame(500);
     ASSERT_GE(g.buildingTypes.Count(), 4);
     EXPECT_EQ(BuildingHotkeyLabel(0), 'N');
     EXPECT_EQ(BuildingHotkeyLabel(1), 'E');
     EXPECT_EQ(BuildingHotkeyLabel(2), 'B');
     EXPECT_EQ(BuildingHotkeyLabel(3), 'A');
-    EXPECT_EQ(BuildingHotkeyLabel(4), 0);    EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
+    EXPECT_EQ(BuildingHotkeyLabel(4), 'S');    EXPECT_EQ(g.buildingTypes.Get(4).name, "StoragePit");
+    EXPECT_EQ(BuildingHotkeyLabel(5), 'G');    EXPECT_EQ(g.buildingTypes.Get(5).name, "Granary");
+    EXPECT_EQ(BuildingHotkeyLabel(6), 0);    EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
 }
 
 TEST(BuildingHotkeys, NEBAndAChooseTheTypeWhilePlacing) {
@@ -907,7 +913,7 @@ TEST(BuildingHotkeys, OtherKeysAreNotConsumedAndChangeNothing) {
     const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
     SelectOnly(g, { w });
     ASSERT_TRUE(BeginPlacement(g, 1));
-    EXPECT_FALSE(HandleBuildingHotkey(g, 's'));
+    EXPECT_FALSE(HandleBuildingHotkey(g, 'q'));
     EXPECT_FALSE(HandleBuildingHotkey(g, 'x'));
     EXPECT_FALSE(HandleBuildingHotkey(g, '1'));    EXPECT_FALSE(HandleBuildingHotkey(g, '2'));
     EXPECT_EQ(g.placement.buildingType, 1);
@@ -944,9 +950,10 @@ TEST(BuildingHotkeys, ChosenTypeIsTheOneThatGetsPlaced) {
     const EntityId w = SpawnAt(g, 300, 300, Team::Player, "Worker");
     SelectOnly(g, { w });
     ASSERT_TRUE(BeginPlacement(g, 0));
+    Prebuilt(g, "StoragePit", 0, 0);
     ASSERT_TRUE(HandleBuildingHotkey(g, 'b'));    UpdatePlacement(g, 640.0f, 512.0f);
     ASSERT_TRUE(ConfirmPlacement(g));
-    ASSERT_EQ(g.buildings.size(), 1u);
+    ASSERT_EQ(g.buildings.size(), 2u);
     EXPECT_EQ(g.buildings.back().typeId, BuildIdx(g, "Barracks"));
 }
 
@@ -1810,10 +1817,10 @@ TEST(CancelConstruction, Refunds75PercentUpToNinePercentThenNothing) {
         f.progress = c.progress;
         const EntityId id = f.id;
         EXPECT_EQ(CancelGivesRefund(f), c.refund) << c.progress;
-        int refunded = 0;
+        ResourceCost refunded;
         ASSERT_TRUE(CancelConstruction(g, id, &refunded));
         const int expected = c.refund ? static_cast<int>(static_cast<float>(cost) * 0.75f) : 0;
-        EXPECT_EQ(refunded, expected) << c.progress;
+        EXPECT_EQ(refunded.gold, expected) << c.progress;
         EXPECT_EQ(g.Gold(Team::Player), 500 - cost + expected) << c.progress;
     }
 }
@@ -3124,16 +3131,57 @@ TEST(HudSettings, ThereIsNoDebugToggleAnyMore) {
     for (const auto& b : BuildHudLayout(g, kW, kH).headerButtons) EXPECT_NE(b.label, "Debug info");
 }
 
-TEST(HudSettings, FogToggleSwitchesTheFogOfWar) {
+TEST(HudSettings, TheFogToggleIsReplacedByAcceptDefeat) {
     GameState g = MakeGame();
     g.settingsOpen = true;
-    EXPECT_FALSE(g.fog.enabled);
-    EXPECT_EQ(FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ToggleFog)->sub, "Off");
-    ClickHeaderButton(g, HudAction::ToggleFog);
+    const HudLayout L = BuildHudLayout(g, kW, kH);
+    for (const auto& b : L.headerButtons) EXPECT_NE(b.label, "Fog of war");
+    const HudButton* surrender = FindHeaderButton(L, HudAction::AcceptDefeat);
+    ASSERT_NE(surrender, nullptr);
+    EXPECT_EQ(surrender->label, "Accept defeat");
+    EXPECT_TRUE(surrender->enabled);
+}
+
+TEST(HudSettings, AcceptDefeatEndsTheMatchAsALossAndClosesTheSettings) {
+    GameState g = MakeGame();
+    g.tickCount = 500;
+    g.settingsOpen = true;
+    ClickHeaderButton(g, HudAction::AcceptDefeat);
+    EXPECT_EQ(g.result, MatchResult::Defeat);
+    EXPECT_EQ(g.matchEndTick, 500u);
+    EXPECT_FALSE(g.settingsOpen);
+
+    g.settingsOpen = true;
+    EXPECT_FALSE(FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::AcceptDefeat)->enabled) << "trận đã kết thúc";
+    ClickHeaderButton(g, HudAction::AcceptDefeat);
+    EXPECT_EQ(g.matchEndTick, 500u);
+    EXPECT_TRUE(g.settingsOpen) << "trận đã xong: bấm không làm gì";
+}
+
+TEST(HudSettings, AfterAWinAcceptDefeatDoesNothing) {
+    GameState g = MakeGame();
+    g.result = MatchResult::Victory;
+    EXPECT_FALSE(AcceptDefeat(g));
+    EXPECT_EQ(g.result, MatchResult::Victory);
+}
+
+TEST(FogAtMatchEnd, TheFogLiftsWhenTheMatchEndsAndReturnsOnRestart) {
+    GameState g = MakeGame();
+    SetFogEnabled(g, true);
+    ResetFog(g);
+    ASSERT_TRUE(FogActive(g));
+    for (MatchResult end : { MatchResult::Defeat, MatchResult::Victory }) {
+        g.result = end;
+        EXPECT_FALSE(FogActive(g));
+        EXPECT_EQ(FogAtTile(g, g.map.rows - 1, g.map.cols - 1), FogState::Visible);
+        g.result = MatchResult::Playing;
+        EXPECT_TRUE(FogActive(g));
+    }
+    AcceptDefeat(g);
+    EXPECT_FALSE(FogActive(g));
+    EXPECT_TRUE(HandleRestartKey(g));
     EXPECT_TRUE(g.fog.enabled);
-    EXPECT_EQ(FindHeaderButton(BuildHudLayout(g, kW, kH), HudAction::ToggleFog)->sub, "On");
-    ClickHeaderButton(g, HudAction::ToggleFog);
-    EXPECT_FALSE(g.fog.enabled);
+    EXPECT_TRUE(FogActive(g)) << "chơi lại thì fog bật lại";
 }
 
 TEST(HudSettings, ClickingTheEmptyPartOfThePanelIsConsumedAndChangesNothing) {
@@ -3146,7 +3194,7 @@ TEST(HudSettings, ClickingTheEmptyPartOfThePanelIsConsumedAndChangesNothing) {
     EXPECT_TRUE(g.settingsOpen);
 }
 
-TEST(HudStats, ShowsTimeUnitsWorkersArmyBuildingsAndSupply) {
+TEST(HudStats, ShowsMapSizeUnitsWorkersArmyBuildingsAndSupply) {
     GameState g = EconomyGame(100);
     SpawnAt(g, 300, 300, Team::Player, "Worker");
     SpawnAt(g, 400, 300, Team::Player, "Worker");
@@ -3154,16 +3202,19 @@ TEST(HudStats, ShowsTimeUnitsWorkersArmyBuildingsAndSupply) {
     SpawnAt(g, 900, 700, Team::Enemy, "Soldier");
     g.startCount[static_cast<int>(Team::Player)] = 3;
     g.startCount[static_cast<int>(Team::Enemy)] = 2;
-    g.tickCount = static_cast<std::uint64_t>(kTickRate) * 65u;
 
-    EXPECT_EQ(StatsValue(g, "Time"), "01:05");
+    EXPECT_EQ(StatsValue(g, "Map's size"), "24 x 16");
+    EXPECT_EQ(HudStatsRows(g).front().first, "Map's size");
+    for (const auto& row : HudStatsRows(g)) {
+        EXPECT_NE(row.first, "Time");
+        EXPECT_NE(row.first, "Map");
+    }
     EXPECT_EQ(StatsValue(g, "Your units"), "3/3");
     EXPECT_EQ(StatsValue(g, "  Workers"), "2");
     EXPECT_EQ(StatsValue(g, "  Army"), "1");
     EXPECT_EQ(StatsValue(g, "Enemy units"), "1/2");
     EXPECT_EQ(StatsValue(g, "Buildings"), "1");
     EXPECT_EQ(StatsValue(g, "Supply"), std::to_string(SupplyUsed(g, Team::Player)) + "/" + std::to_string(SupplyCap(g, Team::Player)));
-    EXPECT_EQ(StatsValue(g, "Map"), "24 x 16");
 }
 
 TEST(HudStats, DeadUnitsDropOutAndFoundationsAreCountedSeparately) {

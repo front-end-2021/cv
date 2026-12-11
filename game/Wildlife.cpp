@@ -61,6 +61,43 @@ void UpdateSpook(GameState& g, Unit& u, float dt) {
     u.scanTimer = kScanInterval;
     if (FindSpooker(g, u, kSpookRadius)) u.spookTimer = g.RandomFloat(kSpookDelayMin, kSpookDelayMax);
 }
+void UpdateDefenderHome(GameState& g, Unit& u, float dt) {
+    if (!u.HasTarget()) { u.homeMarkTimer = -1.0f; return; }
+    if (u.homeMarkTimer < 0.0f) { u.homeMarkTimer = g.RandomFloat(kHomeMarkMin, kHomeMarkMax); return; }
+    u.homeMarkTimer -= dt;
+    if (u.homeMarkTimer > 0.0f) return;
+    u.hasHome = true;
+    u.home = { u.x, u.y };
+    u.homeMarkTimer = g.RandomFloat(kHomeMarkMin, kHomeMarkMax);
+}
+void ArmHuntCheck(GameState& g, Unit& u) { u.huntCheckTimer = g.RandomFloat(kHuntCheckMin, kHuntCheckMax); }
+namespace {
+    bool CanSee(const GameState& g, const Unit& u, const Unit& o) {
+        return o.IsAlive() && u.DistanceTo(o) <= u.Vision && sight::HasSightLine(g.map, u.x, u.y, o.x, o.y);
+    }
+}
+bool UpdateHuntCheck(GameState& g, Unit& u, float dt) {
+    if (u.HasTarget() && u.huntCheckTimer < 0.0f) ArmHuntCheck(g, u);
+    if (u.huntCheckTimer < 0.0f) return false;
+    u.huntCheckTimer -= dt;
+    if (u.huntCheckTimer > 0.0f) return u.HasTarget();
+    u.huntCheckTimer = -1.0f;
+    const Unit* target = g.FindUnit(u.attackTargetId);
+    if (target && IsPrey(u, *target) && CanSee(g, u, *target)) {
+        ArmHuntCheck(g, u);
+        return true;
+    }
+    if (const Unit* foe = FindNearestFoe(g, u, u.Vision, u.unreachableTargetId)) {
+        u.OrderAttack(foe->id, true);
+        ArmHuntCheck(g, u);
+        return true;
+    }
+    u.ClearTarget();
+    u.lastAttackerId = kNoEntity;
+    u.hasHome = true;
+    u.home = { u.x, u.y };
+    return true;
+}
 bool CanHoldCarcass(const GameState& g, int row, int col) {
     if (!g.map.IsWalkableTile(row, col)) return false;
     const float ts = g.map.tileSize;

@@ -10,6 +10,7 @@
 #include "game/Fog.h"
 #include "game/Production.h"
 #include "game/Selection.h"
+#include "game/World.h"
 namespace {
     constexpr float kCharW = 8.0f;
     constexpr float kLineH = 14.0f;
@@ -146,10 +147,10 @@ namespace {
             const int n = std::min(g.buildingTypes.Count(), kCardSlots);
             for (int i = 0; i < n; ++i) {
                 const BuildingType& t = g.buildingTypes.Get(i);
-                std::string sub = Num(t.cost) + "g";
+                std::string sub = FormatCost(BuildCost(t));
                 if (const char hotkey = BuildingHotkeyLabel(i)) sub += std::string(" [") + hotkey + "]";
-                AddCommand(L, i, HudAction::ChooseBuilding, i, kNoEntity, t.name, sub,
-                    CanAfford(g, Team::Player, t.cost), i == g.placement.buildingType);
+                AddCommand(L, i, HudAction::ChooseBuilding, i, kNoEntity, t.DisplayName(), sub,
+                    CheckBuildRequirements(g, i, Team::Player) == PlaceResult::Ok, i == g.placement.buildingType);
             }
             if (n < kCardSlots) AddCommand(L, kCancelSlot, HudAction::CancelPlacement, 0, kNoEntity, "Cancel", "[Esc]");
             return;
@@ -277,17 +278,6 @@ namespace {
             L.hasSettingsPanel = true;
             float ty = dropY + kDropPad + kDropTitleH;
             const float rowW = std::max(0.0f, dropW - 2.0f * kDropPad);
-            auto addToggle = [&](HudAction action, const char* label, bool on) {
-                HudButton b;
-                b.kind = HudButtonKind::SettingToggle;
-                b.action = action;
-                b.label = label;
-                b.sub = on ? "On" : "Off";
-                b.active = on;
-                b.rect = { dropX + kDropPad, ty, std::max(0.0f, dropW - 2.0f * kDropPad), kToggleH };
-                ty += kToggleH + kToggleGap;
-                L.headerButtons.push_back(std::move(b));
-            };
             HudButton slider;
             slider.kind = HudButtonKind::SettingSlider;
             slider.action = HudAction::ScrollSpeed;
@@ -297,7 +287,14 @@ namespace {
             slider.rect = { dropX + kDropPad, ty, rowW, kSliderH };
             ty += kSliderH + kToggleGap;
             L.headerButtons.push_back(std::move(slider));
-            addToggle(HudAction::ToggleFog, "Fog of war", g.fog.enabled);
+            HudButton surrender;
+            surrender.kind = HudButtonKind::SettingToggle;
+            surrender.action = HudAction::AcceptDefeat;
+            surrender.label = "Accept defeat";
+            surrender.enabled = g.result == MatchResult::Playing;
+            surrender.rect = { dropX + kDropPad, ty, rowW, kToggleH };
+            ty += kToggleH + kToggleGap;
+            L.headerButtons.push_back(std::move(surrender));
             L.settingsPanel = { dropX, dropY, dropW, ty - kToggleGap + kDropPad - dropY };
         }
     }
@@ -349,21 +346,15 @@ bool IsOverHud(const GameState& g, int windowW, int windowH, float x, float y) {
     return HudBlocksPoint(BuildHudLayout(g, windowW, windowH), x, y);
 }
 const HudButton* HudButtonAt(const HudLayout& layout, float x, float y) {
-    for (const auto& b : layout.headerButtons) {
-        if (Inside(b.rect, x, y)) return &b;
-    }
-    for (const auto& b : layout.buttons) {
-        if (Inside(b.rect, x, y)) return &b;
-    }
+    for (const auto& b : layout.headerButtons) { if (Inside(b.rect, x, y)) return &b; }
+    for (const auto& b : layout.buttons) { if (Inside(b.rect, x, y)) return &b; }
     return nullptr;
 }
 bool IsOverHeaderControls(const GameState& g, int windowW, int windowH, float x, float y) {
     (void)windowH;
     HudLayout L;
     BuildHeader(g, windowW, L);
-    for (const auto& b : L.headerButtons) {
-        if (Inside(b.rect, x, y)) return true;
-    }
+    for (const auto& b : L.headerButtons) { if (Inside(b.rect, x, y)) return true; }
     return (L.hasStatsPanel && Inside(L.statsPanel, x, y)) || (L.hasSettingsPanel && Inside(L.settingsPanel, x, y));
 }
 int HudElapsedSeconds(const GameState& g) {
@@ -397,14 +388,13 @@ std::vector<std::pair<std::string, std::string>> HudStatsRows(const GameState& g
     std::string buildings = Num(built);
     if (building > 0) buildings += " (+" + Num(building) + " building)";
     return {
-        { "Time", HudFormatTime(HudElapsedSeconds(g)) },
+        { "Map's size", Num(g.map.cols) + " x " + Num(g.map.rows) },
         { "Your units", Num(g.CountUnits(Team::Player, true)) + "/" + Num(g.StartCount(Team::Player)) },
         { "  Workers", Num(workers) },
         { "  Army", Num(army) },
         { "Enemy units", Num(g.CountUnits(Team::Enemy, true)) + "/" + Num(g.StartCount(Team::Enemy)) },
         { "Buildings", buildings },
         { "Supply", Num(SupplyUsed(g, Team::Player)) + "/" + Num(SupplyCap(g, Team::Player)) },
-        { "Map", Num(g.map.cols) + " x " + Num(g.map.rows) },
     };
 }
 SDL_FRect HudSliderTrack(const HudButton& slider) {
@@ -464,7 +454,9 @@ bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bo
         g.scrollSpeed = ScrollSpeedAt(HudSliderTrack(b), x);
         g.scrollSpeedDragging = true;
         break;
-    case HudAction::ToggleFog:        SetFogEnabled(g, !g.fog.enabled); break;
+    case HudAction::AcceptDefeat:
+        if (AcceptDefeat(g)) g.settingsOpen = false;
+        break;
     case HudAction::None: break;
     }
     return true;
@@ -539,6 +531,22 @@ namespace {
         std::snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(v));
         return buf;
     }
+    // "" cho kho nhận mọi thứ, ": wood, meat" cho kho chỉ nhận vài loại.
+    std::string DropoffGoods(unsigned accepts) {
+        if (accepts == kCargoAll) return "";
+        std::string s;
+        auto add = [&](unsigned bit, const char* name) {
+            if (!(accepts & bit)) return;
+            s += s.empty() ? ": " : ", ";
+            s += name;
+        };
+        add(kCargoGold, "gold");
+        add(kCargoWood, "wood");
+        add(kCargoFruit, "fruit");
+        add(kCargoMeat, "meat");
+        add(kCargoStone, "stone");
+        return s;
+    }
     void DrawButton(SDL_Renderer* r, const HudButton& b, bool hover) {
         Color bg = b.enabled ? Color{ 38, 58, 44, 235 } : Color{ 52, 40, 40, 235 };
         if (b.active) bg = { 66, 112, 70, 245 };
@@ -554,6 +562,9 @@ namespace {
         }
         else if (b.kind == HudButtonKind::HeaderButton) {
             TextCentered(r, b.rect, b.rect.y + (b.rect.h - kCharW) * 0.5f, b.label, b.active ? kGold : kWhite);
+        }
+        else if (b.kind == HudButtonKind::SettingToggle && b.sub.empty()) {
+            TextCentered(r, b.rect, b.rect.y + (b.rect.h - kCharW) * 0.5f, b.label, b.enabled ? Color{ 255, 140, 120, 255 } : kDim);
         }
         else if (b.kind == HudButtonKind::SettingToggle) {
             const float ty = b.rect.y + (b.rect.h - kCharW) * 0.5f;
@@ -680,7 +691,7 @@ namespace {
         }
         std::string roles;
         if (b.supplyProvided > 0) roles += "Supply +" + Num(b.supplyProvided);
-        if (b.dropoff) roles += std::string(roles.empty() ? "" : "   ") + "Drop-off";
+        if (b.dropoff) roles += std::string(roles.empty() ? "" : "   ") + "Drop-off" + DropoffGoods(b.accepts);
         if (!roles.empty()) { Text(r, tx, ty, roles, kWhite, right); ty += kLineH; }
         if (b.producesUnits && b.typeId >= 0 && b.typeId < g.buildingTypes.Count()) {
             std::string names;

@@ -22,6 +22,7 @@ struct WorkJob {
 	EntityId depot = kNoEntity;
 	bool returning = false;
 	ResourceKind resource = ResourceKind::Gold;
+	bool meat = false;
 	bool moveIssued = false;
 	int failures = 0;
 	bool blockedByUnits = false;
@@ -73,9 +74,12 @@ public:
 	EntityId killerId = kNoEntity;
 	bool killedByMilitary = false;
 	float projectileSpeed = 0.0f;
+	float huntRange = 0.0f;
+	float huntProjectile = 0.0f;
 	WorkJob job;
 	int carrying = 0;
 	ResourceKind carryKind = ResourceKind::Gold;
+	bool carryMeat = false;
 	int carryCapacity = 10;
 	float gatherAccum = 0.0f;
 	UnitState state = UnitState::Idle;
@@ -96,6 +100,8 @@ public:
 	float spookTimer = -1.0f;
 	bool hasHome = false;
 	Waypoint home{ 0.0f, 0.0f };
+	float homeMarkTimer = -1.0f;   // voi: đang đuổi, hết giờ lấy chỗ đang đứng là last
+	float huntCheckTimer = -1.0f;  // sư tử: hết giờ, không còn ai trong tầm nhìn thì đứng lại
 	Unit(float x, float y, float sz);
 	void ApplyType(const UnitType& type, int typeIndex);
 	void OrderMove(std::vector<Waypoint> newPath);
@@ -113,11 +119,16 @@ public:
 	bool HasTarget() const { return attackTargetId != kNoEntity; }
 	bool IsWorker() const { return BuildSpeed > 0; }
 	bool IsRanged() const { return projectileSpeed > 0.0f; }
+	bool ThrowsAt(const Entity& t) const { return !IsRanged() && huntProjectile > 0.0f && huntRange > 0.0f && t.team == Team::Neutral; }
+	bool RangedAgainst(const Entity& t) const { return IsRanged() || ThrowsAt(t); }
+	float RangeAgainst(const Entity& t) const { return ThrowsAt(t) ? std::max(Range, huntRange) : Range; }
+	float ProjectileSpeedAgainst(const Entity& t) const { return ThrowsAt(t) ? huntProjectile : projectileSpeed; }
 	bool IsAnimal() const { return team == Team::Neutral; }
 	bool IsPassiveAnimal() const { return IsAnimal() && temper != Temper::Normal; }
 	void CancelJob() { job = WorkJob{}; gatherAccum = 0.0f; }
 	void CancelAttackRecovery() { if (state == UnitState::Attack && hitDone) EnterState(UnitState::Idle); }
 	bool InAttackRange(const Entity& t) const;
+	bool InAttackRange(const Unit& t) const;
 	bool IsGone() const;
 	bool UpdateState(float dt, const Entity* target, bool targetInRange);
 	void Render(SDL_Renderer* r, float camX, float camY, float alpha, bool debug, const Entity* attackTarget) const;

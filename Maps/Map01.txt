@@ -1,30 +1,31 @@
 # Dinh dang: dong bat dau bang # la ghi chu.
-# @spawn <cot> <hang> [LoaiDonVi]  diem xuat phat cua mot linh (toa do o: 2.5 = giua o so 2).
-# @enemy <cot> <hang> [LoaiDonVi]  diem xuat phat cua mot ke dich.
-# Ten loai xem Data/units.txt; bo trong = Soldier (phe ta) / Grunt (ke dich).
-@spawn 2.5 2.5 Soldier
-@spawn 3.5 2.5 Soldier
-@spawn 4.5 2.5 Soldier
+# @spawn <cot> <hang> [LoaiDonVi]  diem xuat phat cua 1 linh (toa do o: 2.5 = giua o so 2).
+# @animal <cot> <hang> [LoaiDonVi]  diem xuat phat cua 1 animal.
+# Ten loai xem Data/units.txt; bo trong = Soldier (phe ta).
+
+@spawn 2.5 2.5 Worker
+@spawn 3.5 2.5 Worker
+@spawn 4.5 2.5 Worker
 @spawn 2.5 3.5 Soldier
-@spawn 3.5 3.5 Soldier
-@spawn 4.5 3.5 Soldier
-@enemy 12.5 7.5 Grunt
-@enemy 13.5 8.5 Grunt
-@enemy 12.5 9.5 Grunt
-@enemy 15.5 7.5 Archer
-@enemy 15.5 9.5 Archer
+@animal 23.5 3.5 Deer
+@animal 21.5 5.5 Deer
+@animal 20.5 3.5 Deer
+@animal 22.5 14.5 Lion
+@animal 14.5 7.5 Elephant
+@animal 9.5 9.5 Elephant
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 1 2 2 2 1 1 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 0 0 0 0 0 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 1 2 2 1 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 1 3 3 1 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 0 0 0 0
-0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 2 1 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 3 1 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 2 1 0 0 0 0

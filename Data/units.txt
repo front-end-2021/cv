@@ -152,8 +152,8 @@ dead.fps = 6
 # Chet thi de lai xac (food thuc an), xac hao 'decay' thuc an moi giay.
 # Thu bi QUAN LINH (Soldier, Archer, Grunt...) giet thi xac thoi luon. Tho giet, hoac su tu san nai, thi xac van con thit.
 
-# Nai: hien, khong danh ai; bi danh thi bo chay mot quang.
-# Co unit nao (tru thu hien) lai gan trong 160px thi sau 1.8-2.7s (ngau nhien) nai bo chay (kSpook* trong game/Wildlife.h).
+# Nai: khong danh ai; bi danh se chay mot quang.
+# Co unit nao lai gan trong 160px thi sau 1.8-2.7s (ngau nhien) nai bo chay (kSpook* trong game/Wildlife.h).
 [Deer]
 hp = 40
 armor = 0
@@ -165,12 +165,12 @@ aggro = 0
 vision = 288
 cost = 0
 supply = 0
-food = 250
+food = 280
 decay = 0.5
 temper = flee
 color = 165, 115, 65
 
-# Su tu: tu san bat ky ai lot vao tam phat hien (ca phe ta lan phe dich, ca nai; khong dung toi voi), nhanh.
+# Su tu: danh bat ky ai lot vao tam phat hien (unit va nai; khong danh voi), nhanh.
 # Sau moi lan danh 1.8-3.6s su tu nhin quanh (tam vision); khong con ai thi dung lai tai cho (kHuntCheck* trong game/Wildlife.h).
 [Lion]
 hp = 90
@@ -178,17 +178,17 @@ armor = 0
 damage = 10
 cooldown = 1.0
 range = 20
-speed = 210
+speed = 129
 aggro = 192
 vision = 288
 cost = 0
 supply = 0
-food = 100
-decay = 0.5
+food = 120
+decay = 1.0
 temper = normal
 color = 215, 120, 30
 
-# Voi: rat trau, danh dau nhung cham; khong tu gay su, bi danh thi danh tra va duoi xa.
+# Voi: khoe, damage to, cham; khong tu gay su, bi danh thi danh tra va duoi xa.
 # Voi khong nho cho sinh ra; dang duoi thi moi 2.1-2.7s lay cho dang dung lam diem tro ve (kHomeMark* trong game/Wildlife.h).
 [Elephant]
 hp = 400
@@ -196,12 +196,12 @@ armor = 2
 damage = 25
 cooldown = 2.0
 range = 20
-speed = 90
+speed = 87
 aggro = 0
 vision = 288
 cost = 0
 supply = 0
-food = 500
+food = 570
 decay = 0.5
 temper = defend
 color = 120, 125, 135

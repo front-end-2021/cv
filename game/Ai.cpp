@@ -135,12 +135,9 @@ void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
     if (IsHunterAnimal(u) && UpdateHuntCheck(g, u, dt)) return;
     if (u.HasTarget()) {
         const Unit* target = g.FindUnit(u.attackTargetId);
-        if (!target || !target->IsAlive()) {
-            u.ClearTarget();
-        }
+        if (!target || !target->IsAlive()) { u.ClearTarget(); }
         else if (u.autoTarget && u.DistanceTo(*target) > std::max(leash, u.calledToHelp ? kCalledLeash : 0.0f)) {
-            u.ClearTarget();
-            u.lastAttackerId = kNoEntity;
+            u.ClearTarget(); u.lastAttackerId = kNoEntity;
         }
         else if (u.IsHolding() && u.state != UnitState::Attack && !u.InAttackRange(*target)) {
             u.ClearTarget();

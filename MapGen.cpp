@@ -77,7 +77,7 @@ namespace {
         std::sort(idx.begin(), idx.end(), [&](std::size_t a, std::size_t b) {
             if (key[a] != key[b]) return lowest ? key[a] < key[b] : key[a] > key[b];
             return a < b;
-            });
+         });
         if (idx.size() > count) idx.resize(count);
         return idx;
     }
@@ -520,19 +520,19 @@ namespace {
 }
 const char* MapSizeName(MapSize size) {
     switch (size) {
-    case MapSize::Small:  return "Small";
-    case MapSize::Large:  return "Large";
-    case MapSize::Huge:   return "Huge";
-    case MapSize::Medium:
-    default:              return "Medium";
+        case MapSize::Small:  return "Small";
+        case MapSize::Large:  return "Large";
+        case MapSize::Huge:   return "Huge";
+        case MapSize::Medium:
+        default:              return "Medium";
     }
 }
 const char* MapThemeName(MapTheme theme) {
     switch (theme) {
-    case MapTheme::Desert: return "Desert";
-    case MapTheme::Lakes:  return "Rivers & lakes";
-    case MapTheme::Forest:
-    default:               return "Forest";
+        case MapTheme::Desert: return "Desert";
+        case MapTheme::Lakes:  return "Rivers & lakes";
+        case MapTheme::Forest:
+        default:               return "Forest";
     }
 }
 MapGenParams MakeMapGenParams(MapSize size, MapTheme theme, std::uint32_t seed) {
@@ -606,15 +606,10 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
     if (b.Place(kBaseTownhallTiles, kBaseTownhallTiles, townR, townC, true)) {
         result.buildings.push_back({ "Townhall", townR, townC, Team::Player });
     }
-
     std::vector<char> usedSpawn(total, 0);
-    for (int k = 0; k < 4; ++k) {
+    for (int k = 0; k < 3; ++k) {
         result.spawns.push_back(MakeSpawn(base.pr + 2, base.pc - 2 + k, m.tileSize, "Worker"));
         usedSpawn[Idx(base.pr + 2, base.pc - 2 + k, cols)] = 1;
-    }
-    for (int k = 0; k < 4; ++k) {
-        result.spawns.push_back(MakeSpawn(base.pr + 3, base.pc - 2 + k, m.tileSize, "Soldier"));
-        usedSpawn[Idx(base.pr + 3, base.pc - 2 + k, cols)] = 1;
     }
     {
         std::vector<std::pair<int, int>> cells;
@@ -632,12 +627,12 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
     auto landOk = [&](int r, int c) {
         const Tile t = b.TileAt(r, c);
         return t == Tile::Grass || t == Tile::Dirt;
-     };
+    };
     std::vector<std::pair<int, int>> minePos;
     auto addMine = [&](int r, int c, int amount) {
         result.mines.push_back({ r, c, amount });
         minePos.emplace_back(r, c);
-     };
+    };
     auto mineLandOk = [&](int rr, int cc, int gap) {
         for (const auto& mp : minePos) {
             if (std::max(std::abs(rr - mp.first), std::abs(cc - mp.second)) < gap) return false;
@@ -666,7 +661,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
     }
     auto addPlant = [&](ResourceKind kind, int r, int c) {
         result.plants.push_back({ kind, r, c, DefaultResourceAmount(kind) });
-     };
+    };
     const int nearFruit = std::min(p.fruitTrees, 4);
     for (int i = 0; i < nearFruit; ++i) {
         int r = 0, c = 0;
@@ -686,7 +681,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
         auto treeOk = [&](int r, int c) {
             const Tile t = b.TileAt(r, c);
             return t == Tile::Grass || t == Tile::Dirt || (t == Tile::Desert && b.WaterNear(r, c, 2));
-            };
+        };
         for (int pass = 0; pass < 3 && placed < target; ++pass) {
             const int clusters = std::max(2, (target - placed) / 18);
             const int perCluster = (target - placed + clusters - 1) / clusters;
@@ -742,7 +737,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
                 }
             }
             return false;
-            };
+        };
         auto quarryOk = [&](int rr, int cc, int gap, bool wantRock) {
             for (int dr = 0; dr < kQuarryTiles; ++dr) {
                 for (int dc = 0; dc < kQuarryTiles; ++dc) {
@@ -753,7 +748,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
                 if (std::max(std::abs(rr - mp.first), std::abs(cc - mp.second)) < gap) return false;
             }
             return !wantRock || rockNear(rr, cc, 3);
-            };
+        };
         auto addQuarry = [&](int amount, int centerR, int centerC, int dmin, int dmax, int gap) {
             int r = 0, c = 0;
             for (int pass = 0; pass < 2; ++pass) {
@@ -764,7 +759,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
                     return;
                 }
             }
-            };
+        };
         const int nearQuarries = std::min(p.quarries, 1);
         for (int i = 0; i < nearQuarries; ++i) addQuarry(kDefaultQuarryAmount, base.pr, base.pc, 5, 11, 3);
         for (int i = nearQuarries; i < p.quarries; ++i) addQuarry(rng.Int(4, 8) * 250, rows / 2, cols / 2, 0, std::max(rows, cols), 6);

@@ -3,8 +3,25 @@
 #include <cmath>
 #include "game/GameState.h"
 #include "game/Minimap.h"
-void RegisterAttackAlert(GameState& g, float x, float y, bool isBuilding) {
+namespace {
+    bool LastAlertStillMatters(const GameState& g) {
+        if (g.lastAlertUntracked || g.lastAlertVictims.empty()) return true;
+        for (EntityId id : g.lastAlertVictims) {
+            const Unit* u = g.FindUnit(id);
+            if (u && u->IsAlive()) return true;
+        }
+        return false;
+    }
+}
+void RegisterAttackAlert(GameState& g, float x, float y, bool isBuilding, EntityId victim) {
     if (!std::isfinite(x) || !std::isfinite(y)) return;
+    const bool samePlace = g.hasLastAlert && std::hypot(g.lastAlertPos.x - x, g.lastAlertPos.y - y) <= kAlertMergeRadius;
+    if (!samePlace) {
+        g.lastAlertVictims.clear();
+        g.lastAlertUntracked = false;
+    }
+    if (victim == kNoEntity) g.lastAlertUntracked = true;
+    else if (std::find(g.lastAlertVictims.begin(), g.lastAlertVictims.end(), victim) == g.lastAlertVictims.end()) g.lastAlertVictims.push_back(victim);
     g.hasLastAlert = true;
     g.lastAlertPos = { x, y };
     AttackAlert* nearest = nullptr;
@@ -45,10 +62,19 @@ void ClearAlerts(GameState& g) {
     g.alerts.clear();
     g.hasLastAlert = false;
     g.lastAlertPos = { 0.0f, 0.0f };
+    g.lastAlertVictims.clear();
+    g.lastAlertUntracked = false;
     g.alertText.clear();
     g.alertTextTimer = 0.0f;
 }
+bool IsPlayerUnderAttack(const GameState& g) {
+    return !g.alerts.empty() && g.hasLastAlert && LastAlertStillMatters(g);
+}
 bool FocusCameraOnLastAlert(GameState& g, int windowW, int windowH) {
+    if (g.hasLastAlert && !LastAlertStillMatters(g)) {
+        g.hasLastAlert = false;
+        g.lastAlertVictims.clear();
+    }
     if (!g.hasLastAlert) {
         g.Notify("No recent attacks");
         return false;

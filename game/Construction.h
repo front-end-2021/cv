@@ -10,7 +10,7 @@ const char* DescribePlaceResult(PlaceResult r);
 std::string DescribePlacement(const GameState& g, int typeIndex, Team team, PlaceResult r);
 // Công trình cần có trước (đã xây xong) mà phe này còn thiếu; -1 nếu đủ.
 int MissingPrerequisite(const GameState& g, int typeIndex, Team team);
-// Đủ điều kiện (công trình cần có trước) và đủ tài nguyên để đặt móng? Ok, MissingPrerequisite, NotEnoughGold hoặc NotEnoughWood.
+// Đủ điều kiện (đời, công trình cần có trước) và đủ tài nguyên để đặt móng? Ok, NeedsAge, MissingPrerequisite, NotEnoughGold hoặc NotEnoughWood.
 PlaceResult CheckBuildRequirements(const GameState& g, int typeIndex, Team team);
 Building* PlaceBuilding(GameState& g, int typeIndex, int row, int col, Team team, bool prebuilt, PlaceResult* result = nullptr);
 int ConstructionPercent(const Building& b);

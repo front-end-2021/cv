@@ -8,7 +8,7 @@ void ApplyHit(GameState& g, EntityId attackerId, Team attackerTeam, int damage, 
     const bool wasAlive = target.IsAlive();
     target.TakeDamage(damage, attackerId);
     if (wasAlive && damage > 0 && target.team == Team::Player && attackerTeam != Team::Player) {
-        RegisterAttackAlert(g, target.x, target.y, false);
+        RegisterAttackAlert(g, target.x, target.y, false, target.id);
     }
     if (wasAlive && !target.IsAlive()) {
         target.killerId = attackerId;

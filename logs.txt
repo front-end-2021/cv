@@ -1,32 +1,4 @@
-game/Ai: Các nhóm test
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-│         Nhóm           │Số test │                                                                Nội dung chính                                                           │
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-│ FindNearestFoe         │ 13     │ Bỏ qua lính cùng phe và lính đã chết; chọn kẻ địch gần nhất; giới hạn bán kính (kẻ đứng đúng trên biên vẫn được tính, bán kính bằng 0); │
-│                        │        │ tham số ignore; hoạt động cho cả hai phe; trường hợp hai kẻ địch cách đều                                                               │
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-│ Thoát sớm              │ 2      │ Lính hết máu hoặc ở trạng thái Dead thì không làm gì                                                                                    │
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-│ Mục tiêu không với tới │ 4      │ Bộ đếm giảm dần, hết hạn thì xóa; trong lúc còn nhớ thì bỏ qua mục tiêu đó, hết hạn thì chọn lại được                                   │
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-│ Mục tiêu hiện có       │ 7      │ Mục tiêu chết hoặc biến mất thì bỏ lệnh; ngưỡng bỏ cuộc khi mục tiêu chạy xa (leash, ngay tại ngưỡng vẫn giữ);                          │
-│                        │        │ lệnh do người chơi ra thì đuổi tới cùng; mục tiêu chết thì chuyển sang kẻ khác ngay trong tick đó                                       │
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-│ Lính phe ta đang đi    │ 5      │ Đang có lệnh đi hoặc đang theo đường thì không tự chọn mục tiêu, không đánh trả; địch do AI điều khiển thì vẫn chọn;                    │
-│                        │        │ lính phe ta đứng yên thì tự vệ                                                                                                          │
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-│ Đánh trả               │ 7      │ Đánh trả cả khi kẻ đánh mình ở ngoài tầm phát hiện nhưng còn trong ngưỡng bỏ cuộc; ưu tiên kẻ đánh mình hơn kẻ đứng gần hơn;            │
-│                        │        │ quên mối thù khi kẻ đó quá xa, đã chết, biến mất hoặc nằm trong danh sách không với tới; luồng từ TakeDamage tới đánh trả               │
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-│ Quét định kỳ           │ 5      │ Bộ đếm scanTimer, đặt lại về kScanInterval, dùng đúng AggroRange của lính, khoảng cách giữa hai lần quét                                │
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-│ AI quay về chỗ cũ      │ 11     │ Gửi đúng PathRequest (đích, mục đích, số hiệu yêu cầu); không về khi cách nhà ≤ kHomeArriveDist, khi không có nhà, khi là lính phe ta,  │
-│                        │        │ khi đang theo đường, khi đang đánh hoặc chưa tới lượt quét; không gửi yêu cầu trùng; bỏ cuộc đuổi xong thì về nhà                       │
-─────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-Các test chỉ dựng GameState trong bộ nhớ, không cần map, không mở cửa sổ và không chạy mô phỏng, nên toàn bộ chạy xong ngay. Tôi dùng macro CHECK tự viết giống phong cách cũ của project, nên không cần tải thêm framework nào.
-
-Cách chạy
+Test Cách chạy
 
 Setup / init:       cmake -S . -B build/test-debug -DMINIRTS_BUILD_TESTS=ON
 Hoac theo cach sau: cmake -S . -B build/test-debug -DMINIRTS_BUILD_TESTS=ON -G Ninja -DCMAKE_BUILD_TYPE=Debug
@@ -47,3 +19,410 @@ build\test-debug\AiTests.exe Retaliat     # chỉ chạy test có tên chứa ch
 ---
 
 Ở bước trước, khi build và chạy test, tôi đã cấu hình out/build/x64-Debug bằng -DMINIRTS_BUILD_TESTS=ON. Vì vậy hiện tại tùy chọn này đã được bật trong cache. Nhưng nếu bạn bấm Delete Cache and Reconfigure thì nó sẽ về lại OFF, nên hãy làm theo cách 1 để giữ cố định.
+
+
+Tôi đã thêm nhà mới Archery để huấn luyện Archer, và Barracks giờ chỉ còn huấn luyện Soldier. Build thành công; tất cả test liên quan đều qua. Có 5 test lỗi, nhưng tôi đã chạy lại trên code gốc (chưa có thay đổi của tôi) và chúng lỗi y hệt, nên không phải do lần sửa này.
+
+Thay đổi:
+- Data/buildings.txt: Barracks giờ là produces = Soldier. Thêm loại [Archery] có kích thước 3×2, 450 máu, giáp 1, 150 vàng, xây trong 30 giây, produces = Archer.
+- entity/BuildingType.cpp: bộ dữ liệu mặc định (dùng khi không đọc được file data) cũng được đổi giống như trên.
+- game/Commands.h: thêm phím V để chọn Archery khi đang đặt nhà (N / E / B / V). Tôi không dùng R vì phím này đang reset màn chơi. Tên nhà để ngắn là "Archery" vì nút trên HUD chỉ hiện tối đa 11 ký tự.
+- README.md: cập nhật bảng phím tắt và danh sách nhà.
+- Test: sửa các test trước đây cho rằng Barracks huấn luyện Archer, để chúng dùng Archery. Thêm một test kiểm tra Barracks từ chối huấn luyện Archer.
+
+5 test lỗi có sẵn từ trước:
+- WorldInit.Map03IsPlayable
+- WoodAndFood.CargoOfAnotherKindIsDeliveredBeforeSwitching
+- MapGen.ExtremeParametersAreClampedAndStillConnected
+- MapGen.HasAllTerrainTypesAndTheRequestedObjects
+- HudSettings.EdgeScrollingToggleFlipsTheFlagAndItsLabel
+
+Các chỉ số của Archery là tôi tự chọn, gần giống Barracks; bạn có thể chỉnh lại trong Data/buildings.txt. Tôi chưa commit.
+
+
+
+Giờ nai sẽ bỏ chạy khi có unit đến gần, sau một khoảng thời gian ngẫu nhiên từ 1.8s đến 2.7s. Build thành công và 5 test mới đều qua. 5 test lỗi có sẵn từ trước vẫn lỗi như cũ, ngoài ra không có test nào hỏng thêm.
+
+Cách hoạt động:
+- Nai đang đứng yên thì cứ 0.2s quét một lần. Nếu có unit trong vòng 160px mà nai nhìn thấy (không bị tường che), nai đặt hẹn giờ ngẫu nhiên từ 1.8s đến 2.7s.
+- Hết giờ, nếu unit vẫn còn trong vòng 224px thì nai chạy theo hướng ngược lại, dùng lại cách chạy như khi bị đánh. Nếu unit đã đi xa thì nai đứng yên.
+- Bị đánh thì nai vẫn chạy ngay lập tức như trước và bỏ hẹn giờ đang chờ.
+- Unit tính là đến gần: unit của cả hai phe và sư tử. Tôi không tính nai khác và voi, vì nếu tính thì đàn nai đứng cạnh nhau sẽ liên tục làm nhau chạy.
+- Chạy xong, nếu unit vẫn đứng gần thì nai lại chờ một khoảng ngẫu nhiên mới rồi chạy tiếp.
+
+Thay đổi:
+- game/Wildlife.h / .cpp: thêm các hằng số kSpookRadius (160), kSpookKeepRadius (224), kSpookDelayMin (1.8) và kSpookDelayMax (2.7), cùng hai hàm FindSpooker và UpdateSpook.
+- game/Ai.cpp: nai gọi UpdateSpook khi không bị tấn công.
+- game/GameState.h: thêm bộ sinh số ngẫu nhiên rng với seed cố định, để test chạy ra kết quả giống nhau mỗi lần, và hàm RandomFloat.
+- entity/Unit.h: thêm spookTimer.
+- Data/units.txt: thêm một dòng chú thích về hành vi mới của nai.
+- tests/WildlifeTests.cpp: thêm 5 test kiểm tra:
+  - nai phản ứng trong khoảng 1.8–2.7s và chạy ra xa;
+  - thời gian phản ứng khác nhau giữa các lần;
+  - unit ở xa không làm nai chạy;
+  - nai khác và voi không làm nai chạy;
+  - unit bỏ đi trước khi hết giờ thì nai đứng yên.
+
+Bán kính phát hiện 160px là tôi tự chọn. Muốn đổi thì sửa các hằng số trong game/Wildlife.h. Tôi chưa commit; các thay đổi của phần nhà Archery trước đó cũng vẫn chưa commit.
+
+
+Đã sửa xong cả 5 test lỗi; giờ toàn bộ 741 test đều qua. Cả 5 đều là lỗi do test cũ hoặc viết sai, nên tôi chỉ sửa trong thư mục tests/, không động vào code game:
+
+Test: WorldInit.Map03IsPlayable
+Nguyên nhân: Commit "code mine stone" thêm 2 @quarry (mỏ đá) vào Map03, nên số tài nguyên là 5 chứ không phải 3.
+Cách sửa: Đổi số mong đợi thành 5, và kiểm tra thêm là có đúng 2 mỏ đá.
+────────────────────────────────────────
+Test: MapGen.ExtremeParametersAreClampedAndStillConnected
+Nguyên nhân: m.mines giờ chứa cả mỏ vàng lẫn mỏ đá (16 + 1 = 17).
+Cách sửa: Đếm riêng từng loại: mỏ vàng ≤ 16, mỏ đá ≤ 16. Kiểm tra thêm là quarries cũng bị giới hạn.
+────────────────────────────────────────
+Test: MapGen.HasAllTerrainTypesAndTheRequestedObjects
+Nguyên nhân: Cùng lý do trên: st.mines chỉ đếm mỏ vàng, còn m.mines có cả mỏ đá.
+Cách sửa: So st.mines với số mỏ vàng, st.quarries với số mỏ đá, và yêu cầu mỗi map có ít nhất 1 mỏ đá.
+────────────────────────────────────────
+Test: WoodAndFood.CargoOfAnotherKindIsDeliveredBeforeSwitching
+Nguyên nhân: Test mong thợ nộp vàng đang mang rồi mới đi chặt cây. Nhưng code trong game/Work.cpp cố ý bỏ hàng cũ
+  khi đổi việc (chú thích cũ ghi "tài nguyên cũ đang mang sẽ mất hết").
+Cách sửa: Đổi tên thành CargoOfAnotherKindIsDroppedWhenSwitching và mong vàng = 0.
+────────────────────────────────────────
+Test: HudSettings.EdgeScrollingToggleFlipsTheFlagAndItsLabel
+Nguyên nhân: Test bị crash: nó giữ con trỏ tới một nút trong một HudLayout tạm thời, layout đó bị huỷ ngay sau dòng
+  lệnh nên con trỏ trỏ vào vùng nhớ đã giải phóng.
+Cách sửa: Lưu layout vào biến trước khi tìm nút.
+
+Ở test thứ 4, tôi coi việc thợ bỏ hàng cũ khi đổi việc là thiết kế bạn muốn. Nếu bạn muốn thợ nộp hàng cũ trước rồi mới đổi việc, thì cần sửa game/Work.cpp chứ không phải sửa test.
+
+Tôi đã cập nhật ROADMAP.md theo code hiện tại, chủ yếu dựa trên các commit từ 03/12 đến 08/12 (sau lần cập nhật ROADMAP gần nhất). Chưa commit.
+
+Bỏ hẳn hoặc rút gọn vì code đã làm:
+- Mục 3 (va chạm): bỏ đoạn "lính đứng yên bị đẩy lệch khỏi đội hình" và chuyện std::floor. Giờ lính không đẩy nhau nữa: bước đi dừng lại đúng chỗ chạm, bị chặn thì tìm đường vòng, không có đường vòng thì tạm đi xuyên qua. Chỉ giữ lại một hạn chế: kiểm tra va chạm vẫn O(n²) mỗi tick.
+- Mục 9 (đường đi không biết lính khác): đã làm một phần. Khi chạm nhau, lính tìm đường vòng tránh lính khác (avoidUnits, PathObstacle). Còn lại: đường đi ban đầu vẫn chỉ tính theo địa hình, chưa có luồng giao thông.
+- Mục 15 (chỉ có vàng): đã có 4 loại tài nguyên (vàng, gỗ, thức ăn, đá), và thợ biết đang mang loại nào. Còn lại: không giới hạn số thợ mỗi mỏ, và chưa có thứ gì tốn đá vì ResourceCost chỉ có vàng, gỗ, thức ăn.
+- Mục 22(d): bỏ, vì sương mù và cảnh báo trên minimap đã có.
+- Đề xuất số 4 ("Cải thiện nhanh ở bước 5"): bỏ vì trùng mục 3 và thông báo bị tấn công đã xong. Mục "AI kinh tế" lên thành số 4.
+
+Sửa cho đúng với code:
+- Mục 16: tỉ lệ hoàn tiền khi hủy công trình xây dở giờ là 50% (kCancelRefundRatio), không còn 75%.
+- Mục 17: sửa tên hằng số. kWorkReach giờ là kWorkReachSlack, và thêm tốc độ khai thác gỗ, thức ăn, đá.
+- Mục 25(a): phím H giờ vừa đưa camera về nhà chính vừa bỏ chọn tất cả.
+- Ngày cập nhật đổi thành 09/12/2026.
+
+Lỗi nhỏ trong code: khi hủy công trình xây dở, thông báo trong HandleCancelKey (game/Commands.cpp:191) vẫn ghi "75% refund" trong khi game chỉ hoàn 50%. Tôi đã ghi vào mục 16 nhưng chưa sửa code.
+
+Các mục còn lại vẫn đúng nên giữ nguyên: 1, 2, 5, 6, 10–14, 18, 20, 23, 24, 26. Riêng mục 8 và 21 vẫn còn ghi số test cũ, tôi chưa cập nhật. Nhóm test mới WildlifeTests và tính năng thú hoang cũng chưa có trong ROADMAP, vì yêu cầu lần này chỉ là bỏ những gì đã làm.
+
+Tôi đã giảm khoảng cách thợ đứng làm việc ở mỏ vàng, mỏ đá, cây gỗ và cây quả: giờ thợ đứng sát mép ô của mỏ, cách tối đa 4px thay vì khoảng 26px như trước. Build và chạy test thật bằng CMake của Visual Studio 2022: mọi test và StressTest đều đạt, trừ 2 test trong UiTests hỏng sẵn từ trước, không liên quan (xem cuối).
+
+Về câu hỏi có nên dùng hitbox giống unit không:
+- Phía lính: không nên đo bằng hitbox. Hitbox 24px neo ở chân, nhưng thứ quyết định lính đứng gần mỏ được bao nhiêu là ô va chạm với địa hình (khoảng 36px, nằm giữa ô vẽ). Đo bằng hitbox thì đứng phía trên mỏ chạm sát được, còn đứng phía dưới luôn hở ít nhất 14px. Vì vậy code cũ phải cộng thêm (40 − 24) + 10 = 26px cho mọi phía, và đó chính là chỗ bị xa. Giờ tôi đo bằng chính ô va chạm địa hình, nên phía nào cũng chạm sát mép được.
+- Phía mỏ: làm hitbox nhỏ hơn ô thì hiện chưa có tác dụng. Cây và mỏ vẫn chặn cả ô 64px khi đi đường, nên lính không thể vào gần hơn mép ô. Khe hở còn lại trên màn hình (khoảng 4–8px) là do hình mỏ được vẽ thụt vào trong ô (6px với mỏ, 7–10px với cây). Muốn sát hơn nữa thì có hai cách: vẽ mỏ/cây to ra cho gần kín ô (dễ), hoặc cho va chạm của mỏ nhỏ hơn một ô (thay đổi lớn ở phần tìm đường).
+
+Những gì đã sửa:
+- game/Work.cpp: thêm hàm WorkGap đo khoảng cách từ ô va chạm của lính tới mép mỏ. WorkReach giờ chỉ còn kWorkReachSlack, và tôi hạ hằng này từ 10 xuống 4px.
+- Điểm thợ đi tới: được đẩy sát mép mỏ hơn, khoảng 2px. Khoảng đẩy giờ tính theo kích thước ô bằng ApproachNudge, thay cho hằng 8px cố định trước đây.
+- Thêm 4 điểm đứng ở góc chéo: vì ngưỡng chặt hơn, cây 1 ô chỉ còn 4 chỗ đứng ở 4 cạnh; thêm 4 góc chéo thì có 8 chỗ, đỡ kẹt khi nhiều thợ cùng chặt một cây.
+- Common.h: thêm kBoxHalfRatio = 0.45f, dùng chung với TileMap::CanBoxStandAt để hai chỗ không bị lệch nhau.
+- Áp dụng cho cả nộp kho và xây nhà, vì ba việc này dùng chung một đoạn code đi tới.
+- Test: sửa 3 test trong tests/EconomyTests.cpp theo cách đo mới và thêm 1 test cho điểm đứng ở góc chéo.
+- Data/units.txt: cập nhật chú thích: việc khai thác, xây và nộp kho giờ đo bằng ô va chạm, không còn đo bằng hitbox.
+
+
+Giờ bấm vào mỏ vàng, mỏ đá, cây, cây quả, nai, sư tử hoặc voi thì bảng thông tin ở đáy màn hình hiện thứ đó, giống khi bấm vào unit. Mỏ vàng và mỏ đá không còn hiện số lượng trên bản đồ. Build toàn bộ (kể cả MiniRTS.exe) không lỗi, không cảnh báo, và mọi bộ test đều đạt. Phần vẽ mới tôi chưa xem bằng mắt khi chạy game thật.
+
+Khi bấm vào:
+- Cách hoạt động: chỉ một cú click đơn, không giữ Shift, và lúc đó phe ta không chọn gì. Thứ được bấm có khung viền vàng (khung chọn lính ta màu xanh lá). Nó chỉ để xem: không thành vùng chọn, không ra lệnh được, không lưu vào nhóm điều khiển.
+- Mỏ, cây, cây quả, xác thú: hiện tên, số tài nguyên còn lại kèm thanh, số thợ của bạn đang khai thác ở đó, và với xác thú thì tốc độ thối rữa.
+- Thú hoang: hiện tên, máu, giáp, sát thương / tầm đánh / hồi chiêu (thú có sát thương mới hiện), tốc độ, lượng thức ăn khi giết, tính khí (hiền và bỏ chạy / đánh trả khi bị đánh / hung dữ) và đang làm gì.
+- Khi nào thôi hiện: khi bạn chọn lính hoặc nhà của mình, bấm ra chỗ trống, mỏ cạn, thú chết hoặc thú đi vào vùng khuất.
+- Sương mù: không xem được mỏ ở vùng chưa khám phá, cũng như thú đang khuất tầm nhìn.
+- Ngoài phạm vi: lính và công trình địch vẫn chưa bấm xem được, vì bạn không yêu cầu. Tôi đã ghi điều này vào mục 21(f) của ROADMAP.
+
+Số lượng trên bản đồ: bỏ dòng số trên mỏ vàng và mỏ đá. Xác thú vẫn hiện số như trước. Khi bật chế độ debug, mọi loại tài nguyên đều hiện id và số lượng.
+
+Sửa thêm: dòng chữ khi hủy nhà đang xây (trên HUD và trong thông báo) giờ ghi 50%, lấy thẳng từ kCancelRefundRatio, đúng với số tiền thật được hoàn. Trước đó vẫn ghi 75% như tôi đã nêu lần trước.
+
+Tôi đã bỏ đường viền khi click vào unit và tài nguyên, thanh máu vẫn giữ. Build lại không lỗi; UiTests, CombatTests, AnimationTests và WildlifeTests đều đạt.
+
+- Lính của bạn: đã bỏ viền xanh lá quanh lính đang chọn. Thanh máu vẫn hiện khi lính đang được chọn hoặc bị mất máu.
+- Thú hoang được click (nai, sư tử, voi): bỏ viền vàng. Thay vào đó thanh máu của con đang xem luôn hiện, kể cả khi nó còn đầy máu, để vẫn biết mình đang xem con nào.
+- Mỏ, cây, cây quả, xác thú: bỏ viền vàng. Tài nguyên không có thanh máu nên trên bản đồ không còn dấu hiệu nào; số lượng còn lại chỉ hiện ở bảng thông tin dưới đáy.
+- Công trình: tôi chưa bỏ viền xanh khi chọn công trình, vì bạn chỉ nhắc unit và tài nguyên. Nếu muốn bỏ luôn thì tôi xóa dòng RenderSelectionOutline trong entity/Building.cpp.
+
+
+Giờ hủy công trình đang xây ở mức 9% trở xuống thì được hoàn 75% vàng, còn trên 9% thì không hoàn gì. Build lại không lỗi; UiTests (257 test), EconomyTests, AiTests, CombatTests và StressTest đều đạt.
+
+- Cách tính 9%: lấy đúng con số % hiện trên HUD (làm tròn xuống), nên HUD ghi 9% thì vẫn được hoàn, ghi 10% thì hết.
+- Hằng số: kCancelRefundRatio = 0.75 và kCancelRefundMaxPercent = 9, nằm ở game/Economy.h. Muốn chỉnh tỉ lệ hay ngưỡng thì chỉ cần sửa hai dòng này.
+- Bảng thông tin của móng đang xây: khi còn được hoàn thì ghi Del: cancel (75% refund until 9%); qua 9% thì đổi thành Del: cancel (no refund).
+- Thông báo sau khi bấm Del: ghi Construction cancelled (N gold refunded) hoặc Construction cancelled (no refund). Nếu hủy nhiều móng cùng lúc thì mỗi móng được xét riêng, và số vàng ghi trong thông báo là tổng.
+
+
+Menu chọn map giờ có nút SETTINGS bên trái nút START GAME; bấm vào thì hiện bảng chọn kích thước và kiểu bản đồ. Build không lỗi, không cảnh báo, và toàn bộ 13 bộ test đều đạt (kể cả 6 test kích thước/kiểu mới và bộ MenuTests mới).
+
+Kiểm tra bằng mắt: tôi đã chạy game thật và chụp được menu có nút SETTINGS, bảng cài đặt, và việc chọn Huge. Tôi chưa xem được bản đồ thật sau khi bấm START: thử click tự động trên màn hình của bạn không ổn định (cửa sổ game bị chuyển sang màn hình khác), nên tôi dừng và đóng game. Logic click trong bảng được kiểm bằng MenuTests.
+
+Các tùy chọn này chỉ áp dụng cho "Random map". Các map .txt có sẵn hình dạng và kích thước cố định nên giữ nguyên. Vì vậy, chọn một tùy chọn trong bảng sẽ tự chọn dòng Random map, và dòng đó hiện luôn lựa chọn hiện tại, ví dụ "Random map: Huge, Desert".
+
+Kích thước bản đồ (Medium bằng đúng kích thước map ngẫu nhiên trước đây):
+
+┌────────┬─────────┬───────────────────────────┐
+│        │    Ô    │ Mỏ vàng / mỏ đá / cây quả │
+├────────┼─────────┼───────────────────────────┤
+│ Small  │ 24 x 36 │ 3 / 2 / khoảng 5          │
+├────────┼─────────┼───────────────────────────┤
+│ Medium │ 32 x 48 │ 5 / 3 / khoảng 10         │
+├────────┼─────────┼───────────────────────────┤
+│ Large  │ 48 x 72 │ 11 / 7 / khoảng 22        │
+├────────┼─────────┼───────────────────────────┤
+│ Huge   │ 64 x 96 │ 16 / 12 / khoảng 40       │
+└────────┴─────────┴───────────────────────────┘
+
+Số tài nguyên tăng theo diện tích. Ở Huge, số mỏ vàng chạm giới hạn 16 mà bộ tạo map cho phép.
+
+Kiểu bản đồ:
+- Forest: nhiều cây gỗ, ít cát và nước.
+- Desert: khoảng một nửa bản đồ là cát, ít cây, thêm mỏ đá, cây quả giảm một nửa.
+- Rivers & lakes: nhiều hồ, cộng một con sông uốn lượn chạy ngang bản đồ. Sông có vài chỗ đất cạn để lội qua (2 chỗ trên map nhỏ, nhiều hơn trên map lớn), và bản đồ luôn được nối thông.
+
+Mặc định: Medium + Forest. Map ngẫu nhiên trước đây trộn nhiều địa hình theo kiểu cân bằng; giờ luôn theo một trong ba kiểu bạn liệt kê. Nếu muốn giữ kiểu trộn cũ thì tôi thêm lựa chọn "Mixed".
+
+Thao tác trong bảng: click OK, Enter, Esc hoặc click ra ngoài bảng thì đóng bảng. Khi bảng đang mở, Esc chỉ đóng bảng chứ không thoát game.
+
+Độ ổn định: cả 12 tổ hợp kích thước × kiểu đều tạo được map ngay lần đầu với mọi seed đã thử. Khi bắt đầu game, nếu lần tạo đầu thất bại thì game tự thử lại tối đa 8 seed.
+
+Sửa nhỏ: rút ngắn dòng gợi ý cuối menu vì trước đó bị tràn khỏi khung.
+
+Code: MapGen.h / MapGen.cpp (hàm MakeMapGenParams và phần vẽ sông), ui/Menu.h / ui/Menu.cpp (nút và bảng cài đặt), main.cpp. Test mới nằm trong tests/MapGenTests.cpp và tests/MenuTests.cpp (target mới trong CMakeLists.txt). ROADMAP đã thêm mục này ở bước 6, tiến độ thành 4/12.
+
+
+Tôi đã làm xong cả 4 yêu cầu. Toàn bộ test pass (UiTests 264/264, các bộ khác không đổi). Game cũng build được, nhưng tôi chưa mở game chơi thử. Chưa commit.
+
+1. Phím Delete (khi nhả phím) phá huỷ thứ đang chọn (HandleDeleteKey trong game/Commands.cpp)
+- Unit phe mình đang chọn sẽ chết và chạy animation chết như bình thường.
+- Công trình đã xây xong bị phá luôn; quân đang chờ huấn luyện trong đó được hoàn tiền như trước.
+- Công trình chưa xây xong thì huỷ như cũ, vẫn được hoàn tiền nếu tiến độ còn thấp. Nhờ vậy chữ "[Del] Cancel" trên HUD vẫn đúng.
+- Nếu đang ở chế độ đặt nhà thì Delete chỉ thoát chế độ đó, không phá gì.
+- Unit và công trình của địch không bị ảnh hưởng. Sau khi phá, góc màn hình hiện thông báo kiểu "Destroyed 2 units".
+- Thay đổi bạn nên biết: trước đây Delete hoạt động khi ấn xuống và chỉ làm nhiệm vụ huỷ. Giờ việc huỷ khi ấn xuống chỉ còn ở phím Backspace.
+
+2. Không click được tài nguyên trong fog
+- Tài nguyên phải đang nhìn thấy mới click được. Trước đây vùng đã khám phá nhưng đang bị fog che vẫn click được.
+- Quy định này áp dụng cho cả chuột trái (xem thông tin) và chuột phải (ra lệnh khai thác, đặt điểm tập kết). Chuột phải vào tài nguyên trong fog giờ chỉ là lệnh đi tới điểm đó.
+- Nếu đang xem thông tin một tài nguyên mà fog che lại thì bảng thông tin vẫn giữ.
+
+3. Phím H chọn Townhall (SelectNextTownhall trong game/Selection.cpp)
+- Giờ ấn H chỉ chọn Townhall, camera đứng yên. Muốn nhảy tới nhà đang chọn thì ấn Space.
+- Ấn tiếp thì chuyển sang Townhall có id nhỏ hơn kế tiếp; hết thì quay lại nhà id lớn nhất.
+- Nhà chưa xây xong không được chọn. Nếu không có Townhall nào xây xong, game báo "No main base".
+- Ấn H cũng thoát chế độ đặt nhà và chế độ attack-move.
+- Tôi bỏ lệnh DeselectAll đứng trước HandleHomeKey trong main.cpp, vì nó làm hỏng việc chuyển vòng giữa các nhà.
+
+4. Dấu + khi chuột phải
+- Bỏ dấu + ở điểm cuối đường đi của từng unit.
+- Giờ chỉ có một dấu + nằm đúng chỗ chuột phải, kể cả khi điểm đó là đá, nước hay ngoài bản đồ.
+- Bạn cần quyết: bạn không nói dấu này hiện bao lâu, nên tôi để nó mờ dần trong 0.8 giây. Muốn đổi thì sửa kMoveMarkerTime trong game/Orders.h. Nếu bạn muốn dấu hiện tới khi unit đến nơi như trước thì báo tôi.
+- Dấu chỉ hiện khi có unit được chọn; khi chỉ đặt điểm tập kết cho nhà thì không hiện.
+
+Test:
+- 2 test cũ về phím H không còn đúng với yêu cầu mới, tôi đã sửa lại: H giờ chọn nhà, và nhà chưa xây xong không được chọn.
+- Thêm test mới cho: Delete, chuyển vòng Townhall theo id giảm dần, dấu +, và tài nguyên trong fog.
+
+
+2. Đá được vẽ thành đường thay vì khối
+
+Tôi đã sửa MapGen.cpp. Hàm mới DrawRockLines thay cho việc chọn ô đá theo noise (cách cũ tạo ra khối đặc). Hàm này hoạt động như sau:
+
+- Hình dạng: đá là những đường rộng 1 ô, dài từ 4 đến khoảng ⅓ cạnh bản đồ. Mỗi bước đường có thể rẽ ±45°. Bước chéo được tách thành 2 bước thẳng để tường liền cạnh, lính không lách qua khe chéo được. Đường ngắn hơn 3 ô bị bỏ để tránh chấm đá lẻ.
+- Không tạo vùng kín: một ô đá chỉ được đặt khi các ô đi được kề cạnh nó vẫn nối với nhau qua vòng 8 ô xung quanh. Vì vậy thêm đá không bao giờ chia bản đồ thành vùng không tới được.
+- Không có khe hẹp: lần chạy đầu, test Movement.SoldierWalksToTheFarthestTileOfWateryMaps fail. Đường đá dừng sát nước và chừa khe rộng đúng 1 ô: pathfinding coi là đi được, nhưng thân lính không lọt qua nên bị kẹt. Tôi thêm quy định mỗi ô đá phải cách nước, đá của đường khác và mép bản đồ ít nhất 2 ô. Đường cũng không được uốn quay lại sát chính nó.
+- Đá không đè lên ô đã có loại đất khác, ví dụ chỗ lội qua sông.
+
+Mục "Cài đặt" ở ROADMAP.md:43 chỉ có tên, không có mô tả. Danh sách dưới đây là đề xuất của tôi, dựa trên những gì code đang có.
+
+Đã có
+- Nút Settings trên thanh header trong game (game/Hud.cpp:273), gồm 3 công tắc: Edge scrolling, Fog of war, Debug info.
+- Cài đặt bản đồ ngẫu nhiên (kích thước, kiểu) ở menu chọn map, đã đánh dấu xong ở ROADMAP.md:44.
+
+Cần làm
+
+1. Lưu cài đặt ra file. Đây là việc nền, nên làm trước. Hiện mọi cài đặt mất khi tắt game, và InitializeWorld reset settingsOpen mỗi ván. Cần một file kiểu settings.txt (key = value, giống Data/*.txt): đọc khi khởi động, ghi khi đổi. Cài đặt bản đồ ngẫu nhiên ở menu cũng nên được nhớ.
+2. Camera
+   - Tốc độ cuộn camera: cameraSpeed = 700 đang cố định trong camera/camera.h:18.
+   - Độ rộng vùng mép màn hình kích hoạt cuộn: edgeScrollMargin = 20.
+   - Hiện chỉ có bật/tắt edge scroll.
+3. Hiển thị
+   - Fullscreen / cửa sổ.
+   - Bật/tắt VSync: đang bật cứng ở main.cpp:101.
+   - Tuỳ chọn hiện FPS.
+4. Tốc độ game (liên quan mục "Chọn tốc độ game" ở ROADMAP.md:41): chọn Chậm / Thường / Nhanh, áp dụng bằng cách nhân frameDt.
+5. Âm thanh: thanh âm lượng tổng / nhạc / hiệu ứng. Chỉ làm được sau mục "Âm thanh" (ROADMAP.md:49).
+6. Gameplay / giao diện
+   - Thời gian hiện dấu + khi chuột phải (kMoveMarkerTime).
+   - Luôn hiện thanh máu hay chỉ khi bị thương / được chọn.
+   - Bật/tắt thông báo bị tấn công.
+7. Phím tắt: xem danh sách, và có thể cho đổi phím (H, D, S, A, B…). Hiện các phím là hằng số trong game/Commands.h.
+8. Truy cập Settings từ menu chính: nút SETTINGS ở menu hiện chỉ chứa cài đặt bản đồ. Có thể tách thành "Map settings" và "Game settings" để chỉnh được trước khi vào game.
+9. Tổ chức lại bảng Settings khi có nhiều mục:
+   - Bảng hiện tính chiều cao cứng theo 3 công tắc (3.0f * kToggleH), cần tính theo số mục.
+   - Ngoài công tắc On/Off cần thêm loại thanh trượt hoặc chọn nhiều giá trị.
+   - Nên tách Debug info và Fog of war (đang là công cụ debug) ra khỏi cài đặt của người chơi.
+10. Test: đọc/ghi file cài đặt (thiếu file, sai giá trị bị chặn trong giới hạn), và mỗi cài đặt có tác dụng thật.
+
+Nên làm theo thứ tự 1 → 9 → 2, 3, 4, vì các mục sau đều cần file lưu và bảng Settings mở rộng được. Mục 5 làm sau khi có âm thanh; mục 7 làm cuối vì tốn công nhất.
+
+
+Công tắc Edge scrolling đã được thay bằng thanh trượt, và hàng Debug info đã bỏ khỏi bảng Settings. Toàn bộ test pass (UiTests 264/264, các bộ khác không đổi) và game build được, nhưng tôi chưa mở game để kéo thử bằng chuột thật. Chưa commit.
+
+Thanh trượt "Edge scroll speed"
+- Khoảng giá trị 0 – 2500 px/giây, mỗi nấc 100. Mặc định 700, bằng tốc độ cũ.
+- Kéo về 0 là tắt cuộn mép; lúc đó ô số hiện chữ "Off".
+- Click vào rãnh để nhảy tới giá trị đó. Giữ chuột trái để kéo, kéo ra ngoài bảng vẫn ăn theo chuột cho tới khi nhả.
+- Ô số bên phải hàng hiện giá trị hiện tại.
+- Các số nằm ở kDefaultEdgeScrollSpeed, kMaxEdgeScrollSpeed và kEdgeScrollSpeedStep trong game/GameState.h, muốn đổi thì sửa ở đó.
+
+Một thay đổi bạn nên biết: tốc độ cuộn bằng chuột ở mép giờ tách khỏi tốc độ phím mũi tên. Phím mũi tên vẫn cố định 700. Nếu vừa giữ phím vừa để chuột ở mép thì camera đi theo tốc độ lớn hơn.
+
+Bỏ Debug info: bảng Settings giờ chỉ còn 2 hàng: Edge scroll speed và Fog of war. Phím \ vẫn bật/tắt debug như cũ.
+
+Test: 3 test cũ của công tắc Edge scrolling và Debug info đã được thay bằng test mới, kiểm tra:
+- click vào rãnh cho đúng giá trị 0, tối đa và nấc giữa;
+- kéo chuột và nhả chuột;
+- đóng bảng Settings thì thôi kéo;
+- camera cuộn mép đúng tốc độ đã chọn (700, 2000 và 0);
+- bảng không còn hàng Debug info.
+
+
+
+Khi bật debug mode (phím \), dòng chữ vàng ở góc trên-trái giờ có thêm FPS ở đầu:
+FPS: 60 | Tile: (12, 8) | World: (...) | Tick: ... | PathQ: 0 | Fog: off (F)
+Toàn bộ test pass (UiTests 265/265, có 1 test mới) và game build được. Tôi chưa mở game để xem con số thật. Chưa commit.
+
+- Cách đo: game đếm số khung hình trong mỗi 0.5 giây rồi chia cho thời gian thật, nên con số không bị nhảy liên tục.
+- Đo trước khi giới hạn thời gian: FPS được tính trước khi game chặn thời gian mỗi khung ở tối đa 0.25 giây, nên khi game giật nặng con số vẫn đúng (ví dụ 2 FPS).
+- Giá trị lúc mới mở: 0.5 giây đầu FPS hiện 0.
+- VSync: VSync đang bật (main.cpp:101), nên FPS thường dừng ở tần số quét màn hình, ví dụ 60 hoặc 144.
+
+Code nằm ở UpdateFpsCounter trong game/Game.cpp, được gọi đầu UpdateGameFrame. Muốn đổi độ dài khoảng đo thì sửa kFpsWindow trong game/Game.h.
+
+
+Thanh trượt Scroll speed giờ chạy từ 100 tới 2500, mỗi nấc 100, mặc định vẫn 700. Toàn bộ test pass (UiTests 265/265) và game build được. Chưa commit.
+
+- Kéo hết về bên trái là 100, nên camera luôn cuộn được bằng cả phím mũi tên lẫn chuột ở mép. Ô số luôn hiện con số, không còn chữ "Off".
+- Mức thấp nhất là hằng kMinScrollSpeed = 100 trong game/GameState.h.
+- Mỗi khung hình, UpdateGameFrame giữ tốc độ trong khoảng 100 – 2500. Nhờ vậy dù code nơi khác có gán scrollSpeed = 0 thì camera vẫn chạy ở mức 100.
+- Đã sửa các test cũ còn dùng giá trị 0: giờ chúng kiểm tra tốc độ bị nâng lên 100, và camera cuộn đúng 100 px/giây.
+
+
+Voi
+- Voi sinh ra trên map không còn được gán điểm trở về (game/World.cpp).
+- Khi voi bị đánh và đuổi theo, cứ mỗi 2.1–2.7s (ngẫu nhiên) nó lấy chỗ đang đứng làm điểm trở về. Hết mục tiêu thì voi đi về điểm gần nhất đó, không về chỗ sinh ra.
+- Voi vẫn bỏ đuổi khi kẻ địch chạy xa quá 384px như trước.
+- Nếu voi bỏ đuổi trước lần đánh dấu đầu tiên (dưới khoảng 2.1s) thì nó đứng yên tại chỗ, vì chưa có điểm trở về nào.
+
+Sư tử
+- Sau mỗi lần cắn, sư tử đặt hẹn giờ 1.8–3.6s (ngẫu nhiên). Hết giờ thì nó nhìn quanh trong tầm nhìn (Vision 288px, có tính vật cản chắn tầm nhìn):
+  - Con mồi hiện tại còn thấy được thì săn tiếp.
+  - Không thấy con mồi nhưng thấy con khác thì chuyển sang săn con đó.
+  - Không thấy ai thì đứng lại tại chỗ và không quay về chỗ sinh ra.
+- Ngoài ý bạn mô tả, tôi tự thêm 3 điểm, bạn xem có ổn không:
+  - Hẹn giờ cũng bắt đầu ngay khi sư tử nhắm mục tiêu, không đợi cú cắn đầu tiên. Nếu không, sư tử đuổi một con nó không bao giờ bắt kịp sẽ đuổi mãi.
+  - Trong lúc đang săn, giới hạn khoảng cách đuổi cũ (288px) không còn áp dụng cho sư tử. Việc dừng hay đuổi tiếp do lần nhìn quanh quyết định. Nếu giữ giới hạn cũ thì sư tử sẽ bỏ đuổi rồi đi về chỗ sinh ra, trái với ý "đứng lại".
+  - Khi con mồi chết, sư tử cũng đứng tại chỗ chờ hết giờ rồi mới nhìn quanh, không đi về chỗ sinh ra.
+
+Logic nằm trong game/Wildlife.cpp, được gọi từ AutoAcquireTarget trong game/Ai.cpp. Hẹn giờ của sư tử được đặt lại sau mỗi cú cắn trong game/Simulation.cpp. Các khoảng thời gian là hằng số kHomeMark* và kHuntCheck* trong game/Wildlife.h, và tôi đã ghi chú thêm trong Data/units.txt.
+
+
+Khi trận kết thúc (thắng hay thua), fog giờ được bỏ đi để thấy toàn bộ map. Trong Settings, "Fog of war" đã được thay bằng nút "Accept defeat". Tôi đã build lại toàn bộ (gồm cả game) và chạy hết test: tất cả đều qua, có 4 test mới.
+
+Bỏ fog khi hết trận (game/Fog.cpp)
+- Tôi không tắt hẳn fog mà chỉ coi fog là không có hiệu lực khi trận đã kết thúc. Nhờ vậy khi chơi lại (phím R), fog tự bật lại, không phải lưu trạng thái cũ.
+- Phím F ở chế độ debug vẫn bật/tắt fog được như trước.
+
+Nút "Accept defeat" (game/Hud.cpp, game/World.cpp)
+- Bấm vào thì trận kết thúc ngay với kết quả thua và bảng Settings tự đóng. Đồng hồ trận dừng tại thời điểm bấm.
+- Khi trận đã xong, nút chuyển màu xám và bấm không có tác dụng. Lúc còn bấm được, chữ có màu đỏ nhạt.
+- Bấm một lần là thua luôn, không hỏi xác nhận. Nếu bạn muốn có bước xác nhận để tránh bấm nhầm thì báo tôi.
+
+Chi phí xây
+
+┌────────────────────┬───────────────────────┬───────┐
+│        Nhà         │          Giá          │ Phím  │
+├────────────────────┼───────────────────────┼───────┤
+│ Townhall           │ 200 gỗ                │ N     │
+├────────────────────┼───────────────────────┼───────┤
+│ House              │ 35 gỗ                 │ E     │
+├────────────────────┼───────────────────────┼───────┤
+│ Barracks / Archery │ 150 vàng (giữ nguyên) │ B / A │
+├────────────────────┼───────────────────────┼───────┤
+│ Storage Pit        │ 120 gỗ                │ S     │
+├────────────────────┼───────────────────────┼───────┤
+│ Granary            │ 120 gỗ                │ G     │
+└────────────────────┴───────────────────────┴───────┘
+
+- Thiếu gỗ thì báo "Not enough wood" và không trừ gì.
+- Huỷ móng sớm thì hoàn lại 75% cả gỗ lẫn vàng; thông báo ghi kiểu "(90 wood refunded)".
+- Bảng chọn nhà hiện giá dạng 120w [S] và làm xám nút khi không đủ tài nguyên hoặc chưa đủ điều kiện xây.
+
+Mỗi kho nhận gì
+- Townhall vẫn nhận mọi loại.
+- Storage Pit nhận gỗ và thịt (từ xác nai, voi, sư tử).
+- Granary chỉ nhận quả từ cây ăn quả.
+- Thợ tự mang hàng về kho gần nhất nhận được loại đó. Ví dụ thợ mang vàng sẽ đi qua Storage Pit để về Townhall. Chuột phải vào kho không nhận loại hàng đang mang thì thợ không nộp ở đó.
+- Để phân biệt thịt với quả, thợ giờ nhớ mình đang mang loại nào. Khi một xác thú hết thịt, thợ tìm xác khác chứ không chuyển sang hái quả, và không vứt hàng đang mang.
+
+Điều kiện xây Barracks / Archery
+- Phải có một Storage Pit đã xây xong của chính mình. Móng chưa xong không tính.
+- Khi thiếu, game báo "Requires a Storage Pit".
+- Nhà đặt sẵn trong file map không cần điều kiện này, nên Map03/Map04 vẫn chạy như cũ.
+
+Mấy điểm bạn nên biết
+- Không có kho phù hợp thì thợ đứng chờ. Ví dụ chỉ có Storage Pit mà không có Townhall hay Granary, thợ hái quả sẽ giữ quả và đứng chờ đến khi có kho nhận.
+- Phím tắt chọn nhà đi theo thứ tự trong Data/buildings.txt. Nếu đổi thứ tự các loại nhà trong file thì phím tắt lệch theo. Có test kiểm tra file dữ liệu khớp với bộ giá trị mặc định trong code.
+- Tên hiển thị "Storage Pit" khác tên trong code. Tên loại nhà không được có dấu cách, nên trong code và file dữ liệu nó tên là StoragePit. Tôi thêm khoá title = Storage Pit để hiển thị đúng tên trong game.
+- Gỗ khởi đầu vẫn đủ. Hai map có sẵn và map ngẫu nhiên đều cho 200 gỗ, đủ xây Storage Pit (120) và một House (35).
+- Định dạng file dữ liệu có thêm khoá mới. Data/buildings.txt giờ có thêm wood, accepts, requires và title; README đã cập nhật theo.
+
+
+- Dữ liệu: Storage Pit giờ nhận vàng, gỗ và thịt (accepts = gold, wood, meat trong Data/buildings.txt). Tôi sửa cả giá trị mặc định trong entity/BuildingType.cpp cho khớp.
+- Test: tôi sửa 2 test cũ vốn kiểm tra rằng vàng không vào Storage Pit, và cập nhật thêm một test kiểm tra danh sách hàng mà kho nhận. Giờ test kiểm tra:
+  - vàng đi qua Granary để vào Storage Pit;
+  - chuột phải vào Storage Pit thì nộp được cả vàng lẫn gỗ;
+  - chuột phải vào Granary thì không nộp vàng.
+- README: đã cập nhật mô tả Storage Pit.
+
+Thợ giờ săn thú bằng phi lao, còn khi đánh Grunt (hay unit khác) vẫn đánh gần. Ở góc giữa 2 cây đứng chéo sát nhau, unit giờ thấy được 1 ô. Tôi đã build lại và chạy toàn bộ test: tất cả đều qua, có 4 test mới. Bài kiểm tra fog ngẫu nhiên tôi chạy thêm với 600 kịch bản cũng qua.
+
+Phi lao của Worker
+- Mục tiêu là thú hoang (nai, voi, sư tử) thì thợ dừng ở tầm 128px và ném phi lao. Phi lao bay 420px/giây, sát thương bằng đòn đánh thường.
+- Lúc ném, thợ giật lùi như cung thủ và có vẽ cây lao giơ trên tay trước khi ném.
+- Thú bị thợ giết vẫn để lại xác còn thịt như trước, và thợ tự chuyển sang xẻ thịt.
+- Mục tiêu khác thì vẫn lại sát và chém như cũ.
+- Chỉ số mới nằm trong Data/units.txt, khoá huntrange và huntprojectile của Worker. Code chính ở entity/Unit.h: hàm ThrowsAt và RangeAgainst.
+
+Tầm nhìn ở khe 2 cây chéo (Sight.cpp)
+- Unit luôn thấy 8 ô quanh mình, kể cả ô chéo nằm sau khe giữa 2 cây hay 2 khối đá.
+- Xa hơn 1 ô thì khe chéo vẫn chặn tầm nhìn như trước.
+- Luật này nằm trong hàm kiểm tra đường nhìn dùng chung. Vì vậy ngoài fog, nó cũng áp dụng khi thú hoặc lính địch nhìn thấy unit ở ô chéo sát bên qua khe.
+
+Test cũ đã sửa theo luật mới
+- Test thợ săn nai trước đây kiểm tra rằng thợ phải lại sát mới đánh. Giờ nó kiểm tra thợ dừng ở tầm ném.
+- Test khe chéo trước đây kiểm tra rằng cả ô kề cũng bị chặn. Giờ nó kiểm tra ô xa hơn 1 ô mới bị chặn.
+- Bộ kiểm tra fog ngẫu nhiên có một hàm tính kết quả đúng để so sánh với game. Tôi thêm luật "thấy 1 ô quanh mình" vào hàm đó.
+
+
+Tôi đã viết xong bản SRS tại F:\Projects\minifytest\SRS.md, bằng tiếng Việt. Tài liệu chỉ mô tả những gì code hiện tại thực sự làm, có ghi nguồn hằng số và file liên quan. Các con số chính (kích thước, hằng số, chỉ số trong Data/) tôi đã so lại với code và khớp. Tổng số test lấy theo lần chạy gần nhất (794, tất cả đều qua); lần này không chạy lại vì chỉ thêm file tài liệu.
+
+Nội dung theo 11 phần:
+1. Giới thiệu: mục đích, phạm vi, bảng thuật ngữ.
+2. Tổng quan: luồng giữa menu và ván chơi, chức năng chính, môi trường chạy, ràng buộc thiết kế.
+3. Kiến trúc: các phần build, phân lớp thư mục và module, vòng lặp 30 tick/giây có nội suy, thứ tự 10 bước trong một tick, mô hình dữ liệu GameState.
+4. Yêu cầu chức năng, đánh mã FR-<nhóm>-<số> cho 17 nhóm: Menu, Map, World, Camera, Chọn, Lệnh, Di chuyển, Chiến đấu, AI, Thú hoang, Kinh tế, Xây dựng, Huấn luyện, Sương mù, Cảnh báo, Thắng thua, Debug.
+5. Logic và thuật toán: máy trạng thái unit, việc của thợ, 10 bước chọn mục tiêu, đường nhìn, hàng đợi tìm đường, 5 bước sinh map, bảng hằng số điều chỉnh.
+6. Dữ liệu: các khoá trong units.txt và buildings.txt kèm bảng chỉ số hiện hành, các lệnh trong file map, danh sách map có sẵn.
+7. Giao diện: sơ đồ bố cục HUD, các bảng Stats, Settings, thông tin, thẻ lệnh, minimap, cách vẽ thực thể.
+8. Phi chức năng: hiệu năng, bước thời gian ổn định, tái lập theo seed, kiểm thử được khi không có cửa sổ.
+9. Kiểm thử: 12 bộ test kèm số lượng, các biến môi trường cho bài stress.
+10. Giới hạn hiện tại.
+11. Phụ lục: bảng phím tắt đầy đủ, bảng nối từng nhóm yêu cầu với file mã nguồn.
+
+Phần 10 có nêu một điểm: mục "Giới hạn hiện tại" trong README.md đã cũ, vẫn ghi là gỗ và thức ăn chưa dùng để trả giá. Trong code, gỗ đã dùng cho giá công trình và huấn luyện, thức ăn dùng cho huấn luyện. 

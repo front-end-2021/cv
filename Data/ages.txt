@@ -1,0 +1,27 @@
+# Dieu kien len doi. Moi phe bat dau o doi 1; len doi o nha chinh (cong trinh co "ageup = 1"), phim U.
+# Moi doi bat dau bang [AgeN] (N = 2..5). Khoa duoc ho tro:
+#   title     ten hien thi; khong ghi thi la "Age N"
+#   food      thuc tra khi bat dau len doi        (so nguyen >= 0)
+#   gold      vang                                  (so nguyen >= 0)
+#   wood      go                                    (so nguyen >= 0)
+#   time      so giay cho o nha chinh (so > 0, mac dinh 60); trong luc do nha chinh khong huan luyen
+#   requires  cac loai cong trinh duoc tinh (phai xay xong), cach nhau bang dau cach hoac dau phay
+#   count     can bao nhieu LOAI KHAC NHAU trong requires; khong ghi = tat ca
+#   locked    1 = chua mo, chua len duoc doi nay
+# Huy (Backspace khi chon nha chinh) thi tra lai du tien.
+
+[Age2]
+food = 500
+time = 60
+requires = StoragePit, Barracks, Granary
+count = 2
+
+# Doi 3-5: chua co dieu kien, tam khoa.
+[Age3]
+locked = 1
+
+[Age4]
+locked = 1
+
+[Age5]
+locked = 1

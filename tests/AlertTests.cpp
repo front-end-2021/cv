@@ -257,6 +257,35 @@ TEST(AlertFocus, StillWorksAfterTheAlertExpired) {
     EXPECT_TRUE(FocusCameraOnLastAlert(g, kW, kH));
     EXPECT_NEAR(g.camera.x, 60.0f, 1e-3f);}
 
+TEST(AlertFocus, IgnoresTheAttackOnceEveryVictimThereIsDead) {
+    GameState g = MakeGame();
+    g.camera.bottomInset = kHudPanelHeight;
+    const EntityId a = SpawnAt(g, 700.0f, 500.0f, Team::Player);
+    const EntityId b = SpawnAt(g, 740.0f, 500.0f, Team::Player);
+    RegisterAttackAlert(g, 700.0f, 500.0f, false, a);
+    RegisterAttackAlert(g, 740.0f, 500.0f, false, b);
+    U(g, a).TakeDamage(100000, kNoEntity);
+    EXPECT_TRUE(FocusCameraOnLastAlert(g, kW, kH)) << "b vẫn sống: vẫn nhảy tới";
+    U(g, b).TakeDamage(100000, kNoEntity);
+    g.camera.x = 100.0f;
+    g.camera.y = 50.0f;
+    EXPECT_FALSE(FocusCameraOnLastAlert(g, kW, kH)) << "chết hết: không nhảy nữa";
+    EXPECT_EQ(g.camera.x, 100.0f);
+    EXPECT_EQ(g.camera.y, 50.0f);
+    EXPECT_EQ(g.notice, std::string("No recent attacks"));
+}
+
+TEST(AlertFocus, AnAttackFarAwayStartsANewVictimList) {
+    GameState g = MakeGame();
+    g.camera.bottomInset = kHudPanelHeight;
+    const EntityId a = SpawnAt(g, 200.0f, 200.0f, Team::Player);
+    const EntityId b = SpawnAt(g, 1400.0f, 900.0f, Team::Player);
+    RegisterAttackAlert(g, 200.0f, 200.0f, false, a);
+    RegisterAttackAlert(g, 1400.0f, 900.0f, false, b);
+    U(g, b).TakeDamage(100000, kNoEntity);
+    EXPECT_FALSE(FocusCameraOnLastAlert(g, kW, kH)) << "a còn sống nhưng ở chỗ khác, chỗ mới nhất đã chết hết";
+}
+
 TEST(AlertFocus, GoesToTheNewestAttack) {
     GameState g = MakeGame();
     g.camera.bottomInset = kHudPanelHeight;

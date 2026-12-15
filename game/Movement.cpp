@@ -17,15 +17,14 @@ namespace {
     constexpr float kBumpFraction = 0.25f;
     constexpr int kUnitBlockTicksToRepath = 3;
     constexpr float kAvoidCooldown = 0.4f;
-    constexpr int kMaxAvoid = 6;
+    constexpr int kAvoidsBeforePass = 3;
     constexpr float kAvoidMemory = 2.5f;
     constexpr float kGhostAfterInCombat = 0.8f;
     constexpr float kGhostAfter = 5.0f;
     constexpr float kJobBlockedGiveUp = 1.0f;
     constexpr int kJobSoftFailuresBeforeGhost = 2;
-    constexpr float kSqueezeTime = kAvoidSqueezeTime;
     constexpr float kAvoidEpisodeLimit = 6.0f;
-    constexpr float kGhostTime = 0.8f;
+    constexpr float kGhostTime = 1.8f;
     constexpr float kCrowdedGoalRadius = 4.0f * kSquareSize;
     constexpr float kTouchSlop = 0.25f;
     enum class StepResult { Full, Partial, None };
@@ -172,7 +171,13 @@ namespace {
                 return;
             }
         }
-        if (u.avoidCount >= kMaxAvoid) { u.squeezeTimer = kSqueezeTime; return; }
+        if (u.avoidCount >= kAvoidsBeforePass) {
+            u.avoidCount = 0;
+            u.unitBlockTime = 0.0f;
+            u.unitBlockTicks = 0;
+            u.ghostTimer = kGhostTime;
+            return;
+        }
         if (u.hasMoveGoal) {
             ++u.avoidCount;
             u.avoidCooldown = kAvoidCooldown;
@@ -233,7 +238,6 @@ namespace {
             u.hardStuckWindows = 0;
             u.poorWindows = 0;
             u.unstickCount = 0;
-            u.avoidCount = 0;
             return;
         }
         if (u.unitBlockTicks > 0 || u.unitBlockTime > 0.0f || u.squeezeTimer > 0.0f || u.ghostTimer > 0.0f) {

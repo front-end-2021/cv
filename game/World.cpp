@@ -71,6 +71,8 @@ void InitializeWorld(GameState& g) {
     g.wood[0] = g.wood[1] = 0;
     g.food[0] = g.food[1] = 0;
     g.stone[0] = g.stone[1] = 0;
+    for (int& a : g.age) a = kFirstAge;
+    if (g.ages.Empty()) g.ages.LoadBuiltInDefaults();
     if (g.buildingTypes.Empty()) g.buildingTypes.LoadBuiltInDefaults();
     for (const auto& bs : g.map.buildings) {
         const int typeIndex = g.buildingTypes.IndexOf(bs.type);

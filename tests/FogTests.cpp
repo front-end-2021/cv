@@ -267,7 +267,7 @@ TEST(FogVision, DeadUnitsAndEnemiesGiveNoVision) {
     }
 }
 
-TEST(FogVision, PlayerBuildingsRevealIncludingFoundations) {
+TEST(FogVision, FinishedBuildingsRevealButFoundationsDoNot) {
     GameState g = MakeGame();
     PlaceNow(g, "Townhall", 2, 2, Team::Player);
     const EntityId scout = SpawnAt(g, Center(12, 20), Team::Player);    EnableFog(g);
@@ -278,8 +278,12 @@ TEST(FogVision, PlayerBuildingsRevealIncludingFoundations) {
 
     const EntityId foundation = PlaceNow(g, "House", 12, 20, Team::Player, false);    ASSERT_FALSE(B(g, foundation).complete);
     UpdateFog(g);
-    EXPECT_TRUE(IsTileVisible(g, 12, 20));
+    EXPECT_FALSE(IsTileVisible(g, 12, 20)) << "móng chưa có tầm nhìn";
     EXPECT_TRUE(IsTileVisible(g, 3, 3));
+    B(g, foundation).AdvanceConstruction(1.0f);
+    ASSERT_TRUE(B(g, foundation).complete);
+    UpdateFog(g);
+    EXPECT_TRUE(IsTileVisible(g, 12, 20)) << "xây xong thì có tầm nhìn";
 }
 
 TEST(FogVision, EnemyBuildingsGiveNoVision) {

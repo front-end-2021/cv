@@ -10,6 +10,7 @@
 #include "TileMap.h"
 #include "camera/camera.h"
 #include "entity/UnitType.h"
+#include "game/Alerts.h"
 #include "game/Commands.h"
 #include "game/Construction.h"
 #include "game/Economy.h"
@@ -868,7 +869,7 @@ TEST(ControlGroupBuildingKeys, ABuildingGroupDoesNotBlockTheTrainKeyAndTheNumber
     HandleNumberKey(g, 1);    EXPECT_EQ(SelectedBuildingCount(g), 2);
     EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);}
 
-TEST(BuildingHotkeys, HotkeysMapToTheSixTypesInOrder) {
+TEST(BuildingHotkeys, HotkeysMapToTheEightTypesInOrder) {
     GameState g = MakeGame(500);
     ASSERT_GE(g.buildingTypes.Count(), 4);
     EXPECT_EQ(BuildingHotkeyLabel(0), 'N');
@@ -877,7 +878,9 @@ TEST(BuildingHotkeys, HotkeysMapToTheSixTypesInOrder) {
     EXPECT_EQ(BuildingHotkeyLabel(3), 'A');
     EXPECT_EQ(BuildingHotkeyLabel(4), 'S');    EXPECT_EQ(g.buildingTypes.Get(4).name, "StoragePit");
     EXPECT_EQ(BuildingHotkeyLabel(5), 'G');    EXPECT_EQ(g.buildingTypes.Get(5).name, "Granary");
-    EXPECT_EQ(BuildingHotkeyLabel(6), 0);    EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
+    EXPECT_EQ(BuildingHotkeyLabel(6), 'L');    EXPECT_EQ(g.buildingTypes.Get(6).name, "Stable");
+    EXPECT_EQ(BuildingHotkeyLabel(7), 'C');    EXPECT_EQ(g.buildingTypes.Get(7).name, "GovernmentCenter");
+    EXPECT_EQ(BuildingHotkeyLabel(8), 0);    EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
 }
 
 TEST(BuildingHotkeys, NEBAndAChooseTheTypeWhilePlacing) {
@@ -1528,7 +1531,7 @@ TEST(HudLayout, PlacementModeListsEveryBuildingTypeAndACancelButton) {
         const HudButton* b = FindButton(L, HudAction::ChooseBuilding, i);
         ASSERT_TRUE(b != nullptr);
         EXPECT_EQ(b->active, i == 1);
-        EXPECT_EQ(b->enabled, g.buildingTypes.Get(i).cost <= 100);    }
+        EXPECT_EQ(b->enabled, g.buildingTypes.Get(i).cost <= 100 && g.buildingTypes.Get(i).age <= 1) << g.buildingTypes.Get(i).name;    }
 }
 
 TEST(HudLayout, PlacementButtonsShowTheLetterHotkeysNotNumbers) {
@@ -3774,4 +3777,82 @@ TEST(DebugFps, CountsFramesOverHalfASecondWindow) {
     EXPECT_NEAR(g.fps, 1.0f, 0.01f);
     g.debugMode = true;
     RenderGame(nullptr, g, kW, kH);
+}
+
+namespace {
+    std::vector<EntityId> SelectedBuildingIds(const GameState& g) {
+        std::vector<EntityId> ids;
+        for (const auto& b : g.buildings) if (b.selected) ids.push_back(b.id);
+        return ids;
+    }
+}
+
+TEST(TabKey, CyclesSameTypeBuildingsByDescendingIdAndWraps) {
+    GameState g = BigViewGame();
+    const EntityId h1 = Prebuilt(g, "House", 4, 4).id;
+    const EntityId barracks = Prebuilt(g, "Barracks", 8, 8).id;
+    const EntityId h2 = Prebuilt(g, "House", 4, 8).id;
+    const EntityId h3 = Foundation(g, "House", 4, 12).id;
+    ASSERT_TRUE(h1 < h2 && h2 < h3);
+    g.FindBuilding(h3)->selected = true;
+    HandleTabKey(g, kW, kH);
+    EXPECT_EQ(SelectedBuildingIds(g), std::vector<EntityId>{ h2 });
+    HandleTabKey(g, kW, kH);
+    EXPECT_EQ(SelectedBuildingIds(g), std::vector<EntityId>{ h1 });
+    HandleTabKey(g, kW, kH);
+    EXPECT_EQ(SelectedBuildingIds(g), std::vector<EntityId>{ h3 }) << "id nhỏ nhất thì vòng về id lớn nhất (kể cả móng)";
+    EXPECT_FALSE(g.FindBuilding(barracks)->selected) << "chỉ cùng loại";
+}
+
+TEST(TabKey, ManySelectedUsesTheSmallestIdAndALoneBuildingStays) {
+    GameState g = BigViewGame();
+    const EntityId h1 = Prebuilt(g, "House", 4, 4).id;
+    const EntityId h2 = Prebuilt(g, "House", 4, 8).id;
+    const EntityId h3 = Prebuilt(g, "House", 4, 12).id;
+    g.FindBuilding(h1)->selected = true;
+    g.FindBuilding(h2)->selected = true;
+    HandleTabKey(g, kW, kH);
+    EXPECT_EQ(SelectedBuildingIds(g), std::vector<EntityId>{ h3 });
+    const EntityId only = Prebuilt(g, "Barracks", 10, 10).id;
+    for (auto& b : g.buildings) b.selected = (b.id == only);
+    HandleTabKey(g, kW, kH);
+    EXPECT_EQ(SelectedBuildingIds(g), std::vector<EntityId>{ only });
+}
+
+TEST(TabKey, AnOngoingAttackWinsOverCyclingBuildings) {
+    GameState g = BigViewGame();
+    const EntityId h1 = Prebuilt(g, "House", 4, 4).id;
+    const EntityId h2 = Prebuilt(g, "House", 4, 8).id;
+    const EntityId victim = SpawnAt(g, 2000.0f, 1500.0f);
+    g.FindBuilding(h2)->selected = true;
+    g.camera.x = 0.0f;
+    g.camera.y = 0.0f;
+    RegisterAttackAlert(g, 2000.0f, 1500.0f, false, victim);
+    HandleTabKey(g, kW, kH);
+    EXPECT_EQ(SelectedBuildingIds(g), std::vector<EntityId>{ h2 }) << "đang bị đánh: không đổi vùng chọn";
+    EXPECT_GT(g.camera.x, 0.0f) << "camera nhảy tới chỗ bị đánh";
+
+    UpdateAlerts(g, kAlertLifetime + 0.1f);
+    ASSERT_FALSE(IsPlayerUnderAttack(g)) << "cảnh báo đã tắt";
+    HandleTabKey(g, kW, kH);
+    EXPECT_EQ(SelectedBuildingIds(g), std::vector<EntityId>{ h1 });
+
+    RegisterAttackAlert(g, 2000.0f, 1500.0f, false, victim);
+    U(g, victim).TakeDamage(100000, kNoEntity);
+    EXPECT_FALSE(IsPlayerUnderAttack(g)) << "lính bị đánh đã chết hết";
+    HandleTabKey(g, kW, kH);
+    EXPECT_EQ(SelectedBuildingIds(g), std::vector<EntityId>{ h2 });
+}
+
+TEST(TabKey, WithoutABuildingSelectedItStillJumpsToTheLastAttack) {
+    GameState g = BigViewGame();
+    const EntityId victim = SpawnAt(g, 2000.0f, 1500.0f);
+    const EntityId other = SpawnAt(g, 300.0f, 300.0f);
+    RegisterAttackAlert(g, 2000.0f, 1500.0f, false, victim);
+    UpdateAlerts(g, kAlertLifetime + 0.1f);
+    U(g, other).selected = true;
+    g.camera.x = 0.0f;
+    HandleTabKey(g, kW, kH);
+    EXPECT_GT(g.camera.x, 0.0f) << "cảnh báo đã tắt nhưng lính còn sống: vẫn nhảy tới như trước";
+    EXPECT_TRUE(U(g, other).selected);
 }

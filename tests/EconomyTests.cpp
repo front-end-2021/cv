@@ -18,6 +18,7 @@
 #include "entity/BuildingType.h"
 #include "entity/UnitType.h"
 #include "game/Ai.h"
+#include "game/Ages.h"
 #include "game/Commands.h"
 #include "game/Construction.h"
 #include "game/Economy.h"
@@ -1222,6 +1223,8 @@ TEST(StoragePit, CostsWoodAcceptsGoldWoodAndMeatAndHasHotkeyS) {
 
 TEST(StoragePit, BarracksAndArcheryNeedAFinishedStoragePit) {
     GameState g = WoodGame();
+    g.Age(Team::Player) = 2;
+    g.Age(Team::Enemy) = 2;
     for (const char* type : { "Barracks", "Archery" }) {
         PlaceResult r = PlaceResult::Ok;
         EXPECT_EQ(PlaceBuilding(g, BuildIdx(g, type), 8, 8, Team::Player, false, &r), nullptr) << type;
@@ -1247,6 +1250,7 @@ TEST(StoragePit, MapBuildingsIgnoreThePrerequisite) {
 
 TEST(StoragePit, TheBuildMenuShowsWoodCostsAndGreysOutBarracksUntilThereIsAPit) {
     GameState g = WoodGame();
+    g.Age(Team::Player) = 2;
     const EntityId w = AddUnit(g, Team::Player, Center(5, 5), "Worker").id;
     g.FindUnit(w)->selected = true;
     ASSERT_TRUE(BeginPlacement(g, 0));
@@ -1377,4 +1381,183 @@ TEST(Dropoff, AButcherWhoseCarcassRunsOutLooksForMeatNotFruit) {
     ASSERT_GE(RunUntil(g, 30.0f, [&] { const Unit* u = g.FindUnit(butcher); return u->job.target != small && u->job.target != kNoEntity; }), 0.0f);
     EXPECT_EQ(g.FindUnit(butcher)->job.target, bigCarcass);
     EXPECT_NE(g.FindUnit(butcher)->job.target, fruit);
+}
+
+namespace {
+    GameState AgeGame(int food = 500) {
+        GameState g = WoodGame();
+        g.ages.LoadBuiltInDefaults();
+        g.Food(Team::Player) = food;
+        return g;
+    }
+    EntityId Hall(GameState& g) { return Prebuilt(g, "Townhall", 2, 2).id; }
+}
+
+TEST(Ages, ShippedAgeFileMatchesTheRules) {
+    const std::string unitsPath = FindDataFile("Data/units.txt");
+    const std::string buildingsPath = FindDataFile("Data/buildings.txt");
+    const std::string agesPath = FindDataFile("Data/ages.txt");
+    if (unitsPath.empty() || buildingsPath.empty() || agesPath.empty()) { std::printf("      (skip: Data/*.txt not found)\n"); return; }
+    BuildingTypeTable buildings;
+    AgeTable ages;
+    std::string err;
+    ASSERT_TRUE(buildings.LoadFromFile(buildingsPath, &err)) << err;
+    ASSERT_TRUE(ages.LoadFromFile(agesPath, &err)) << err;
+    EXPECT_TRUE(ages.Validate(buildings, &err)) << err;
+    const AgeLevel* two = ages.Find(2);
+    ASSERT_NE(two, nullptr);
+    EXPECT_EQ(two->food, 500);
+    EXPECT_EQ(two->NeededTypes(), 2);
+    EXPECT_FALSE(two->locked);
+    for (int n = 3; n <= kMaxAge; ++n) { ASSERT_NE(ages.Find(n), nullptr); EXPECT_TRUE(ages.Find(n)->locked) << n; }
+    EXPECT_EQ(buildings.Get(buildings.IndexOf("Stable")).woodCost, 150);
+    EXPECT_EQ(buildings.Get(buildings.IndexOf("Stable")).age, 2);
+    EXPECT_EQ(buildings.Get(buildings.IndexOf("GovernmentCenter")).woodCost, 200);
+    EXPECT_EQ(buildings.Get(buildings.IndexOf("GovernmentCenter")).age, 2);
+    EXPECT_EQ(buildings.Get(buildings.IndexOf("Archery")).age, 2);
+    EXPECT_TRUE(buildings.Get(buildings.IndexOf("Townhall")).ageUp);
+}
+
+TEST(Ages, AgeFileRejectsBadInput) {
+    AgeTable t;
+    std::string err;
+    std::istringstream badName("[Age1]\nfood = 1\n");
+    EXPECT_FALSE(t.LoadFromStream(badName, &err));
+    std::istringstream badCount("[Age2]\nrequires = House\ncount = 2\n");
+    EXPECT_FALSE(t.LoadFromStream(badCount, &err));
+    std::istringstream ok("[Age2]\nfood = 10\nrequires = House, Barracks\ncount = 1\n");
+    ASSERT_TRUE(t.LoadFromStream(ok, &err)) << err;
+    EXPECT_EQ(t.Find(2)->NeededTypes(), 1);
+    EXPECT_EQ(t.Find(3), nullptr);
+}
+
+TEST(Ages, AgeOneBuildsOnlyTheFirstAgeBuildings) {
+    GameState g = AgeGame();
+    EXPECT_EQ(TeamAge(g, Team::Player), 1);
+    Prebuilt(g, "StoragePit", 12, 2);
+    for (const char* ok : { "StoragePit", "Barracks", "Granary", "House", "Townhall" }) {
+        EXPECT_EQ(CheckBuildRequirements(g, BuildIdx(g, ok), Team::Player), PlaceResult::Ok) << ok;
+    }
+    for (const char* later : { "Archery", "Stable", "GovernmentCenter" }) {
+        const PlaceResult r = CheckBuildRequirements(g, BuildIdx(g, later), Team::Player);
+        EXPECT_EQ(r, PlaceResult::NeedsAge) << later;
+        EXPECT_EQ(DescribePlacement(g, BuildIdx(g, later), Team::Player, r), "Requires Age 2") << later;
+    }
+    EXPECT_EQ(BuildingHotkeyLabel(BuildIdx(g, "Stable")), 'L');
+    EXPECT_EQ(BuildingHotkeyLabel(BuildIdx(g, "GovernmentCenter")), 'C');
+}
+
+TEST(Ages, AgeTwoNeedsFoodAndTwoDifferentFinishedFirstAgeBuildings) {
+    GameState g = AgeGame();
+    const EntityId hall = Hall(g);
+    EXPECT_EQ(CheckAgeUp(g, hall), AgeUpResult::MissingBuildings);
+    Prebuilt(g, "StoragePit", 12, 2);
+    Prebuilt(g, "StoragePit", 12, 6);
+    Prebuilt(g, "House", 12, 10);
+    EXPECT_EQ(CheckAgeUp(g, hall), AgeUpResult::MissingBuildings) << "2 Storage Pit và House không đủ";
+    EXPECT_NE(DescribeAgeUp(g, Team::Player, AgeUpResult::MissingBuildings).find("have 1"), std::string::npos);
+    Building* granary = PlaceBuilding(g, BuildIdx(g, "Granary"), 8, 14, Team::Player, false);
+    ASSERT_NE(granary, nullptr);
+    EXPECT_EQ(CheckAgeUp(g, hall), AgeUpResult::MissingBuildings) << "móng chưa tính";
+    granary->AdvanceConstruction(1.0f);
+    EXPECT_EQ(CheckAgeUp(g, hall), AgeUpResult::Ok);
+    g.Food(Team::Player) = 499;
+    EXPECT_EQ(CheckAgeUp(g, hall), AgeUpResult::NotEnoughFood);
+    EXPECT_EQ(StartAgeUp(g, hall), AgeUpResult::NotEnoughFood);
+    EXPECT_EQ(g.Food(Team::Player), 499);
+    const EntityId pit = g.buildings[1].id;
+    EXPECT_EQ(CheckAgeUp(g, pit), AgeUpResult::CannotAgeUp) << "chỉ nhà chính lên đời";
+}
+
+TEST(Ages, AdvancingTakesSixtySecondsBlocksTrainingThenUnlocksAgeTwo) {
+    GameState g = AgeGame(600);
+    const EntityId hall = Hall(g);
+    Prebuilt(g, "StoragePit", 12, 2);
+    Prebuilt(g, "Granary", 12, 6);
+    ASSERT_EQ(StartAgeUp(g, hall), AgeUpResult::Ok);
+    EXPECT_EQ(g.Food(Team::Player), 100);
+    EXPECT_TRUE(IsTeamAgingUp(g, Team::Player));
+    EXPECT_EQ(StartAgeUp(g, hall), AgeUpResult::AlreadyAgingUp);
+    EXPECT_EQ(EnqueueUnit(g, hall, UnitIdx(g, "Worker")), EnqueueResult::Busy);
+    RunSeconds(g, 59.0f);
+    EXPECT_EQ(TeamAge(g, Team::Player), 1);
+    RunSeconds(g, 1.5f);
+    EXPECT_EQ(TeamAge(g, Team::Player), 2);
+    EXPECT_FALSE(g.FindBuilding(hall)->agingUp);
+    EXPECT_EQ(CheckBuildRequirements(g, BuildIdx(g, "Stable"), Team::Player), PlaceResult::Ok);
+    EXPECT_EQ(CheckBuildRequirements(g, BuildIdx(g, "GovernmentCenter"), Team::Player), PlaceResult::Ok);
+    EXPECT_EQ(CheckAgeUp(g, hall), AgeUpResult::Locked) << "đời 3 chưa mở";
+    EXPECT_EQ(EnqueueUnit(g, hall, UnitIdx(g, "Worker")), EnqueueResult::Ok);
+}
+
+TEST(Ages, CancelRefundsAndAQueueBlocksStarting) {
+    GameState g = AgeGame();
+    const EntityId hall = Hall(g);
+    Prebuilt(g, "StoragePit", 12, 2);
+    Prebuilt(g, "Barracks", 12, 6);
+    g.Food(Team::Player) = 1000;
+    ASSERT_EQ(EnqueueUnit(g, hall, UnitIdx(g, "Worker")), EnqueueResult::Ok);
+    EXPECT_EQ(CheckAgeUp(g, hall), AgeUpResult::QueueBusy);
+    ASSERT_TRUE(CancelQueuedUnit(g, hall, -1));
+    const int food = g.Food(Team::Player);
+    ASSERT_EQ(StartAgeUp(g, hall), AgeUpResult::Ok);
+    EXPECT_EQ(g.Food(Team::Player), food - 500);
+    g.FindBuilding(hall)->selected = true;
+    HandleCancelKey(g);
+    EXPECT_FALSE(g.FindBuilding(hall)->agingUp);
+    EXPECT_EQ(g.Food(Team::Player), food);
+    EXPECT_EQ(TeamAge(g, Team::Player), 1);
+}
+
+TEST(Ages, AgeUpKeyAndHudButtonWorkOnASelectedTownhall) {
+    GameState g = AgeGame();
+    const EntityId hall = Hall(g);
+    Prebuilt(g, "StoragePit", 12, 2);
+    g.FindBuilding(hall)->selected = true;
+    auto ageButton = [&]() -> const HudButton* {
+        static HudLayout L;
+        L = BuildHudLayout(g, 1280, 720);
+        for (const auto& b : L.buttons) if (b.action == HudAction::AgeUp) return &b;
+        return nullptr;
+    };
+    ASSERT_NE(ageButton(), nullptr);
+    EXPECT_EQ(ageButton()->label, "Age 2");
+    EXPECT_FALSE(ageButton()->enabled) << "mới có 1 loại nhà";
+    EXPECT_TRUE(HandleAgeUpKey(g));
+    EXPECT_FALSE(g.FindBuilding(hall)->agingUp);
+    EXPECT_NE(g.notice.find("Requires 2 of"), std::string::npos) << g.notice;
+    Prebuilt(g, "Granary", 12, 6);
+    EXPECT_TRUE(ageButton()->enabled);
+    EXPECT_EQ(ageButton()->sub, "500f [U]");
+    EXPECT_TRUE(HandleAgeUpKey(g));
+    EXPECT_TRUE(g.FindBuilding(hall)->agingUp);
+    EXPECT_TRUE(ageButton()->active);
+    for (auto& b : g.buildings) b.selected = false;
+    EXPECT_FALSE(HandleAgeUpKey(g)) << "không chọn nhà chính thì phím U không làm gì";
+}
+
+TEST(Ages, ASecondTownhallNeedsAGovernmentCenterButALostOneCanBeRebuilt) {
+    GameState g = AgeGame();
+    const EntityId hall = Hall(g);
+    const int th = BuildIdx(g, "Townhall");
+    PlaceResult r = CheckBuildRequirements(g, th, Team::Player);
+    EXPECT_EQ(r, PlaceResult::MissingPrerequisite);
+    EXPECT_EQ(DescribePlacement(g, th, Team::Player, r), "Requires a Government Center");
+    ASSERT_TRUE(DestroyBuilding(g, hall));
+    EXPECT_EQ(CheckBuildRequirements(g, th, Team::Player), PlaceResult::Ok) << "mất nhà chính ở đời 1 thì xây lại được";
+    Building* rebuilt = PlaceBuilding(g, th, 2, 2, Team::Player, false);
+    ASSERT_NE(rebuilt, nullptr);
+    EXPECT_EQ(CheckBuildRequirements(g, th, Team::Player), PlaceResult::MissingPrerequisite) << "móng cũng tính là đã có một cái";
+    g.Age(Team::Player) = 2;
+    Prebuilt(g, "GovernmentCenter", 10, 10);
+    EXPECT_EQ(CheckBuildRequirements(g, th, Team::Player), PlaceResult::Ok);
+}
+
+TEST(Ages, AgeIsResetWhenTheWorldIsInitialized) {
+    GameState g = AgeGame();
+    g.Age(Team::Player) = 3;
+    g.Age(Team::Enemy) = 2;
+    InitializeWorld(g);
+    EXPECT_EQ(TeamAge(g, Team::Player), 1);
+    EXPECT_EQ(TeamAge(g, Team::Enemy), 1);
 }

@@ -36,6 +36,13 @@ namespace {
             return "";
         }
         if (key == "wood")   return setInt(t.woodCost, 0, kBig);
+        if (key == "age")    return setInt(t.age, 1, 5);
+        if (key == "ageup") {
+            bool b = false;
+            if (!ParseBool(value, b)) return "gia tri cua 'ageup' phai la 1/0 (hoac true/false)";
+            t.ageUp = b;
+            return "";
+        }
         if (key == "title") {
             t.title = value;
             return "";
@@ -47,7 +54,7 @@ namespace {
             return "";
         }
         std::vector<std::string> names;
-        if (key == "produces" || key == "accepts" || key == "requires") {
+        if (key == "produces" || key == "accepts" || key == "requires" || key == "extrarequires") {
             std::string spaced = value;
             for (char& c : spaced) if (c == ',') c = ' ';
             std::istringstream is(spaced);
@@ -64,6 +71,10 @@ namespace {
         }
         if (key == "requires") {
             t.prerequisites = std::move(names);
+            return "";
+        }
+        if (key == "extrarequires") {
+            t.extraPrerequisites = std::move(names);
             return "";
         }
         if (key == "accepts") {
@@ -153,6 +164,8 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     hall.supply = 10;
     hall.accepts = kCargoAll;
     hall.produces = { "Worker" };
+    hall.ageUp = true;
+    hall.extraPrerequisites = { "GovernmentCenter" };
     types_.push_back(hall);
     BuildingType house;
     house.name = "House";
@@ -183,6 +196,7 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     archery.buildTime = 30.0f;
     archery.produces = { "Archer" };
     archery.prerequisites = { "StoragePit" };
+    archery.age = 2;
     types_.push_back(archery);
     BuildingType pit;
     pit.name = "StoragePit";
@@ -205,6 +219,29 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     granary.buildTime = 25.0f;
     granary.accepts = kCargoFruit;
     types_.push_back(granary);
+    BuildingType stable;
+    stable.name = "Stable";
+    stable.width = 3;
+    stable.height = 3;
+    stable.hpMax = 500;
+    stable.armor = 1;
+    stable.cost = 0;
+    stable.woodCost = 150;
+    stable.buildTime = 30.0f;
+    stable.age = 2;
+    types_.push_back(stable);
+    BuildingType government;
+    government.name = "GovernmentCenter";
+    government.title = "Government Center";
+    government.width = 3;
+    government.height = 3;
+    government.hpMax = 600;
+    government.armor = 2;
+    government.cost = 0;
+    government.woodCost = 200;
+    government.buildTime = 40.0f;
+    government.age = 2;
+    types_.push_back(government);
 }
 bool BuildingTypeTable::Validate(const UnitTypeTable& units, std::string* error) const {
     for (const auto& t : types_) {
@@ -215,6 +252,12 @@ bool BuildingTypeTable::Validate(const UnitTypeTable& units, std::string* error)
             }
         }
         for (const auto& name : t.prerequisites) {
+            if (IndexOf(name) < 0) {
+                if (error) *error = "cong trinh '" + t.name + "' can cong trinh khong co that: '" + name + "'";
+                return false;
+            }
+        }
+        for (const auto& name : t.extraPrerequisites) {
             if (IndexOf(name) < 0) {
                 if (error) *error = "cong trinh '" + t.name + "' can cong trinh khong co that: '" + name + "'";
                 return false;

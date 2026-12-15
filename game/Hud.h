@@ -24,7 +24,8 @@ enum class HudAction : std::uint8_t {
     ToggleStats,
     ToggleSettings,
     ScrollSpeed,
-    AcceptDefeat
+    AcceptDefeat,
+    AgeUp
 };
 enum class HudButtonKind : std::uint8_t { Command, Group, UnitIcon, QueueIcon, HeaderButton, SettingToggle, SettingSlider };
 struct HudButton {

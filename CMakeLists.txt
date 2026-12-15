@@ -29,6 +29,7 @@ set(MINIRTS_CORE_SOURCES
     entity/Entity.h entity/Entity.cpp
     entity/UnitType.h entity/UnitType.cpp
     entity/BuildingType.h entity/BuildingType.cpp
+    entity/AgeType.h entity/AgeType.cpp
     entity/Footprint.h
     entity/Building.h entity/Building.cpp
     entity/ResourceNode.h entity/ResourceNode.cpp
@@ -46,6 +47,7 @@ set(MINIRTS_CORE_SOURCES
     game/Economy.h game/Economy.cpp
     game/Construction.h game/Construction.cpp
     game/Production.h game/Production.cpp
+    game/Ages.h game/Ages.cpp
     game/Work.h game/Work.cpp
     game/Commands.h game/Commands.cpp
     game/Simulation.h game/Simulation.cpp
@@ -114,28 +116,24 @@ if(MINIRTS_BUILD_TESTS)
     # 3. Target StressTest (tự viết main để giữ cờ --bench)
     add_minirts_test(StressTest tests/StressTest.cpp GTest::gtest)
 
-    add_minirts_test(EconomyTests tests/EconomyTests.cpp GTest::gtest_main) # kinh tế & xây dựng
+    add_minirts_test(EconomyTests tests/EconomyTests.cpp GTest::gtest_main)
 
-    add_minirts_test(CombatTests tests/CombatTests.cpp GTest::gtest_main) # lệnh chiến đấu
+    add_minirts_test(CombatTests tests/CombatTests.cpp GTest::gtest_main)
 
-    add_minirts_test(UiTests tests/UiTests.cpp GTest::gtest_main) # giao diện & điều khiển
+    add_minirts_test(UiTests tests/UiTests.cpp GTest::gtest_main)
 
-    add_minirts_test(AlertTests tests/AlertTests.cpp GTest::gtest_main) # thông báo bị tấn công
+    add_minirts_test(AlertTests tests/AlertTests.cpp GTest::gtest_main)
 
-    add_minirts_test(FogTests tests/FogTests.cpp GTest::gtest_main) # sương mù chiến trường
+    add_minirts_test(FogTests tests/FogTests.cpp GTest::gtest_main)
 
-    add_minirts_test(MapGenTests tests/MapGenTests.cpp GTest::gtest_main) # bản đồ ngẫu nhiên, đảm bảo không có vùng nào bị cô lập
+    add_minirts_test(MapGenTests tests/MapGenTests.cpp GTest::gtest_main)
 
-    # 10. clip animation (số khung, fps, khung trúng đòn) khai báo theo loại đơn vị trong Data/units.txt
     add_minirts_test(AnimationTests tests/AnimationTests.cpp GTest::gtest_main)
 
-    # 11. đường nhìn bị công trình / cây / đá che (bước 5; dùng cho sương mù và AI địch)
     add_minirts_test(SightTests tests/SightTests.cpp GTest::gtest_main)
 
-    # 12. thú hoang (nai, sư tử, voi), xác là nguồn thức ăn hao dần theo thời gian
     add_minirts_test(WildlifeTests tests/WildlifeTests.cpp GTest::gtest_main)
 
-    # 13. menu chon map va bang cai dat ban do ngau nhien (kich thuoc, kieu)
     add_minirts_test(MenuTests tests/MenuTests.cpp GTest::gtest_main)
     target_sources(MenuTests PRIVATE ui/Menu.h ui/Menu.cpp)
 endif()

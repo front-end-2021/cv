@@ -84,7 +84,7 @@ Mục **Random map (new every time)** nằm cuối danh sách: mỗi lần bấm
 | --- | --- |
 | Phím mũi tên | Cuộn camera |
 | Đưa chuột sát mép cửa sổ | Cuộn camera (chuột bị khoá trong cửa sổ khi chơi) |
-| `Tab` | Đưa camera tới chỗ phe bạn bị đánh gần nhất |
+| `Tab` | Đang bị đánh (cảnh báo chưa tắt, lính bị đánh còn sống): đưa camera tới chỗ bị đánh. Không bị đánh mà đang chọn công trình: chọn công trình cùng loại kế tiếp theo id giảm dần, tới id nhỏ nhất thì vòng về id lớn nhất. Còn lại: đưa camera tới chỗ bị đánh gần nhất |
 | Bấm / kéo trên minimap | Đưa camera tới điểm đó |
 
 **Chuột**
@@ -101,7 +101,8 @@ Mục **Random map (new every time)** nằm cuối danh sách: mỗi lần bấm
 | Phím | Tác dụng |
 | --- | --- |
 | `B` | Vào chế độ đặt nhà (cần đang chọn ít nhất một thợ) |
-| `N` / `E` / `B` / `V` khi đang đặt nhà | Chọn Townhall / House / Barracks / Archery |
+| `N` / `E` / `B` / `A` / `S` / `G` / `L` / `C` khi đang đặt nhà | Chọn Townhall / House / Barracks / Archery / Storage Pit / Granary / Stable / Government Center |
+| `U` khi chọn Townhall | Lên đời tiếp theo (huỷ bằng `Backspace`, hoàn đủ) |
 | Chuột trái khi đặt nhà | Đặt móng tại bóng mờ (xanh: đặt được, đỏ: không) |
 | `S` | Stop: bỏ mọi lệnh và đứng lại |
 | `H` | Hold position: giữ vị trí, chỉ đánh kẻ trong tầm |
@@ -125,6 +126,13 @@ Các nút trên HUD làm đúng việc của phím tắt tương ứng.
   - Tốc độ: vàng 3/giây, gỗ 2/giây, quả 4/giây cho mỗi thợ (tuỳ `buildspeed`). Hằng số nằm ở `game/Economy.h`.
   - Mỏ vàng (2×2 ô) và cây (1×1 ô) chặn đường như công trình. Cạn thì biến mất và trả ô lại cho bản đồ, nên chặt hết một cây là mở được lối đi.
 - **Xây dựng**: đặt móng tốn vàng ngay, thợ tới xây dần (nhiều thợ thì nhanh hơn). Công trình xây xong mới tăng slot quân và mới huấn luyện được.
+- **Đời**: mỗi phe bắt đầu ở đời 1 (đời tối đa là 5), lên đời ở Townhall. Điều kiện từng đời nằm trong `Data/ages.txt`, đời tối thiểu để xây từng nhà là khoá `age` trong `Data/buildings.txt`.
+  - Đời 1 xây được Townhall, House, Storage Pit, Barracks, Granary.
+  - Lên đời 2: 500 thực, 2 trong 3 loại Storage Pit / Barracks / Granary đã xây xong, chờ 60 giây. Trong lúc chờ, Townhall không huấn luyện.
+  - Đời 2 mở thêm Archery, Stable (150 gỗ) và Government Center (200 gỗ).
+  - Đời 3-5 chưa có điều kiện nên đang khoá.
+  - Townhall thứ hai trở đi cần có Government Center. Mất hết Townhall thì xây lại được ở bất kỳ đời nào.
+  - Móng chưa xây xong thì chưa có tầm nhìn.
 - **Huấn luyện**: đưa vào hàng đợi là trừ tài nguyên và giữ slot quân ngay (Worker: 3 vàng + 30 thức ăn; Soldier, Archer: 3 vàng + 30 thức ăn + 30 gỗ; khoá `cost` / `foodcost` / `woodcost` trong `Data/units.txt`). Hết slot quân thì không huấn luyện thêm được: phải xây thêm House.
 - **Sương mù**: ô chưa khám phá thì đen, đã khám phá nhưng đang khuất thì mờ và không thấy lính địch. Sương mù chỉ áp dụng cho bạn, AI địch thấy hết.
 - **Cảnh báo**: lính bị đánh sẽ hiện dòng chữ đỏ, chấm đỏ nháy trên minimap, vòng đỏ hoặc mũi tên ở mép màn hình. `Tab` đưa camera tới chỗ đó.

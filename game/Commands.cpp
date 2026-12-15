@@ -3,6 +3,8 @@
 #include <cctype>
 #include <cmath>
 #include <string>
+#include "game/Ages.h"
+#include "game/Alerts.h"
 #include "game/Construction.h"
 #include "game/Economy.h"
 #include "game/Orders.h"
@@ -108,6 +110,13 @@ bool HandleHomeKey(GameState& g) {
     if (g.placement.active) CancelPlacement(g);
     if (g.attackMoveArmed) CancelAttackMoveMode(g);
     return true;
+}
+void HandleTabKey(GameState& g, int windowW, int windowH) {
+    if (!IsPlayerUnderAttack(g) && !g.placement.active && SelectNextBuildingOfSameType(g)) {
+        if (g.attackMoveArmed) CancelAttackMoveMode(g);
+        return;
+    }
+    FocusCameraOnLastAlert(g, windowW, windowH);
 }
 void HandleBuildKey(GameState& g) {
     if (g.placement.active) CancelPlacement(g);
@@ -215,11 +224,35 @@ void HandleCancelKey(GameState& g) {
         return;
     }
     for (const auto& b : g.buildings) {
+        if (b.selected && b.team == Team::Player && b.agingUp) {
+            CancelAgeUp(g, b.id);
+            g.Notify("Age advance cancelled");
+            return;
+        }
+    }
+    for (const auto& b : g.buildings) {
         if (b.selected && b.team == Team::Player && !b.queue.empty()) {
             CancelQueuedUnit(g, b.id, -1);
             return;
         }
     }
+}
+bool HandleAgeUpKey(GameState& g) {
+    if (g.placement.active) return false;
+    const Building* hall = nullptr;
+    for (const auto& b : g.buildings) {
+        if (!b.selected || b.team != Team::Player) continue;
+        if (b.typeId < 0 || b.typeId >= g.buildingTypes.Count() || !g.buildingTypes.Get(b.typeId).ageUp) continue;
+        if (!hall || (b.complete && !hall->complete)) hall = &b;
+    }
+    if (!hall) return false;
+    const AgeUpResult r = StartAgeUp(g, hall->id);
+    if (r != AgeUpResult::Ok) {
+        g.Notify(DescribeAgeUp(g, Team::Player, r));
+        return true;
+    }
+    g.Notify("Advancing to " + g.ages.Title(TeamAge(g, Team::Player) + 1));
+    return true;
 }
 void HandleDeleteKey(GameState& g) {
     if (g.placement.active) { CancelPlacement(g); return; }

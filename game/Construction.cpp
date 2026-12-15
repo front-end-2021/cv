@@ -84,7 +84,16 @@ PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, 
 }
 int MissingPrerequisite(const GameState& g, int typeIndex, Team team) {
     if (typeIndex < 0 || typeIndex >= g.buildingTypes.Count()) return -1;
-    for (const auto& name : g.buildingTypes.Get(typeIndex).prerequisites) {
+    const BuildingType& type = g.buildingTypes.Get(typeIndex);
+    std::vector<std::string> needs = type.prerequisites;
+    if (!type.extraPrerequisites.empty()) {
+        bool ownsOne = false;
+        for (const auto& b : g.buildings) {
+            if (b.team == team && b.typeId == typeIndex) { ownsOne = true; break; }
+        }
+        if (ownsOne) needs.insert(needs.end(), type.extraPrerequisites.begin(), type.extraPrerequisites.end());
+    }
+    for (const auto& name : needs) {
         const int need = g.buildingTypes.IndexOf(name);
         if (need < 0) continue;
         bool have = false;
@@ -97,6 +106,7 @@ int MissingPrerequisite(const GameState& g, int typeIndex, Team team) {
 }
 PlaceResult CheckBuildRequirements(const GameState& g, int typeIndex, Team team) {
     if (typeIndex < 0 || typeIndex >= g.buildingTypes.Count()) return PlaceResult::UnknownType;
+    if (g.buildingTypes.Get(typeIndex).age > g.Age(team)) return PlaceResult::NeedsAge;
     if (MissingPrerequisite(g, typeIndex, team) >= 0) return PlaceResult::MissingPrerequisite;
     ResourceKind missing = ResourceKind::Gold;
     if (FindShortfall(g, team, BuildCost(g.buildingTypes.Get(typeIndex)), &missing)) {
@@ -205,6 +215,7 @@ const char* DescribePlaceResult(PlaceResult r) {
     case PlaceResult::Unexplored: return "Cannot build in unexplored area";
     case PlaceResult::NotEnoughWood: return "Not enough wood";
     case PlaceResult::MissingPrerequisite: return "Requires another building first";
+    case PlaceResult::NeedsAge: return "Requires a later age";
     }
     return "";
 }
@@ -212,6 +223,9 @@ std::string DescribePlacement(const GameState& g, int typeIndex, Team team, Plac
     if (r == PlaceResult::MissingPrerequisite) {
         const int need = MissingPrerequisite(g, typeIndex, team);
         if (need >= 0) return "Requires a " + g.buildingTypes.Get(need).DisplayName();
+    }
+    if (r == PlaceResult::NeedsAge && typeIndex >= 0 && typeIndex < g.buildingTypes.Count()) {
+        return "Requires " + g.ages.Title(g.buildingTypes.Get(typeIndex).age);
     }
     return DescribePlaceResult(r);
 }

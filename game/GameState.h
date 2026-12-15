@@ -7,6 +7,7 @@
 #include <string>
 #include "camera/camera.h"
 #include "entity/Building.h"
+#include "entity/AgeType.h"
 #include "entity/BuildingType.h"
 #include "entity/ResourceNode.h"
 #include "entity/Unit.h"
@@ -29,7 +30,8 @@ enum class PlaceResult {
     NoWorker,
     Unexplored,
     NotEnoughWood,
-    MissingPrerequisite
+    MissingPrerequisite,
+    NeedsAge
 };
 struct PlacementMode {
     bool active = false;
@@ -54,6 +56,7 @@ struct GameState {
     TileMap map;
     UnitTypeTable unitTypes;
     BuildingTypeTable buildingTypes;
+    AgeTable ages;
     Camera camera{ 0.0f, 0.0f };
     bool debugMode = false;
     SelectionBox selection;
@@ -69,6 +72,7 @@ struct GameState {
     int wood[static_cast<int>(Team::Count)] = { 0, 0 };
     int food[static_cast<int>(Team::Count)] = { 0, 0 };
     int stone[static_cast<int>(Team::Count)] = { 0, 0 };
+    int age[static_cast<int>(Team::Count)] = { kFirstAge, kFirstAge, kFirstAge };
     bool economyActive = false;
     PlacementMode placement;
     bool attackMoveArmed = false;
@@ -79,6 +83,8 @@ struct GameState {
     std::vector<AttackAlert> alerts;
     bool hasLastAlert = false;
     Waypoint lastAlertPos{ 0.0f, 0.0f };
+    std::vector<EntityId> lastAlertVictims;
+    bool lastAlertUntracked = false;
     std::string alertText;
     float alertTextTimer = 0.0f;
     FogOfWar fog;
@@ -113,6 +119,8 @@ struct GameState {
     bool RemoveResource(EntityId id);
     int CountUnits(Team team, bool aliveOnly) const;
     int StartCount(Team team) const { return startCount[static_cast<int>(team)]; }
+    int& Age(Team team) { return age[static_cast<int>(team)]; }
+    int Age(Team team) const { return age[static_cast<int>(team)]; }
     int& Gold(Team team) { return gold[static_cast<int>(team)]; }
     int Gold(Team team) const { return gold[static_cast<int>(team)]; }
     int& Wood(Team team) { return wood[static_cast<int>(team)]; }

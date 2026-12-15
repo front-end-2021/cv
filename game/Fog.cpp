@@ -76,7 +76,7 @@ void UpdateFog(GameState& g) {
         if (u.team == Team::Player && u.IsAlive()) Reveal(g, u.x, u.y, std::max(u.Vision, minRadius));
     }
     for (const auto& b : g.buildings) {
-        if (b.team == Team::Player) Reveal(g, b.x, b.y, std::max(b.Vision, minRadius), sight::IgnoreRect{ b.fp.row, b.fp.col, b.fp.w, b.fp.h });
+        if (b.team == Team::Player && b.complete) Reveal(g, b.x, b.y, std::max(b.Vision, minRadius), sight::IgnoreRect{ b.fp.row, b.fp.col, b.fp.w, b.fp.h });
     }
     for (auto& b : g.buildings) {
         if (b.team != Team::Player && !b.seenByPlayer && IsFootprintVisible(g, b.fp)) b.seenByPlayer = true;

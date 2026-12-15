@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include "game/Ages.h"
 #include "game/Alerts.h"
 #include "game/Commands.h"
 #include "game/Construction.h"
@@ -23,6 +24,7 @@ namespace {
     constexpr int kCardCols = 3;
     constexpr int kCardSlots = 9;
     constexpr int kCancelSlot = 8;
+    constexpr int kAgeUpSlot = 7;
     constexpr float kIcon = 24.0f;
     constexpr float kIconGap = 3.0f;
     constexpr float kHeaderH = 18.0f;
@@ -63,6 +65,7 @@ namespace {
     constexpr Color kFood{ 255, 140, 125, 255 };
     constexpr Color kStone{ 190, 195, 200, 255 };
     constexpr Color kSupply{ 160, 200, 255, 255 };
+    constexpr Color kAge{ 200, 170, 255, 255 };
     constexpr Color kTitle{ 190, 255, 190, 255 };
     constexpr Color kPlayerBody{ 230, 200, 60, 255 };
     constexpr Color kBuildingBody{ 70, 110, 190, 255 };
@@ -91,6 +94,7 @@ namespace {
             { "Gold", Num(g.Gold(Team::Player)), kGold },
             { "Stone", Num(g.Stone(Team::Player)), kStone },
             { "Supply", Num(used) + "/" + Num(cap), full ? Color{ 255, 110, 90, 255 } : kSupply },
+            { "Age", Num(TeamAge(g, Team::Player)), kAge },
         };
     }
     float ResourceItemW(const ResourceItem& it) {
@@ -138,7 +142,7 @@ namespace {
         if (!CanAfford(g, Team::Player, TrainCost(t))) return false;
         if (SupplyUsed(g, Team::Player) + t.supply > SupplyCap(g, Team::Player)) return false;
         for (const Building* b : buildings) {
-            if (b->complete && CanProduce(g, *b, unitType) && static_cast<int>(b->queue.size()) < kMaxQueueLength) return true;
+            if (b->complete && !b->agingUp && CanProduce(g, *b, unitType) && static_cast<int>(b->queue.size()) < kMaxQueueLength) return true;
         }
         return false;
     }
@@ -170,7 +174,7 @@ namespace {
         if (!p.buildings.empty()) {
             const std::vector<int> options = TrainableUnitTypes(g);
             bool roleHasKey[3] = { false, false, false };
-            for (size_t i = 0; i < options.size() && i < static_cast<size_t>(kCancelSlot); ++i) {
+            for (size_t i = 0; i < options.size() && i < static_cast<size_t>(kAgeUpSlot); ++i) {
                 const UnitType& t = g.unitTypes.Get(options[i]);
                 bool& hasKey = roleHasKey[static_cast<int>(TrainRoleOf(t))];
                 std::string label = t.name;
@@ -180,9 +184,30 @@ namespace {
                     label, FormatCost(TrainCost(t)), CanTrainNow(g, options[i], p.buildings));
             }
             bool anyUnfinished = false, anyQueue = false;
+            const Building* hall = nullptr;
             for (const Building* b : p.buildings) {
                 anyUnfinished = anyUnfinished || !b->complete;
-                anyQueue = anyQueue || !b->queue.empty();
+                anyQueue = anyQueue || !b->queue.empty() || b->agingUp;
+                const bool agesHere = b->typeId >= 0 && b->typeId < g.buildingTypes.Count() && g.buildingTypes.Get(b->typeId).ageUp;
+                if (agesHere && b->complete && (!hall || b->agingUp)) hall = b;
+            }
+            if (hall) {
+                const int next = TeamAge(g, Team::Player) + 1;
+                const std::string key = std::string(" [") + HotkeyLabel(kAgeUpHotkey) + "]";
+                if (hall->agingUp) {
+                    AddCommand(L, kAgeUpSlot, HudAction::AgeUp, 0, hall->id, g.ages.Title(next),
+                        Num(static_cast<int>(hall->AgeRatio() * 100.0f)) + "%", false, true);
+                }
+                else if (next > kMaxAge) {
+                    AddCommand(L, kAgeUpSlot, HudAction::AgeUp, 0, hall->id, "Max age", "", false);
+                }
+                else {
+                    const AgeLevel* a = g.ages.Find(next);
+                    const std::string sub = (!a || a->locked) ? std::string("Locked")
+                        : FormatCost(ResourceCost{ a->gold, a->wood, a->food }) + key;
+                    AddCommand(L, kAgeUpSlot, HudAction::AgeUp, 0, hall->id, g.ages.Title(next), sub,
+                        CheckAgeUp(g, hall->id) == AgeUpResult::Ok);
+                }
             }
             if (anyUnfinished) AddCommand(L, kCancelSlot, HudAction::CancelOrder, 0, kNoEntity, "Cancel", "[Del]");
             else if (anyQueue) AddCommand(L, kCancelSlot, HudAction::CancelOrder, 0, kNoEntity, "Cancel", "[Bksp]");
@@ -457,6 +482,12 @@ bool HandleHudClick(GameState& g, int windowW, int windowH, float x, float y, bo
     case HudAction::AcceptDefeat:
         if (AcceptDefeat(g)) g.settingsOpen = false;
         break;
+    case HudAction::AgeUp: {
+        const AgeUpResult r = StartAgeUp(g, b.id);
+        if (r != AgeUpResult::Ok) g.Notify(DescribeAgeUp(g, Team::Player, r));
+        else g.Notify("Advancing to " + g.ages.Title(TeamAge(g, Team::Player) + 1));
+        break;
+    }
     case HudAction::None: break;
     }
     return true;
@@ -698,7 +729,15 @@ namespace {
             for (const auto& n : g.buildingTypes.Get(b.typeId).produces) names += std::string(names.empty() ? "" : ", ") + n;
             Text(r, tx, ty, "Trains: " + names, kWhite, right);
             ty += kLineH;
-            Text(r, tx, ty, b.hasRally ? "Rally point set" : "RMB: set rally point", kDim, right);
+            if (b.agingUp) {
+                const SDL_FRect bar = { tx, ty + 2.0f, 120.0f, 8.0f };
+                Bar(r, bar, b.AgeRatio(), kAge);
+                Frame(r, bar, { 20, 20, 20, 255 });
+                Text(r, tx + 128.0f, ty, g.ages.Title(b.ageTarget) + " " + Num(static_cast<int>(b.AgeRatio() * 100.0f)) + "%", kAge, right);
+            }
+            else {
+                Text(r, tx, ty, b.hasRally ? "Rally point set" : "RMB: set rally point", kDim, right);
+            }
             Text(r, info.x, info.y + 80.0f + 10.0f, "Queue", b.queue.empty() ? kDim : kWhite);
             for (const auto& btn : L.buttons) {
                 if (btn.kind != HudButtonKind::QueueIcon) continue;
@@ -793,7 +832,7 @@ namespace {
             "Ctrl+1-9: save group   1-9: recall group",
             "RMB: move, attack, mine, build, set rally",
             "A attack-move   S stop   D hold   B build (worker)",
-            "H: home   Space: selection   Tab: last attack   \\: debug",
+            "H: home   Space: selection   Tab: attack / next building   \\: debug",
         };
         float ty = info.y + 2.0f;
         for (const char* line : kHints) {

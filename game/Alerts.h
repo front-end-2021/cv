@@ -24,10 +24,12 @@ inline float AlertPhase(const AttackAlert& a) {
 inline float AlertFade(const AttackAlert& a) {
     return std::clamp(1.0f - a.age / kAlertLifetime, 0.0f, 1.0f);
 }
-void RegisterAttackAlert(GameState& g, float x, float y, bool isBuilding);
+void RegisterAttackAlert(GameState& g, float x, float y, bool isBuilding, EntityId victim = kNoEntity);
 void UpdateAlerts(GameState& g, float dt);
 void ClearAlerts(GameState& g);
 bool FocusCameraOnLastAlert(GameState& g, int windowW, int windowH);
+// Phe ta đang bị đánh: còn cảnh báo chưa tắt và ở chỗ bị đánh gần nhất vẫn còn lính sống.
+bool IsPlayerUnderAttack(const GameState& g);
 struct AlertMarker {
     bool onScreen = false;
     float x = 0.0f;

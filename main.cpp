@@ -78,6 +78,15 @@ static void LoadBuildingTypes(App& app) {
     app.game.buildingTypes.LoadBuiltInDefaults();
     if (app.menu.message.empty()) app.menu.message = "Data/buildings.txt loi: " + error + " (dung chi so mac dinh)";
 }
+static void LoadAgeTable(App& app) {
+    const std::filesystem::path path = std::filesystem::path(Utils::AssetPath("Data")) / "ages.txt";
+    std::string error;
+    if (app.game.ages.LoadFromFile(path.string(), &error) &&
+        app.game.ages.Validate(app.game.buildingTypes, &error)) return;
+    SDL_Log("Khong doc duoc %s (%s) -> dung bang doi mac dinh.", path.string().c_str(), error.c_str());
+    app.game.ages.LoadBuiltInDefaults();
+    if (app.menu.message.empty()) app.menu.message = "Data/ages.txt loi: " + error + " (dung chi so mac dinh)";
+}
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -103,6 +112,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     RefreshMapList(app->menu);
     LoadUnitTypes(*app);
     LoadBuildingTypes(*app);
+    LoadAgeTable(*app);
     return SDL_APP_CONTINUE;
 }
 SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
@@ -190,6 +200,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
         if (key == SDLK_S) { HandleStopKey(g); return SDL_APP_CONTINUE; }
         if (key == static_cast<SDL_Keycode>(kHoldHotkey)) { HandleHoldKey(g); return SDL_APP_CONTINUE; }
         if (key == SDLK_A) { HandleAttackMoveKey(g); return SDL_APP_CONTINUE; }
+        if (key == static_cast<SDL_Keycode>(kAgeUpHotkey) && HandleAgeUpKey(g)) return SDL_APP_CONTINUE;
         if (key == static_cast<SDL_Keycode>(kHomeHotkey)) {
             HandleHomeKey(g);
             return SDL_APP_CONTINUE;
@@ -197,7 +208,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
         if (key == SDLK_TAB) {
             int ww = 0, wh = 0;
             SDL_GetWindowSize(app->window, &ww, &wh);
-            FocusCameraOnLastAlert(g, ww, wh);
+            HandleTabKey(g, ww, wh);
             return SDL_APP_CONTINUE;
         }
         if (key == SDLK_F && g.debugMode) {

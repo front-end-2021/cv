@@ -55,6 +55,7 @@ EnqueueResult EnqueueUnit(GameState& g, EntityId buildingId, int unitTypeIndex) 
     Building* b = g.FindBuilding(buildingId);
     if (!b) return EnqueueResult::NoSuchBuilding;
     if (!b->complete) return EnqueueResult::NotComplete;
+    if (b->agingUp) return EnqueueResult::Busy;
     if (!CanProduce(g, *b, unitTypeIndex)) return EnqueueResult::CannotProduce;
     if (static_cast<int>(b->queue.size()) >= kMaxQueueLength) return EnqueueResult::QueueFull;
     const UnitType& type = g.unitTypes.Get(unitTypeIndex);
@@ -89,7 +90,7 @@ void SetRallyPoint(Building& b, float x, float y, EntityId resourceId) {
 }
 void UpdateProduction(GameState& g, float dt) {
     for (auto& b : g.buildings) {
-        if (!b.complete || b.queue.empty()) continue;
+        if (!b.complete || b.agingUp || b.queue.empty()) continue;
         QueuedUnit& q = b.queue.front();
         if (q.timeLeft > 0.0f) q.timeLeft -= dt;
         if (q.timeLeft > 0.0f) continue;
@@ -111,6 +112,7 @@ const char* DescribeEnqueueResult(EnqueueResult r) {
     case EnqueueResult::NotEnoughWood: return "Not enough wood";
     case EnqueueResult::NotEnoughFood: return "Not enough food";
     case EnqueueResult::NotEnoughSupply: return "Not enough supply: build a House";
+    case EnqueueResult::Busy: return "Busy advancing to the next age";
     }
     return "";
 }

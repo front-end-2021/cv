@@ -9,7 +9,8 @@ enum class EnqueueResult {
     NotEnoughGold,
     NotEnoughWood,
     NotEnoughFood,
-    NotEnoughSupply
+    NotEnoughSupply,
+    Busy
 };
 bool CanProduce(const GameState& g, const Building& b, int unitTypeIndex);
 EnqueueResult EnqueueUnit(GameState& g, EntityId buildingId, int unitTypeIndex);

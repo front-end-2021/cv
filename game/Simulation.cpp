@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
+#include "game/Ages.h"
 #include "game/Ai.h"
 #include "game/Alerts.h"
 #include "game/Fog.h"
@@ -78,6 +79,7 @@ void StepSimulation(GameState& g, float dt) {
         u.y = std::clamp(u.y, half, g.map.WorldH() - half);
     }
     UpdateProduction(g, dt);
+    UpdateAges(g, dt);
     RemoveDepletedResources(g);
     RemoveGoneUnits(g);
     UpdateFog(g);

@@ -13,6 +13,9 @@ void FocusCameraOnSelection(GameState& g, int windowW, int windowH);
 const Building* FindMainBase(const GameState& g);
 bool FocusCameraOnMainBase(GameState& g, int windowW, int windowH);
 const Building* SelectNextTownhall(GameState& g);
+// Đang chọn công trình (không chọn lính): chọn sang công trình CÙNG LOẠI có id nhỏ hơn kế tiếp,
+// hết thì vòng về id lớn nhất. Chọn nhiều cái thì lấy id nhỏ nhất làm mốc. nullptr nếu không chọn công trình nào.
+const Building* SelectNextBuildingOfSameType(GameState& g);
 int SelectSameTypeOnScreen(GameState& g, float screenX, float screenY, int windowW, int windowH, bool additive);
 bool SelectOnlyUnit(GameState& g, EntityId id);
 void RemoveUnitFromSelection(GameState& g, EntityId id);

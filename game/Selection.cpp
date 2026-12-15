@@ -344,6 +344,30 @@ const Building* SelectNextTownhall(GameState& g) {
     chosen->selected = true;
     return chosen;
 }
+const Building* SelectNextBuildingOfSameType(GameState& g) {
+    for (const auto& u : g.units) {
+        if (u.selected && IsSelectableUnit(u)) return nullptr;
+    }
+    const Building* anchor = nullptr;
+    for (const auto& b : g.buildings) {
+        if (b.selected && IsSelectableBuilding(b) && (!anchor || b.id < anchor->id)) anchor = &b;
+    }
+    if (!anchor) return nullptr;
+    const int type = anchor->typeId;
+    const EntityId current = anchor->id;
+    EntityId below = kNoEntity, largest = kNoEntity;
+    for (const auto& b : g.buildings) {
+        if (!IsSelectableBuilding(b) || b.typeId != type) continue;
+        if (b.id < current && (below == kNoEntity || b.id > below)) below = b.id;
+        if (largest == kNoEntity || b.id > largest) largest = b.id;
+    }
+    const EntityId next = below != kNoEntity ? below : largest;
+    ClearSelectionBox(g.selection);
+    DeselectAll(g);
+    Building* chosen = g.FindBuilding(next);
+    chosen->selected = true;
+    return chosen;
+}
 bool FocusCameraOnMainBase(GameState& g, int windowW, int windowH) {
     const Building* base = FindMainBase(g);
     if (!base) return false;

@@ -12,10 +12,14 @@
 #   dropoff   1 = la kho nhan MOI loai tai nguyen
 #   accepts   kho chi nhan mot so loai: gold, wood, stone, fruit (qua cay), meat (thit thu), food (= fruit + meat)
 #   requires  phai co san (da xay xong) cac cong trinh nay moi duoc xay, cach nhau bang dau cach hoac dau phay
+#   extrarequires  nhu requires nhung chi ap dung khi phe da co (ke ca mong) it nhat mot cong trinh loai nay
+#             (Townhall: cai dau tien / xay lai khi mat het thi khong can, cai thu hai tro di can GovernmentCenter)
+#   age       doi toi thieu de xay (1..5, mac dinh 1); dieu kien len doi o Data/ages.txt
+#   ageup     1 = len doi o cong trinh nay (nha chinh, phim U)
 #   produces  cac loai don vi huan luyen duoc (ten trong Data/units.txt), cach nhau bang dau cach hoac dau phay
 #
 # Thu tu cac loai trong file quyet dinh phim tat khi chon cong trinh (game/Commands.h, kBuildingHotkeys):
-#   Townhall N, House E, Barracks B, Archery A, StoragePit S, Granary G.
+#   Townhall N, House E, Barracks B, Archery A, StoragePit S, Granary G, Stable L, GovernmentCenter C.
 #
 # Trong file map: "@building <Loai> <cot> <hang> [player|enemy]" dat san mot cong trinh da xay xong
 # (cot, hang la o GOC TREN-TRAI cua cong trinh, so nguyen).
@@ -31,6 +35,8 @@ buildtime = 40
 supply = 10
 dropoff = 1
 produces = Worker
+ageup = 1
+extrarequires = GovernmentCenter
 
 [House]
 width = 1
@@ -61,6 +67,7 @@ cost = 150
 buildtime = 30
 requires = StoragePit
 produces = Archer
+age = 2
 
 # Kho vang, go va thit (xac nai, voi, su tu). Phai co Storage Pit moi xay duoc Barracks / Archery.
 [StoragePit]
@@ -84,3 +91,26 @@ cost = 0
 wood = 120
 buildtime = 25
 accepts = fruit
+
+# Doi 2. Chua huan luyen duoc gi (chua co ky binh).
+[Stable]
+width = 3
+height = 3
+hp = 500
+armor = 1
+cost = 0
+wood = 150
+buildtime = 30
+age = 2
+
+# Doi 2. Co Government Center moi xay duoc Townhall thu hai.
+[GovernmentCenter]
+title = Government Center
+width = 3
+height = 3
+hp = 600
+armor = 2
+cost = 0
+wood = 200
+buildtime = 40
+age = 2

@@ -1,0 +1,8 @@
+build/
+.vs/
+out/
+build-test-debug/
+backup/
+build/**
+cmake-build-*/**
+third_party/**

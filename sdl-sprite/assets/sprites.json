@@ -1,0 +1,30 @@
+{
+  "width": 838,
+  "height": 623,
+  "sprites": [
+    {
+      "index": 0,
+      "name": "frame-attack.png",
+      "x": 0,
+      "y": 0,
+      "width": 256,
+      "height": 94
+    },
+    {
+      "index": 1,
+      "name": "frame-die.png",
+      "x": 258,
+      "y": 0,
+      "width": 580,
+      "height": 387
+    },
+    {
+      "index": 2,
+      "name": "frame-walk.png",
+      "x": 0,
+      "y": 389,
+      "width": 378,
+      "height": 234
+    }
+  ]
+}

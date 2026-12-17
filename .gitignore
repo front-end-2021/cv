@@ -6,3 +6,4 @@ backup/
 build/**
 cmake-build-*/**
 third_party/**
+ket_qua_pages/

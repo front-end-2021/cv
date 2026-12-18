@@ -7,14 +7,10 @@
 #include "Animation.h"
 #include "UnitType.h"
 enum class JobKind : std::uint8_t {
-	None,
-	Gather,
-	Build
+	None, Gather, Build
 };
 enum class CombatMode : std::uint8_t {
-	Normal,
-	Hold,
-	AttackMove
+	Normal, Hold, AttackMove
 };
 struct WorkJob {
 	JobKind kind = JobKind::None;
@@ -100,8 +96,8 @@ public:
 	float spookTimer = -1.0f;
 	bool hasHome = false;
 	Waypoint home{ 0.0f, 0.0f };
-	float homeMarkTimer = -1.0f;   // voi: đang đuổi, hết giờ lấy chỗ đang đứng là last
-	float huntCheckTimer = -1.0f;  // sư tử: hết giờ, không còn ai trong tầm nhìn thì đứng lại
+	float homeMarkTimer = -1.0f;
+	float huntCheckTimer = -1.0f;
 	Unit(float x, float y, float sz);
 	void ApplyType(const UnitType& type, int typeIndex);
 	void OrderMove(std::vector<Waypoint> newPath);

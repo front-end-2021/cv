@@ -28,7 +28,6 @@ void RegisterAttackAlert(GameState& g, float x, float y, bool isBuilding, Entity
 void UpdateAlerts(GameState& g, float dt);
 void ClearAlerts(GameState& g);
 bool FocusCameraOnLastAlert(GameState& g, int windowW, int windowH);
-// Phe ta đang bị đánh: còn cảnh báo chưa tắt và ở chỗ bị đánh gần nhất vẫn còn lính sống.
 bool IsPlayerUnderAttack(const GameState& g);
 struct AlertMarker {
     bool onScreen = false;

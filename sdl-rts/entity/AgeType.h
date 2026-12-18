@@ -13,9 +13,9 @@ struct AgeLevel {
     int gold = 0;
     int wood = 0;
     float time = 60.0f;
-    std::vector<std::string> counted;  // các loại công trình được tính (khoá requires)
-    int requireCount = -1;             // cần bao nhiêu LOẠI khác nhau trong counted (đã xây xong); -1 = tất cả
-    bool locked = false;               // chưa mở: không lên được đời này
+    std::vector<std::string> counted;  // công trình được tính (khoá requires)
+    int requireCount = -1;             // cần nhiêu LOẠI khác nhau trong counted (đã xây xong); -1 = tất cả
+    bool locked = false;               // chưa mở: không lên được đời
     int NeededTypes() const { return requireCount < 0 ? static_cast<int>(counted.size()) : requireCount; }
 };
 class AgeTable {

@@ -110,7 +110,7 @@ namespace {
         const double d[2] = { p1[0] - p0[0], p1[1] - p0[1] };
         const double length = std::hypot(d[0], d[1]);
         const int sc = static_cast<int>(std::floor(p0[0])), sr = static_cast<int>(std::floor(p0[1]));
-        if (std::abs(tr - sr) <= 1 && std::abs(tc - sc) <= 1) return 1;  // luôn thấy 1 ô quanh mình
+        if (std::abs(tr - sr) <= 1 && std::abs(tc - sc) <= 1) return 1;  // luôn thấy 1 ô quanh
         int verdict = 1;
         for (const auto& b : blockers) {
             if ((b.row == sr && b.col == sc) || (b.row == tr && b.col == tc)) continue;

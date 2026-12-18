@@ -119,10 +119,7 @@ void Unit::OrderAttack(EntityId target, bool automatic) {
 bool Unit::IsGone() const { return state == UnitState::Dead && anim.Finished(clips[UnitState::Dead]); }
 bool Unit::InAttackRange(const Entity& t) const { return HitGapTo(t) <= Range; }
 bool Unit::InAttackRange(const Unit& t) const { return HitGapTo(t) <= RangeAgainst(t); }
-void Unit::EnterState(UnitState s) {
-    state = s;
-    anim.Restart();
-}
+void Unit::EnterState(UnitState s) { state = s; anim.Restart(); }
 bool Unit::UpdateState(float dt, const Entity* target, bool targetInRange) {
     if (state != UnitState::Dead && !IsAlive()) {
         path.clear();
@@ -160,9 +157,7 @@ bool Unit::UpdateState(float dt, const Entity* target, bool targetInRange) {
             const float dy = path.front().y - y;
             if (dx * dx + dy * dy > 0.01f) facing = FacingFromVector(dx, dy);
         }
-        else if (state != UnitState::Idle) {
-            EnterState(UnitState::Idle);
-        }
+        else if (state != UnitState::Idle) { EnterState(UnitState::Idle); }
     }
     const AnimClip& clip = clips[state];
     anim.Update(dt, clip);
@@ -264,7 +259,7 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         }
     }
     if (throwing && state == UnitState::Attack && clip.hitFrame >= 0 && frame < clip.hitFrame) {
-        const float px = -fy, py = fx; // cây phi lao giơ trên tay trước khi ném
+        const float px = -fy, py = fx; // giơ phi lao trên tay trước khi ném
         const float hx = cx + px * 8.0f, hy = cy + py * 8.0f;
         SDL_SetRenderDrawColor(r, 150, 105, 55, 255);
         SDL_RenderLine(r, hx - fx * 14.0f, hy - fy * 14.0f, hx + fx * 18.0f, hy + fy * 18.0f);

@@ -4,12 +4,12 @@
 enum class AgeUpResult {
     Ok,
     NoSuchBuilding,
-    CannotAgeUp,      // công trình này không lên đời được (không phải nhà chính)
+    CannotAgeUp,      // không phải nhà chính không lên đời được
     NotComplete,
     MaxAge,
     Locked,           // đời tiếp theo chưa mở trong Data/ages.txt
-    AlreadyAgingUp,   // phe này đang lên đời ở một nhà chính khác (hoặc chính nhà này)
-    QueueBusy,        // còn lính trong hàng huấn luyện
+    AlreadyAgingUp,   // đang lên đời ở một nhà chính
+    QueueBusy,        // còn lính đang huấn luyện
     MissingBuildings,
     NotEnoughFood,
     NotEnoughGold,
@@ -17,7 +17,7 @@ enum class AgeUpResult {
 };
 int TeamAge(const GameState& g, Team team);
 bool IsTeamAgingUp(const GameState& g, Team team);
-// Số loại công trình (khác nhau, đã xây xong) phe đang có trong danh sách được tính của đời `number`.
+// Số công trình (khác nhau, xây xong) đang có trong danh sách được tính của đời `number`
 int CountedAgeBuildings(const GameState& g, Team team, int number);
 AgeUpResult CheckAgeUp(const GameState& g, EntityId buildingId);
 AgeUpResult StartAgeUp(GameState& g, EntityId buildingId);

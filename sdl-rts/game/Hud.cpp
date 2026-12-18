@@ -562,7 +562,7 @@ namespace {
         std::snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(v));
         return buf;
     }
-    // "" cho kho nhận mọi thứ, ": wood, meat" cho kho chỉ nhận vài loại.
+    // "" kho nhận mọi thứ, ": wood, meat" kho chỉ nhận vài loại.
     std::string DropoffGoods(unsigned accepts) {
         if (accepts == kCargoAll) return "";
         std::string s;
@@ -915,8 +915,7 @@ namespace {
         else if (g.attackMoveArmed) { text = "ATTACK-MOVE  LMB: target  RMB/Esc: cancel"; color = { 255, 130, 110, 255 }; }
         if (text.empty()) return 0.0f;
         const float centered = (static_cast<float>(windowW) - TextW(text)) * 0.5f;
-        float x = centered;
-        float y = kHudHeaderHeight + 6.0f;
+        float x = centered, y = kHudHeaderHeight + 6.0f;
         if (x + TextW(text) + 8.0f > static_cast<float>(windowW) - 216.0f) {
             x = std::max(8.0f, centered);
             y = kHudHeaderHeight + 30.0f;
@@ -937,8 +936,7 @@ namespace {
     void DrawNotice(SDL_Renderer* r, const GameState& g, const HudLayout& L, int windowW) {
         if (g.noticeTimer <= 0.0f || g.notice.empty()) return;
         const float centered = (static_cast<float>(windowW) - TextW(g.notice)) * 0.5f;
-        float x = centered;
-        float y = L.panel.y - kGroupH - 4.0f;
+        float x = centered, y = L.panel.y - kGroupH - 4.0f;
         if (L.hasGroupBar) {
             x = std::max(x, L.groupBar.x + L.groupBar.w + 16.0f);
             if (x + TextW(g.notice) + 8.0f > static_cast<float>(windowW)) {

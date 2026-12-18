@@ -101,7 +101,7 @@ struct GameState {
     bool settingsOpen = false;
     float scrollSpeed = kDefaultScrollSpeed;
     bool scrollSpeedDragging = false;
-    // Đếm FPS: số khung hình trong mỗi kFpsWindow giây (đo bằng thời gian thật, chưa bị chặn kMaxFrameDt).
+    // Đếm FPS trong mỗi kFpsWindow giây (đo bằng thời gian thật, chưa bị chặn kMaxFrameDt).
     float fps = 0.0f;
     float fpsTimer = 0.0f;
     int fpsFrames = 0;

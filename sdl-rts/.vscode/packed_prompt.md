@@ -1,5 +1,5 @@
-// [Context Packed: 2 types, 7 functions | ~1160 tokens]
-### 1. RELATED TYPES (STRUCTS / CLASSES / ENUMS)
+// [Context Packed: 2 types, 7 functions | ~1152 tokens]
+### RELATED TYPES (READ-ONLY CONTEXT)
 ```cpp
 // File: TileMap.h
 struct TileMap {
@@ -36,7 +36,7 @@ struct TileMap {
 // File: Common.h
 struct Waypoint { float x; float y; };
 ```
-### 2. CALLED FUNCTIONS (SIGNATURES & HELPERS)
+### CALLED FUNCTIONS (READ-ONLY CONTEXT)
 ```cpp
 // File: TileMap.h
 bool Empty() const { return rows <= 0 || cols <= 0; }
@@ -88,7 +88,7 @@ void clear() { pts_.clear(); head_ = 0; }
 // File: Path.h
 std::size_t size() const { return empty() ? 0 : pts_.size() - head_; }
 ```
-### 3. TARGET FUNCTION TO MODIFY / COMPLETE (File: FlowField.cpp)
+### TARGET FUNCTION TO MODIFY (File: FlowField.cpp)
 ```cpp
 bool FlowField::BuildPath(const TileMap& map, float startX, float startY, Waypoint slot, std::vector<Waypoint>& out) const {
     out.clear();

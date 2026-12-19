@@ -1,0 +1,10 @@
+{
+    "ollama.thinkingLevels": {
+        "qwen3.5:4b": "low"
+    },
+    // 2. Cấu hình của VS Code Chat để chọn sẵn model Ollama làm mặc định
+    "chat.defaultModel": "qwen3.5:4b",
+    "inlineChat.defaultModel": "qwen3.5:4b",
+    "chat.utilityModel": "qwen3.5:4b",
+    "chat.utilitySmallModel": "qwen2.5-coder:3b"
+}

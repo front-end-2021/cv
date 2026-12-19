@@ -168,7 +168,7 @@ class CppContextPacker:
                 type_blocks.append(f"// File: {f_path}\n{t_code}")
 
         if type_blocks:
-            sections.append("### 1. RELATED TYPES (STRUCTS / CLASSES / ENUMS)\n```cpp\n" + "\n\n".join(type_blocks) + "\n```")
+            sections.append("### RELATED TYPES (READ-ONLY CONTEXT)\n```cpp\n" + "\n\n".join(type_blocks) + "\n```")
 
         # 2. Đóng gói chữ ký (hoặc thân hàm ngắn) của các hàm được gọi trong hàm A
         func_blocks = []
@@ -188,10 +188,10 @@ class CppContextPacker:
                         break  # Lấy 1 đại diện chính để tiết kiệm token
 
         if func_blocks:
-            sections.append("### 2. CALLED FUNCTIONS (SIGNATURES & HELPERS)\n```cpp\n" + "\n\n".join(func_blocks) + "\n```")
+            sections.append("### CALLED FUNCTIONS (READ-ONLY CONTEXT)\n```cpp\n" + "\n\n".join(func_blocks) + "\n```")
 
         # 3. Hàm mục tiêu (Hàm A) đặt ở cuối cùng để model tập trung xử lý
-        sections.append(f"### 3. TARGET FUNCTION TO MODIFY / COMPLETE (File: {target_file})\n```cpp\n{target_code}\n```")
+        sections.append(f"### TARGET FUNCTION TO MODIFY (File: {target_file})\n```cpp\n{target_code}\n```")
 
         final_prompt = "\n\n".join(sections)
         approx_tokens = len(final_prompt) // 4

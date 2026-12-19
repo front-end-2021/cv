@@ -7,3 +7,4 @@ build/**
 cmake-build-*/**
 third_party/**
 ket_qua_pages/
+prj_context_sdl-rts.md

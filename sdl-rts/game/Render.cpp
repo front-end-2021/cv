@@ -10,6 +10,11 @@
 #include "game/Orders.h"
 #include "game/Selection.h"
 #include "entity/Team.h"
+#include "../Color.h"
+
+inline void SetDrawColor(SDL_Renderer* r, Color c) {
+    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+}
 namespace {
     void RenderTiles(SDL_Renderer* r, const GameState& g, float camX, float camY, int windowW, int windowH) {
         const int firstCol = std::max(0, static_cast<int>(camX / g.map.tileSize));
@@ -24,21 +29,16 @@ namespace {
                     g.map.tileSize,
                     g.map.tileSize };
                 switch (g.map.data[static_cast<size_t>(row) * static_cast<size_t>(g.map.cols) + static_cast<size_t>(col)]) {
-                case Tile::Dirt: SDL_SetRenderDrawColor(r, 145, 105, 65, 255);
-                    break;
-                case Tile::Water: SDL_SetRenderDrawColor(r, 55, 115, 190, 255);
-                    break;
-                case Tile::Rock: SDL_SetRenderDrawColor(r, 136, 140, 141, 255);
-                    break;
-                case Tile::Desert: SDL_SetRenderDrawColor(r, 222, 198, 128, 255);
-                    break;
+                case Tile::Dirt:   SetDrawColor(r, colors::kTileDirt);  break;
+                case Tile::Water:  SetDrawColor(r, colors::kTileWater); break;
+                case Tile::Rock:   SetDrawColor(r, colors::kTileRock); break;
+                case Tile::Desert: SetDrawColor(r, colors::kTileDesert); break;
                 case Tile::Grass:
-                default: SDL_SetRenderDrawColor(r, 75, 145, 75, 255);
-                    break;
+                default:           SetDrawColor(r, colors::kTileGrass); break;
                 }
                 SDL_RenderFillRect(r, &tile);
                 if (g.debugMode) {
-                    SDL_SetRenderDrawColor(r, 55, 105, 55, 255);
+                    SetDrawColor(r, colors::kTileGrid);
                     SDL_RenderRect(r, &tile);
                 }
             }
@@ -50,7 +50,7 @@ namespace {
             if (p.path.empty() || !p.IsAlive()) continue;
             float prevX = p.RenderX(g.renderAlpha) - camX;
             float prevY = p.RenderY(g.renderAlpha) - camY;
-            SDL_SetRenderDrawColor(r, 100, 255, 120, 140);
+            SetDrawColor(r, colors::kSelected);
             for (const auto& wp : p.path) {
                 const float nextX = wp.x - camX;
                 const float nextY = wp.y - camY;
@@ -65,7 +65,7 @@ namespace {
         const float gx = g.moveMarkerX - camX;
         const float gy = g.moveMarkerY - camY;
         const float fade = std::clamp(g.moveMarkerTimer / kMoveMarkerTime, 0.0f, 1.0f);
-        SDL_SetRenderDrawColor(r, 100, 255, 120, static_cast<Uint8>(230.0f * fade));
+        SetDrawColor(r, colors::kMoveMarker.ScaleAlpha(fade));
         SDL_RenderLine(r, gx - 5.0f, gy, gx + 5.0f, gy);
         SDL_RenderLine(r, gx, gy - 5.0f, gx, gy + 5.0f);
     }
@@ -82,7 +82,7 @@ namespace {
     void RenderAttackMoveCursor(SDL_Renderer* r) {
         float mx = 0.0f, my = 0.0f;
         SDL_GetMouseState(&mx, &my);
-        SDL_SetRenderDrawColor(r, 255, 90, 70, 255);
+        SetDrawColor(r, colors::kAttackMove);
         SDL_RenderLine(r, mx - 12.0f, my, mx + 12.0f, my);
         SDL_RenderLine(r, mx, my - 12.0f, mx, my + 12.0f);
         const SDL_FRect box = { mx - 7.0f, my - 7.0f, 14.0f, 14.0f };

@@ -1,0 +1,58 @@
+Gemini Helium
+
+> bạn có thể chuyển các biến này {kSquareSize, kHitBoxSize, kPathClearance, kCallForHelpRadius, kKiteTriggerGap, kKiteStep, kAutoMineRadius, kFleeDistance, kSpookRadius, kSpookKeepRadius, kDefendLeash, kAlertMergeRadius} thành tỉ lệ dựa vào tileSize để khi tôi thay đổi dạng toàn cảnh (giống kiểu zoom to ra) thì các unit sẽ chỉ là các ô nhỏ và có thể điều khiển chiến thuật rộng lớn lên đến hàng vạn đơn vi chiến đấu giữa 2 bên. Hãy ước lượng khối lượng công việc trước khi code.
+
+Nên tách yêu cầu này thành 3 phần riêng, vì khối lượng chênh lệch nhau rất xa:
+1. Chỉ chuyển 12 hằng số sang tỉ lệ theo tileSize
+- Khối lượng: Nhỏ–vừa (~2–4 giờ)
+- Tổng cộng có 117 chỗ tham chiếu trên 31 file (21 file src + 10 file tests), trong đó kSquareSize chiếm hơn nửa (65 chỗ / 20 file).
+- 12 hằng số này hiện là constexpr float toàn cục (tính lúc biên dịch). Nếu muốn đổi tileSize khi đang chạy, cần chuyển thành hằng tỉ lệ (* tileSize) và hàm helper (ví dụ tính theo g.map.tileSize). Giữ đúng tỉ lệ gốc so với tileSize = 64 thì:
+   - kSquareSize = 0.625f, kHitBoxSize = 0.375f, kPathClearance = kSquareSize * 1.1f
+   - kCallForHelpRadius = 6.0f, kDefendLeash = 6.0f, kAlertMergeRadius = 6.0f, kAutoMineRadius = 8.0f
+   - kFleeDistance = 4.0f, kSpookKeepRadius = 3.5f, kSpookRadius = 2.5f, kKiteTriggerGap = 1.5625f, kKiteStep = 1.5f
+- Lưu ý: chỉ đổi 12 biến này là chưa đủ nếu thay đổi tileSize thật, vì vẫn còn nhiều thông số fix cứng bằng pixel ở Data/units.txt (range, moveSpeed, aggro, vision, projectile...), game/Ai.h (kHomeArriveDist = 40), game/PathService.h (kAvoidScanRadius = 256, kAvoidSideOffset = 40, kAvoidDetourSlack = 192, kAvoidPartialGain = 16, kAvoidMargin = 4), game/Economy.h (kWorkReachSlack = 4), game/Orders.cpp (+ 6.0f), và entity/Unit.cpp (nét vẽ vũ khí). Nếu chuyển luôn nhóm này sẽ thêm khoảng ~1 ngày (gồm chỉnh cả parser/data).
+
+2. Chế độ "zoom toàn cảnh" (điều khiển chiến thuật rộng)
+- Khối lượng: Trung bình (~1–2 ngày)
+- Về kiến trúc, không nên dùng tileSize để làm zoom, vì đổi tileSize sẽ làm sai lệch mô phỏng/tỉ lệ vật lý. Cách đúng là giữ nguyên đơn vị thế giới của simulation, thêm zoom vào Camera (hiện camera/camera.h chưa có zoom), đổi tọa độ WorldToScreen/ScreenToWorld cho Render, Selection, Orders, Minimap, và thêm chế độ LOD (zoom xa thì vẽ unit thành ô màu nhỏ).
+
+3. Đạt quy mô "hàng vạn đơn vị" (10.000–20.000+ unit)
+- Khối lượng: Lớn (~2–4 tuần) — đây mới là nút thắt thật sự của codebase hiện tại:
+   - Không có Spatial Grid / Quadtree: Movement.cpp, Ai.cpp, Wildlife.cpp, Work.cpp đang duyệt toàn bộ g.units → O(N²). Ở 20.000 unit sẽ nghẽn ngay cả khi chỉ vài trăm unit đứng gần nhau.
+   - Render chưa batch / chưa cull ngoài màn hình: RenderUnits sort toàn bộ danh sách rồi gọi từng lệnh SDL_RenderFillRect/SDL_RenderLine riêng lẻ (và gọi thêm FindUnit mỗi unit). Cần culling theo camera + batching (SDL_RenderFillRects / SDL_RenderGeometry) + LOD ô nhỏ.
+   - Tìm đường (Common.h): Đang giới hạn kMaxPathRequestsPerTick = 16, kPathNodeBudgetPerTick = 3000. Ở quy mô vạn quân phải đẩy mạnh FlowField theo nhóm thay vì A* từng unit.
+   - Fog of War (Fog.cpp): Duyệt từng unit sống và bắn HasSightLine lên các ô trong tầm nhìn → cần tối ưu tần suất/cập nhật theo ô bẩn (dirty).
+
+Gợi ý bước tiếp theo: Bạn muốn tôi bắt đầu từ Mức 1 (refactor 12 hằng số theo tileSize), Mức 1 + toàn bộ pixel constant còn sót, hay thiết kế trước Camera Zoom + Spatial Grid? 
+(Lưu ý: môi trường này không có CMake/SDL3 để biên dịch kiểm tra trực tiếp mã C++, nên tôi sẽ xuất code/patch rõ ràng theo từng file để bạn áp dụng và build test ở máy bạn.)
+
+
+> vậy nếu thêm zoom vào camera thì có làm đến mức unit hiện chỉ 1 ô vuông size nhỏ không?
+
+Hoàn toàn được, và đây mới là cách đúng (tốt hơn nhiều so với việc đổi tileSize).
+Vì hiện tại kSquareSize = 40 px, khi nhân với zoom trong lúc vẽ thì kích thước hiển thị thu nhỏ trực tiếp:
+zoom = 1.0: 40 × 40 px (góc nhìn hiện tại)
+zoom = 0.25: 10 × 10 px
+zoom = 0.1: 4 × 4 px
+zoom = 0.05: 2 × 2 px
+zoom = 0.025: 1 × 1 px
+Để zoom xa nhìn rõ và chạy nhẹ, nên kết hợp thêm LOD đơn giản trong RenderUnits / Unit::Render:
+Khi phóng gần (zoom lớn): vẽ đầy đủ bóng, mắt, vũ khí, viền như hiện tại.
+Khi thu xa (ví dụ unitPx < 10 px): bỏ hết chi tiết nhỏ (hiện Unit::Render đang vẽ bóng, mắt, vũ khí bằng nhiều nét offset pixel cố định), chỉ vẽ 1 ô vuông đặc theo màu phe (có thể giữ kích thước tối thiểu khoảng 2 px để không bị mất hút) và gom lệnh vẽ theo màu (SDL_RenderFillRects) để tăng tốc.
+Giữ nguyên HUD theo tọa độ màn hình: Chỉ áp zoom cho lớp thế giới (tile, nhà, tài nguyên, unit, đạn, fog, đường đi, hộp chọn). Khi click/kéo chọn ở Selection và Orders, quy đổi ngược chuột sang tọa độ thế giới: world = screen / zoom + cam.
+Tóm lại: Zoom + LOD giải quyết trọn vẹn việc biến unit thành ô vuông nhỏ và điều khiển chiến thuật toàn cảnh mà không làm sai lệch bất kỳ logic simulation hay file tests/ nào. (Chỉ khi chạy thật hàng vạn unit cùng lúc mới cần làm thêm Spatial Grid + FlowField để không bị tụt FPS ở phần mô phỏng.)
+
+
+> Có nên chuyển các màu rgba truyền vào SDL_RenderFillRects thành các hằng số map theo tên màu không?
+
+Nên chuyển thành hằng số constexpr Color, nhưng không nên dùng map theo chuỗi tên màu (std::map/unordered_map<std::string, ...>).
+Cụ thể trong codebase hiện tại (có 120 lời gọi SDL_SetRenderDrawColor trên 8 file, và struct Color { Uint8 r, g, b, a; } đang bị định nghĩa trùng ở cả game/Hud.cpp và game/Minimap.cpp):
+Dùng constexpr thay vì map theo tên:
+Nhanh (0 chi phí tra cứu runtime, rất quan trọng khi sau này gom SDL_RenderFillRects cho hàng vạn unit — hiện codebase chưa dùng SDL_RenderFillRects).
+An toàn lúc biên dịch (gõ sai tên là lỗi compile ngay, không sai âm thầm như chuỗi).
+Khi batch SDL_RenderFillRects cho nhiều unit, gom trực tiếp theo team / typeIndex hoặc giá trị uint32_t RGBA sẽ nhanh hơn rất nhiều so với tra bảng theo tên màu.
+Đặt tên theo vai trò (semantic), không đặt theo màu:
+Nên: kFogUnseen, kPlayerTeam, kEnemyTeam, kHudPanelBg, kHpCritical, kSelectionBorder... — sau này đổi bảng màu không bị lệch nghĩa.
+Tránh: kDarkGreen, kRed, kGray30... — nếu đổi màu phe địch sang tím thì tên hằng thành sai nghĩa.
+Màu từ Data/units.txt giữ nguyên kiểu dữ liệu số: UnitType đã lưu sẵn colorR, colorG, colorB nên cứ giữ nguyên (hoặc gom thành 1 Color) để dễ tùy biến bằng file data mà không cần sửa code.
+Cách làm gọn nhất: Tạo 1 header chung (ví dụ Color.h / Palette.h) gộp struct Color dùng chung cho Hud, Minimap, Render, Unit, Building, ResourceNode, rồi ưu tiên đưa các màu cốt lõi hay lặp lại (phe, fog, tile, HUD, alert, selection) vào trước; không nhất thiết phải ép toàn bộ ~91 sắc độ chi tiết nhỏ (mắt, bóng, vệt gỗ/đá) vào bảng hằng ngay.

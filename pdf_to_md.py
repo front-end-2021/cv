@@ -280,4 +280,4 @@ def pdf_to_markdown(
 
 
 if __name__ == "__main__":
-    pdf_to_markdown("Python code for Artificial Intelligence.pdf", "ket_qua.md", dpi=150)
+    pdf_to_markdown("The Little Book of Deep Learning.pdf", "ket_qua.md", dpi=150)

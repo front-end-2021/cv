@@ -124,8 +124,8 @@ const ResourceNode* InspectedResource(const GameState& g) {
 void BeginSelection(GameState& g, float screenX, float screenY, bool additive) {
     ClearSelectionBox(g.selection);
     g.selection.active = true;
-    g.selection.startX = screenX + g.camera.x;
-    g.selection.startY = screenY + g.camera.y;
+    g.selection.startX = g.camera.ToWorldX(screenX);
+    g.selection.startY = g.camera.ToWorldY(screenY);
     g.selection.endX = g.selection.startX;
     g.selection.endY = g.selection.startY;
     g.selection.additive = additive;
@@ -146,19 +146,18 @@ void EndSelection(GameState& g) {
 }
 void UpdateSelection(GameState& g, float mouseX, float mouseY) {
     if (!g.selection.active) return;
-    g.selection.endX = mouseX + g.camera.x;
-    g.selection.endY = mouseY + g.camera.y;
+    g.selection.endX = g.camera.ToWorldX(mouseX);
+    g.selection.endY = g.camera.ToWorldY(mouseY);
     ApplySelectionBox(g);
 }
 int SelectSameTypeOnScreen(GameState& g, float screenX, float screenY, int windowW, int windowH, bool additive) {
-    const SDL_FRect probe = { screenX + g.camera.x, screenY + g.camera.y, 3.0f, 3.0f };
+    const SDL_FRect probe = { g.camera.ToWorldX(screenX), g.camera.ToWorldY(screenY), 3.0f, 3.0f };
     const float probeX = probe.x + probe.w * 0.5f;
     const float probeY = probe.y + probe.h * 0.5f;
     const float half = kSquareSize * 0.5f;
     auto unitRect = [&](const Unit& u) { return SDL_FRect{ u.x - half, u.y - half, kSquareSize, kSquareSize }; };
     auto buildingRect = [](const Building& b) { return SDL_FRect{ b.fp.left, b.fp.top, b.fp.right - b.fp.left, b.fp.bottom - b.fp.top }; };
-    const SDL_FRect view = { g.camera.x, g.camera.y + g.camera.topInset, static_cast<float>(windowW),
-                             std::max(0.0f, static_cast<float>(windowH) - g.camera.bottomInset - g.camera.topInset) };
+    const SDL_FRect view = { g.camera.x, g.camera.ToWorldY(g.camera.topInset), g.camera.ViewW(windowW), g.camera.ViewH(windowH) };
     const Unit* pickedUnit = nullptr;
     float bestDist = 0.0f;
     for (const auto& u : g.units) {

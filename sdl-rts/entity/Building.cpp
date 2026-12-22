@@ -1,4 +1,5 @@
 #include "Building.h"
+#include "../Color.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -36,57 +37,69 @@ bool Building::AdvanceConstruction(float fraction) {
     HpValue = std::clamp(static_cast<int>(hp), 1, HpMax);
     return false;
 }
-void Building::Render(SDL_Renderer* r, float camX, float camY, bool debug) const {
+void Building::Render(SDL_Renderer* r, float camX, float camY, bool debug, RenderLod lod) const {
     const SDL_FRect box = { fp.left - camX, fp.top - camY, fp.right - fp.left, fp.bottom - fp.top };
-    const SDL_FRect body = { box.x + 3.0f, box.y + 3.0f, box.w - 6.0f, box.h - 6.0f };
+    const SDL_FRect bodyRect = { box.x + 3.0f, box.y + 3.0f, box.w - 6.0f, box.h - 6.0f };
     const bool isEnemy = (team == Team::Enemy);
-    const Uint8 cr = isEnemy ? 170 : 70;
-    const Uint8 cg = isEnemy ? 60 : 110;
-    const Uint8 cb = isEnemy ? 60 : 190;
-    SDL_FRect shadow = { box.x + 6.0f, box.y + box.h - 6.0f, box.w - 6.0f, 8.0f };
-    SDL_SetRenderDrawColor(r, 0, 0, 0, 70);
-    SDL_RenderFillRect(r, &shadow);
+    const Color body = isEnemy ? colors::building::kEnemyBody : colors::building::kPlayerBody;
+    if (lod == RenderLod::Minimal) {
+        // Thu nhỏ hết cỡ: khối màu phe (nhạt nếu đang xây), viền trắng nếu đang chọn.
+        SetDrawColor(r, complete ? body : body.WithAlpha(colors::building::kMinimalFoundationAlpha));
+        SDL_RenderFillRect(r, &bodyRect);
+        SetDrawColor(r, selected ? colors::kSelectOutline : body.Halved());
+        SDL_RenderRect(r, &bodyRect);
+        if (selected) RenderHealthBar(r, box);
+        return;
+    }
+    const bool simple = (lod == RenderLod::Simple);
+    if (!simple) {
+        SDL_FRect shadow = { box.x + 6.0f, box.y + box.h - 6.0f, box.w - 6.0f, 8.0f };
+        SetDrawColor(r, colors::kShadow);
+        SDL_RenderFillRect(r, &shadow);
+    }
     if (complete) {
-        SDL_SetRenderDrawColor(r, cr, cg, cb, 255);
-        SDL_RenderFillRect(r, &body);
-        SDL_SetRenderDrawColor(r, static_cast<Uint8>(cr / 2), static_cast<Uint8>(cg / 2), static_cast<Uint8>(cb / 2), 255);
-        SDL_RenderRect(r, &body);
+        SetDrawColor(r, body);
+        SDL_RenderFillRect(r, &bodyRect);
+        SetDrawColor(r, body.Halved());
+        SDL_RenderRect(r, &bodyRect);
         if (dropoff) {
-            SDL_FRect mark = { body.x + 6.0f, body.y + 6.0f, 12.0f, 12.0f };
-            SDL_SetRenderDrawColor(r, 240, 205, 60, 255);
+            SDL_FRect mark = { bodyRect.x + 6.0f, bodyRect.y + 6.0f, 12.0f, 12.0f };
+            SetDrawColor(r, colors::building::kDropoffMark);
             SDL_RenderFillRect(r, &mark);
         }
     }
     else {
-        SDL_SetRenderDrawColor(r, cr, cg, cb, 110);
-        SDL_RenderFillRect(r, &body);
-        SDL_SetRenderDrawColor(r, 230, 230, 230, 200);
-        SDL_RenderRect(r, &body);
-        SDL_FRect back = { body.x + 8.0f, body.y + body.h * 0.5f - 5.0f, body.w - 16.0f, 10.0f };
+        SetDrawColor(r, body.WithAlpha(colors::building::kFoundationAlpha));
+        SDL_RenderFillRect(r, &bodyRect);
+        SetDrawColor(r, colors::building::kFoundationOutline);
+        SDL_RenderRect(r, &bodyRect);
+        SDL_FRect back = { bodyRect.x + 8.0f, bodyRect.y + bodyRect.h * 0.5f - 5.0f, bodyRect.w - 16.0f, 10.0f };
         SDL_FRect fill = { back.x, back.y, back.w * progress, back.h };
-        SDL_SetRenderDrawColor(r, 20, 20, 20, 220);
+        SetDrawColor(r, colors::building::kBarBack);
         SDL_RenderFillRect(r, &back);
-        SDL_SetRenderDrawColor(r, 240, 205, 60, 255);
+        SetDrawColor(r, colors::building::kBuildProgress);
         SDL_RenderFillRect(r, &fill);
     }
-    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(label.size()) * 8.0f) * 0.5f, box.y + 8.0f, label.c_str());
+    if (!simple) { // chữ 8px bị thu quá nhỏ để đọc khi zoom nhỏ
+        SetDrawColor(r, colors::building::kLabel);
+        SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(label.size()) * 8.0f) * 0.5f, box.y + 8.0f, label.c_str());
+    }
     if (complete && !queue.empty()) {
-        SDL_FRect back = { body.x + 6.0f, body.y + body.h - 14.0f, body.w - 12.0f, 7.0f };
-        SDL_SetRenderDrawColor(r, 20, 20, 20, 220);
+        SDL_FRect back = { bodyRect.x + 6.0f, bodyRect.y + bodyRect.h - 14.0f, bodyRect.w - 12.0f, 7.0f };
+        SetDrawColor(r, colors::building::kBarBack);
         SDL_RenderFillRect(r, &back);
         const float ratio = queue.front().Ratio();
         if (ratio > 0.0f) {
             SDL_FRect fill = { back.x, back.y, back.w * std::clamp(ratio, 0.0f, 1.0f), back.h };
-            SDL_SetRenderDrawColor(r, 90, 200, 255, 255);
+            SetDrawColor(r, colors::building::kTrainProgress);
             SDL_RenderFillRect(r, &fill);
         }
     }
     RenderHealthBar(r, box);
-    if (debug) {
+    if (debug && !simple) {
         char text[48];
         std::snprintf(text, sizeof(text), "id %u  q%d", id, static_cast<int>(queue.size()));
-        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+        SetDrawColor(r, colors::building::kLabel);
         SDL_RenderDebugText(r, box.x + 4.0f, box.y + box.h + 2.0f, text);
     }
 }

@@ -465,8 +465,10 @@ TEST(MapSettings, SizesGrowAndKeepTheMapConnected) {
         EXPECT_EQ(m.cols, p.cols);
         EXPECT_TRUE(IsFullyConnected(m));
     }
-    EXPECT_EQ(MakeMapGenParams(MapSize::Medium, MapTheme::Forest, 1U).rows, 32);
-    EXPECT_EQ(MakeMapGenParams(MapSize::Medium, MapTheme::Forest, 1U).cols, 48);
+    EXPECT_EQ(MakeMapGenParams(MapSize::Medium, MapTheme::Forest, 1U).rows, 48);
+    EXPECT_EQ(MakeMapGenParams(MapSize::Medium, MapTheme::Forest, 1U).cols, 72);
+    EXPECT_EQ(MakeMapGenParams(MapSize::Gigantic, MapTheme::Forest, 1U).rows, 128);
+    EXPECT_EQ(MakeMapGenParams(MapSize::Gigantic, MapTheme::Forest, 1U).cols, 192);
 }
 
 TEST(MapSettings, ResourcesScaleWithTheMapSize) {

@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstring>
 #include <filesystem>
+#include "Color.h"
 #include "Utils.h"
 namespace {
     SDL_FRect GetMapRowRect(int index, int windowW) {
@@ -51,26 +52,26 @@ namespace {
         }
     }
     void DrawOption(SDL_Renderer* r, const SDL_FRect& rc, const char* label, bool active) {
-        SDL_SetRenderDrawColor(r, active ? 55 : 45, active ? 120 : 58, active ? 75 : 70, 255);
+        SetDrawColor(r, active ? colors::menu::kOptionActive : colors::menu::kOption);
         SDL_RenderFillRect(r, &rc);
-        SDL_SetRenderDrawColor(r, active ? 160 : 95, active ? 235 : 115, active ? 170 : 130, 255);
+        SetDrawColor(r, active ? colors::menu::kOptionFrameActive : colors::menu::kOptionFrame);
         SDL_RenderRect(r, &rc);
-        SDL_SetRenderDrawColor(r, 240, 240, 240, 255);
+        SetDrawColor(r, colors::menu::kText);
         const float textW = static_cast<float>(std::strlen(label)) * 8.0f;
         SDL_RenderDebugText(r, rc.x + std::max(4.0f, (rc.w - textW) * 0.5f), rc.y + (rc.h - 8.0f) * 0.5f, label);
     }
     void DrawSettingsPanel(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) {
         const SDL_FRect screen{ 0.0f, 0.0f, static_cast<float>(windowW), static_cast<float>(windowH) };
-        SDL_SetRenderDrawColor(r, 0, 0, 0, 150);
+        SetDrawColor(r, colors::menu::kOverlay);
         SDL_RenderFillRect(r, &screen);
         const SDL_FRect panel = GetSettingsPanelRect(windowW, windowH);
-        SDL_SetRenderDrawColor(r, 30, 42, 52, 255);
+        SetDrawColor(r, colors::menu::kPanel);
         SDL_RenderFillRect(r, &panel);
-        SDL_SetRenderDrawColor(r, 120, 170, 140, 255);
+        SetDrawColor(r, colors::menu::kPanelFrame);
         SDL_RenderRect(r, &panel);
-        SDL_SetRenderDrawColor(r, 230, 235, 240, 255);
+        SetDrawColor(r, colors::menu::kTitle);
         SDL_RenderDebugText(r, panel.x + 20.0f, panel.y + 22.0f, "GAME SETTINGS (random map)");
-        SDL_SetRenderDrawColor(r, 175, 190, 200, 255);
+        SetDrawColor(r, colors::menu::kSubtitle);
         SDL_RenderDebugText(r, panel.x + 20.0f, panel.y + 60.0f + (kOptH - 8.0f) * 0.5f, "Map size");
         SDL_RenderDebugText(r, panel.x + 20.0f, panel.y + 120.0f + (kOptH - 8.0f) * 0.5f, "Map type");
         for (int i = 0; i < kMapSizeCount; ++i) {
@@ -166,17 +167,17 @@ void RefreshMapList(MenuState& menu) {
     else menu.message.clear();
 }
 void DrawMenu(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) {
-    SDL_SetRenderDrawColor(r, 18, 25, 32, 255);
+    SetDrawColor(r, colors::menu::kBackground);
     SDL_RenderClear(r);
-    SDL_SetRenderDrawColor(r, 35, 48, 58, 255);
+    SetDrawColor(r, colors::menu::kTitleBar);
     SDL_FRect panel{ (windowW - 760.0f) * 0.5f, 35.0f, 760.0f,
         static_cast<float>(windowH) - 70.0f };
     if (panel.x < 10.0f) panel.x = 10.0f;
     panel.w = std::min(760.0f, static_cast<float>(windowW) - 20.0f);
     SDL_RenderFillRect(r, &panel);
-    SDL_SetRenderDrawColor(r, 230, 235, 240, 255);
+    SetDrawColor(r, colors::menu::kTitle);
     SDL_RenderDebugText(r, panel.x + 28.0f, 65.0f, "MINI RTS - SELECT MAP");
-    SDL_SetRenderDrawColor(r, 175, 190, 200, 255);
+    SetDrawColor(r, colors::menu::kSubtitle);
     SDL_RenderDebugText(r, panel.x + 28.0f, 105.0f, "Choose a map in the Maps folder:");
     const int maxVisible = MenuVisibleRows(windowH);
     const int endIndex = std::min(static_cast<int>(menu.maps.size()), menu.mapScroll + maxVisible);
@@ -184,38 +185,35 @@ void DrawMenu(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) 
         const int visibleRow = i - menu.mapScroll;
         SDL_FRect row = GetMapRowRect(visibleRow, windowW);
         const bool selected = i == menu.selectedMap;
-        SDL_SetRenderDrawColor(r, selected ? 65 : 48, selected ? 105 : 62,
-            selected ? 75 : 78, 255);
+        SetDrawColor(r, selected ? colors::menu::kRowSelected : colors::menu::kRow);
         SDL_RenderFillRect(r, &row);
-        SDL_SetRenderDrawColor(r, selected ? 150 : 95, selected ? 230 : 115,
-            selected ? 165 : 130, 255);
+        SetDrawColor(r, selected ? colors::menu::kRowFrameSelected : colors::menu::kRowFrame);
         SDL_RenderRect(r, &row);
-        SDL_SetRenderDrawColor(r, 240, 240, 240, 255);
+        SetDrawColor(r, colors::menu::kText);
         const MapEntry& entry = menu.maps[static_cast<size_t>(i)];
         const std::string label = (selected ? ">  " : "   ") + (entry.path == kRandomMapPath ? RandomMapLabel(menu) : entry.name);
         SDL_RenderDebugText(r, row.x + 16.0f, row.y + 15.0f, label.c_str());
     }
     if (!menu.message.empty()) {
-        SDL_SetRenderDrawColor(r, 255, 190, 100, 255);
+        SetDrawColor(r, colors::menu::kWarning);
         SDL_RenderDebugText(r, panel.x + 28.0f, 135.0f, menu.message.c_str());
     }
     SDL_FRect start = GetStartButtonRect(windowW, windowH);
     const bool canStart = menu.selectedMap >= 0 && menu.selectedMap < static_cast<int>(menu.maps.size());
-    SDL_SetRenderDrawColor(r, canStart ? 45 : 65, canStart ? 135 : 65,
-        canStart ? 75 : 65, 255);
+    SetDrawColor(r, canStart ? colors::menu::kStart : colors::menu::kStartDisabled);
     SDL_RenderFillRect(r, &start);
-    SDL_SetRenderDrawColor(r, 180, 230, 190, 255);
+    SetDrawColor(r, colors::menu::kStartFrame);
     SDL_RenderRect(r, &start);
-    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+    SetDrawColor(r, colors::menu::kButtonText);
     SDL_RenderDebugText(r, start.x + 78.0f, start.y + 22.0f, "START GAME");
     const SDL_FRect settings = GetSettingsButtonRect(windowW, windowH);
-    SDL_SetRenderDrawColor(r, 48, 62, 78, 255);
+    SetDrawColor(r, colors::menu::kSettings);
     SDL_RenderFillRect(r, &settings);
-    SDL_SetRenderDrawColor(r, 150, 180, 200, 255);
+    SetDrawColor(r, colors::menu::kSettingsFrame);
     SDL_RenderRect(r, &settings);
-    SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+    SetDrawColor(r, colors::menu::kButtonText);
     SDL_RenderDebugText(r, settings.x + (settings.w - 8.0f * 8.0f) * 0.5f, settings.y + 22.0f, "SETTINGS");
-    SDL_SetRenderDrawColor(r, 175, 190, 200, 255);
+    SetDrawColor(r, colors::menu::kSubtitle);
     SDL_RenderDebugText(r, panel.x + 28.0f, static_cast<float>(windowH) - 48.0f, "Click a map, then START. SETTINGS = random map size/type. Add .txt maps to Maps.");
     if (menu.settingsOpen) DrawSettingsPanel(r, menu, windowW, windowH);
     SDL_RenderPresent(r);

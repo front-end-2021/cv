@@ -3856,3 +3856,152 @@ TEST(TabKey, WithoutABuildingSelectedItStillJumpsToTheLastAttack) {
     EXPECT_GT(g.camera.x, 0.0f) << "cảnh báo đã tắt nhưng lính còn sống: vẫn nhảy tới như trước";
     EXPECT_TRUE(U(g, other).selected);
 }
+
+namespace {
+    GameState MakeBigGame() {
+        GameState g = MakeGame();
+        g.map = MakeOpenMap(64, 96); // 6144 x 4096 px: đủ lớn để thu nhỏ tới kMinZoom
+        g.camera.topInset = kHudHeaderHeight;
+        g.camera.bottomInset = kHudPanelHeight;
+        return g;
+    }
+}
+
+TEST(CameraZoom, ScreenAndWorldConversionsRoundTrip) {
+    GameState g = MakeBigGame();
+    g.camera.x = 300.0f;
+    g.camera.y = 200.0f;
+    g.camera.zoom = 0.5f;
+    EXPECT_NEAR(g.camera.ToWorldX(100.0f), 500.0f, 1e-3f);
+    EXPECT_NEAR(g.camera.ToWorldY(100.0f), 400.0f, 1e-3f);
+    EXPECT_NEAR(g.camera.ToScreenX(g.camera.ToWorldX(123.0f)), 123.0f, 1e-3f);
+    EXPECT_NEAR(g.camera.ToScreenY(g.camera.ToWorldY(77.0f)), 77.0f, 1e-3f);
+    EXPECT_NEAR(g.camera.ViewW(kW), kW * 2.0f, 1e-3f);
+}
+
+TEST(CameraZoom, WheelKeepsThePointUnderTheCursorFixed) {
+    GameState g = MakeBigGame();
+    g.camera.x = 2000.0f;
+    g.camera.y = 1500.0f;
+    const float mx = 400.0f, my = 300.0f;
+    const float wx = g.camera.ToWorldX(mx), wy = g.camera.ToWorldY(my);
+    ASSERT_TRUE(HandleZoomWheel(g, 2.0f, mx, my, kW, kH));
+    EXPECT_GT(g.camera.zoom, 1.0f);
+    EXPECT_NEAR(g.camera.ToWorldX(mx), wx, 1e-2f);
+    EXPECT_NEAR(g.camera.ToWorldY(my), wy, 1e-2f);
+    ASSERT_TRUE(HandleZoomWheel(g, -4.0f, mx, my, kW, kH));
+    EXPECT_LT(g.camera.zoom, 1.0f);
+    EXPECT_NEAR(g.camera.ToWorldX(mx), wx, 1e-2f);
+    EXPECT_NEAR(g.camera.ToWorldY(my), wy, 1e-2f);
+}
+
+TEST(CameraZoom, ZoomIsClampedBetweenMinAndMax) {
+    GameState g = MakeBigGame();
+    for (int i = 0; i < 50; ++i) HandleZoomKey(g, 1, kW, kH);
+    EXPECT_NEAR(g.camera.zoom, Camera::kMaxZoom, 1e-4f);
+    for (int i = 0; i < 80; ++i) HandleZoomKey(g, -1, kW, kH);
+    EXPECT_NEAR(g.camera.zoom, Camera::kMinZoom, 1e-4f);
+    EXPECT_FALSE(HandleZoomKey(g, -1, kW, kH));
+    EXPECT_TRUE(HandleZoomKey(g, 0, kW, kH));
+    EXPECT_NEAR(g.camera.zoom, 1.0f, 1e-6f);
+}
+
+TEST(CameraZoom, CannotZoomOutPastTheWholeMap) {
+    GameState g = MakeGame(); // 1536 x 1024 px
+    g.camera.topInset = kHudHeaderHeight;
+    g.camera.bottomInset = kHudPanelHeight;
+    for (int i = 0; i < 30; ++i) HandleZoomKey(g, -1, kW, kH);
+    EXPECT_GE(g.camera.ViewW(kW), 0.0f);
+    EXPECT_LE(g.camera.ViewW(kW), g.map.WorldW() + 0.5f);
+    EXPECT_LE(g.camera.ViewH(kH), g.map.WorldH() + 0.5f);
+    EXPECT_GE(g.camera.x, 0.0f);
+    EXPECT_GE(g.camera.ToWorldY(g.camera.topInset), -0.5f);
+}
+
+TEST(CameraZoom, WheelOverTheHudPanelDoesNothing) {
+    GameState g = MakeBigGame();
+    EXPECT_FALSE(HandleZoomWheel(g, 1.0f, 300.0f, kH - 10.0f, kW, kH));
+    EXPECT_FALSE(HandleZoomWheel(g, 1.0f, 300.0f, 2.0f, kW, kH));
+    EXPECT_EQ(g.camera.zoom, 1.0f);
+}
+
+TEST(CameraZoom, ClampKeepsTheMapEdgesInsideTheViewWhenZoomed) {
+    GameState g = MakeBigGame();
+    g.camera.zoom = 0.5f;
+    g.camera.ClampCamera(1e6f, 1e6f, kW, kH, g.map.WorldW(), g.map.WorldH());
+    EXPECT_NEAR(g.camera.ToWorldX(static_cast<float>(kW)), g.map.WorldW(), 0.01f);
+    EXPECT_NEAR(g.camera.ToWorldY(kH - kHudPanelHeight), g.map.WorldH(), 0.01f);
+    g.camera.ClampCamera(-1e6f, -1e6f, kW, kH, g.map.WorldW(), g.map.WorldH());
+    EXPECT_NEAR(g.camera.ToWorldX(0.0f), 0.0f, 0.01f);
+    EXPECT_NEAR(g.camera.ToWorldY(kHudHeaderHeight), 0.0f, 0.01f);
+}
+
+TEST(CameraZoom, FocusCentersTheTargetAtAnyZoom) {
+    GameState g = MakeBigGame();
+    const EntityId a = SpawnAt(g, 3000.0f, 2000.0f);
+    SelectOnly(g, { a });
+    for (float z : { 0.4f, 0.7f, 1.0f, 1.6f }) {
+        g.camera.zoom = z;
+        FocusCameraOnSelection(g, kW, kH);
+        const float centerY = (kHudHeaderHeight + kH - kHudPanelHeight) * 0.5f;
+        EXPECT_NEAR(g.camera.ToWorldX(kW * 0.5f), 3000.0f, 0.5f) << "zoom " << z;
+        EXPECT_NEAR(g.camera.ToWorldY(centerY), 2000.0f, 0.5f) << "zoom " << z;
+    }
+}
+
+TEST(CameraZoom, BoxSelectionUsesZoomedCoordinates) {
+    GameState g = MakeBigGame();
+    const EntityId a = SpawnAt(g, 1000.0f, 800.0f);
+    const EntityId b = SpawnAt(g, 1600.0f, 800.0f);
+    g.camera.x = 800.0f;
+    g.camera.y = 600.0f;
+    g.camera.zoom = 2.0f;
+    // (1000, 800) nằm ở màn hình (400, 400); (1600, 800) ở (1600, 400): ngoài khung.
+    BeginSelection(g, 350.0f, 350.0f, false);
+    UpdateSelection(g, 450.0f, 450.0f);
+    EndSelection(g);
+    EXPECT_TRUE(U(g, a).selected);
+    EXPECT_FALSE(U(g, b).selected);
+}
+
+TEST(CameraZoom, ScrollSpeedIsInScreenPixels) {
+    GameState g = MakeBigGame();
+    static bool keys[512] = {};
+    keys[SDL_SCANCODE_RIGHT] = true;
+    Input in;
+    in.keys = keys;
+    g.camera.x = 1000.0f;
+    g.camera.zoom = 0.5f;
+    g.camera.UpdateCamera(in, 0.1f, kW, kH, g.map.WorldW(), g.map.WorldH());
+    keys[SDL_SCANCODE_RIGHT] = false;
+    EXPECT_NEAR(g.camera.x, 1000.0f + g.camera.scrollSpeed * 0.1f / 0.5f, 0.01f);
+}
+
+TEST(CameraZoom, LodThresholds) {
+    EXPECT_EQ(LodForZoom(2.0f), RenderLod::Full);
+    EXPECT_EQ(LodForZoom(1.0f), RenderLod::Full);
+    EXPECT_EQ(LodForZoom(kLodSimpleZoom), RenderLod::Full);
+    EXPECT_EQ(LodForZoom(0.7f), RenderLod::Simple);
+    EXPECT_EQ(LodForZoom(kLodMinimalZoom), RenderLod::Simple);
+    EXPECT_EQ(LodForZoom(0.4f), RenderLod::Minimal);
+}
+
+TEST(CameraZoom, RenderAtEveryZoomDoesNotCrash) {
+    GameState g = MakeBigGame();
+    SpawnAt(g, 500.0f, 500.0f);
+    SpawnAt(g, 900.0f, 500.0f, Team::Enemy);
+    RegisterAttackAlert(g, 5000.0f, 3000.0f, false);
+    for (float z : { 0.35f, 0.45f, 0.6f, 0.9f, 1.0f, 2.0f }) {
+        g.camera.zoom = z;
+        g.debugMode = (z > 0.5f);
+        RenderGame(nullptr, g, kW, kH);
+    }
+}
+
+TEST(CameraZoom, NewMatchStartsAtFullZoom) {
+    GameState g = MakeBigGame();
+    g.camera.zoom = 0.5f;
+    InitializeWorld(g);
+    EXPECT_EQ(g.camera.zoom, 1.0f);
+    EXPECT_NEAR(g.camera.ToWorldY(g.camera.topInset), 0.0f, 1e-3f);
+}

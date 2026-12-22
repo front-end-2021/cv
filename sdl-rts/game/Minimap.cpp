@@ -1,50 +1,32 @@
 #include "game/Minimap.h"
 #include <algorithm>
 #include <cmath>
+#include "Color.h"
 #include "game/Alerts.h"
 #include "game/Commands.h"
 #include "game/Fog.h"
 #include "game/Orders.h"
 namespace {
-    struct Color { Uint8 r, g, b, a; };
-    constexpr Color kBorderBg{ 12, 16, 12, 255 };
-    constexpr Color kBorderLine{ 110, 150, 115, 255 };
-    constexpr Color kMineColor{ 235, 180, 40, 255 };
-    constexpr Color kQuarryColor{ 205, 214, 228, 255 };
-    constexpr Color kTreeColor{ 20, 85, 35, 255 };
-    constexpr Color kFruitColor{ 225, 55, 50, 255 };
-    constexpr Color kPlayerBuilding{ 80, 140, 235, 255 };
-    constexpr Color kPlayerFoundation{ 80, 140, 235, 120 };
-    constexpr Color kEnemyBuilding{ 225, 75, 65, 255 };
-    constexpr Color kBuildingOutline{ 10, 18, 40, 255 };
-    constexpr Color kPlayerUnit{ 240, 215, 70, 255 };
-    constexpr Color kSelectedUnit{ 130, 255, 130, 255 };
-    constexpr Color kEnemyUnit{ 245, 60, 55, 255 };
-    constexpr Color kAnimalUnit{ 175, 125, 70, 255 };
-    constexpr Color kCameraFrame{ 255, 255, 255, 255 };
-    constexpr Color kFogUnexplored{ 0, 0, 0, 255 };
-    constexpr Color kFogExplored{ 0, 0, 0, 115 };
-    constexpr Color kAlertColor{ 255, 70, 55, 255 };
+    using namespace colors::minimap; // bảng màu minimap ở Color.h
     constexpr float kDotSize = 3.0f;
-    void SetColor(SDL_Renderer* r, Color c) { SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a); }
     void Fill(SDL_Renderer* r, const SDL_FRect& rc, Color c) {
         if (rc.w <= 0.0f || rc.h <= 0.0f) return;
-        SetColor(r, c);
+        SetDrawColor(r, c);
         SDL_RenderFillRect(r, &rc);
     }
     void Frame(SDL_Renderer* r, const SDL_FRect& rc, Color c) {
         if (rc.w <= 0.0f || rc.h <= 0.0f) return;
-        SetColor(r, c);
+        SetDrawColor(r, c);
         SDL_RenderRect(r, &rc);
     }
     Color TileColor(Tile t) {
         switch (t) {
-        case Tile::Dirt:  return { 145, 105, 65, 255 };
-        case Tile::Water: return { 55, 115, 190, 255 };
-        case Tile::Rock:  return { 136, 140, 141, 255 };
-        case Tile::Desert: return { 222, 198, 128, 255 };
+        case Tile::Dirt:  return colors::kTileDirt;
+        case Tile::Water: return colors::kTileWater;
+        case Tile::Rock:  return colors::kTileRock;
+        case Tile::Desert: return colors::kTileDesert;
         case Tile::Grass:
-        default:          return { 75, 145, 75, 255 };
+        default:          return colors::kTileGrass;
         }
     }
     SDL_FRect AtLeast(SDL_FRect rc, float minSide, const SDL_FRect& bounds) {
@@ -108,10 +90,10 @@ namespace {
                 const float ph = std::fmod(phase + 0.5f * static_cast<float>(ring), 1.0f);
                 const float side = 6.0f + 18.0f * ph;
                 const SDL_FRect box = { p.x - side * 0.5f, p.y - side * 0.5f, side, side };
-                Frame(r, AtLeast(box, side, v.rect), { kAlertColor.r, kAlertColor.g, kAlertColor.b, static_cast<Uint8>(255.0f * fade * std::sqrt(1.0f - ph)) });
+                Frame(r, AtLeast(box, side, v.rect), kAlert.ScaleAlpha(fade * std::sqrt(1.0f - ph)));
             }
             const bool flash = phase < 0.5f;
-            Fill(r, DotAt(v, a.x, a.y), flash ? kAlertColor : Color{ 255, 255, 255, 255 });
+            Fill(r, DotAt(v, a.x, a.y), flash ? kAlert : kAlertBlink);
         }
     }
 }
@@ -154,13 +136,10 @@ SDL_FRect WorldRectToMinimap(const MinimapView& v, float wx, float wy, float ww,
     return { x0, y0, x1 - x0, y1 - y0 };
 }
 SDL_FRect MinimapCameraRect(const GameState& g, const MinimapView& v, int windowW, int windowH) {
-    const float visibleH = std::max(0.0f, static_cast<float>(windowH) - g.camera.bottomInset - g.camera.topInset);
-    return WorldRectToMinimap(v, g.camera.x, g.camera.y + g.camera.topInset, static_cast<float>(windowW), visibleH);
+    return WorldRectToMinimap(v, g.camera.x, g.camera.ToWorldY(g.camera.topInset), g.camera.ViewW(windowW), g.camera.ViewH(windowH));
 }
 void CenterCameraOn(GameState& g, float wx, float wy, int windowW, int windowH) {
-    const float centerY = (g.camera.topInset + static_cast<float>(windowH) - g.camera.bottomInset) * 0.5f;
-    g.camera.ClampCamera(wx - static_cast<float>(windowW) * 0.5f, wy - centerY,
-        windowW, windowH, g.map.WorldW(), g.map.WorldH());
+    g.camera.CenterOn(wx, wy, windowW, windowH, g.map.WorldW(), g.map.WorldH());
 }
 bool MinimapLeftPress(GameState& g, const MinimapView& v, int windowW, int windowH, float x, float y) {
     if (!MinimapContains(v, x, y)) return false;
@@ -222,8 +201,8 @@ void DrawMinimap(SDL_Renderer* r, const GameState& g, const MinimapView& v, int 
     for (const auto& n : g.resources) {
         if (!IsFootprintExplored(g, n.fp)) continue;
         const SDL_FRect rc = WorldRectToMinimap(v, n.fp.left, n.fp.top, n.fp.right - n.fp.left, n.fp.bottom - n.fp.top);
-        const Color dot = n.kind == ResourceKind::Wood ? kTreeColor
-            : (n.kind == ResourceKind::Food ? kFruitColor : (n.kind == ResourceKind::Stone ? kQuarryColor : kMineColor));
+        const Color dot = n.kind == ResourceKind::Wood ? kTree
+            : (n.kind == ResourceKind::Food ? kFruit : (n.kind == ResourceKind::Stone ? kQuarry : kMine));
         Fill(r, AtLeast(rc, kDotSize, v.rect), dot);
     }
     for (const auto& b : g.buildings) {

@@ -1,6 +1,6 @@
 # MiniRTS — Lộ trình hoàn thiện & tiến độ
 
-_Cập nhật: 09/12/2026. Đối chiếu trực tiếp với code hiện tại (SDL3 + C++17, 2D)._
+_Cập nhật: 22/12/2026. Đối chiếu trực tiếp với code hiện tại (SDL3 + C++17, 2D)._
 
 **Cách đọc:** `[x]` đã xong · `[ ]` chưa làm · ✅ xong hết · 🟡 làm một phần · ⬜ chưa bắt đầu.
 Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh khối lượng công việc** (một mục như "Fog of war" nặng hơn nhiều so với "Pause").
@@ -10,7 +10,7 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 | | Nội dung | Trạng thái | Tiến độ |
 |---|---|:---:|:---:|
 | 1 | Sprite 2D + trạng thái Idle / Walk / Attack | ⬜ | 0/3 |
-| 5 | Giao diện & tầm nhìn | 🟡 | 6/7 |
+| 5 | Giao diện & tầm nhìn | 🟡 | 7/8 |
 | 6 | AI, luật chơi & đóng gói | 🟡 | 4/12 |
 
 ---
@@ -31,6 +31,7 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 - [x] line-of-sight: công trình, cây, đá che tầm nhìn cho tất cả unit — _module mới `Sight.h/.cpp` (`HasSightLine`); sương mù chỉ làm sáng ô mà từng lính / công trình phe ta có đường nhìn tới, và lính địch chỉ tự phát hiện lính ta khi có đường nhìn. Che: đá, công trình, cây gỗ, cây quả; mỏ vàng và nước không che (mục 26a–c)_
 - [x] Luật đặt nhà xét sương mù — _phe ta không đặt được móng lên ô chưa khám phá (`PlaceResult::Unexplored`, bóng mờ đỏ + thông báo); lính địch đang khuất không chặn việc đặt (mục 26d)_
 - [x] Kẻ địch gọi đồng bọn khi bị đánh — _`CallForHelp` (game/Ai.*): đồng bọn rảnh trong 384 px quanh nạn nhân quay sang đánh kẻ đánh, được đuổi xa hơn thường lệ rồi tự về chỗ cũ (mục 26e)_
+- [x] Zoom camera + LOD (mức chi tiết theo zoom) — _lăn chuột zoom quanh con trỏ, `+` / `-` zoom quanh giữa vùng nhìn, `0` về 100%; zoom 35%–200%, không thu nhỏ quá mức bản đồ vừa khít vùng nhìn. Thế giới vẽ qua `SDL_SetRenderScale`, HUD giữ cỡ thật. LOD 3 mức: Full (≥ 80%), Simple (50–80%: bỏ bóng, chữ, chi tiết vũ khí), Minimal (< 50%: khối màu phẳng). Thêm cắt vật ngoài vùng nhìn và gộp ô địa hình cùng loại (mục 27)_
 - [ ] Tileset thật + autotile ở rìa cỏ/nước (hiện vẽ ô màu phẳng)
 
 ## Bước 6 — AI, luật chơi & đóng gói 🟡
@@ -41,7 +42,7 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 - [ ] Chọn tốc độ game — _nay làm được bằng cách nhân `frameDt` trước khi dồn vào bộ tích lũy tick_
 - [ ] Save/load
 - [ ] Cài đặt
-- [x] Cài đặt bản đồ ngẫu nhiên trước khi vào game — _nút SETTINGS ở menu chọn map: kích thước (Small 24x36, Medium 32x48, Large 48x72, Huge 64x96; số mỏ / mỏ đá / cây quả tăng theo diện tích) và kiểu (Forest nhiều rừng, Desert nhiều cát, Rivers & lakes có hồ và một con sông uốn lượn với vài chỗ lội qua). Chỉ áp dụng cho "Random map"; map .txt giữ nguyên (`MakeMapGenParams` trong `MapGen.cpp`, `ui/Menu.cpp`)_
+- [x] Cài đặt bản đồ ngẫu nhiên trước khi vào game — _nút SETTINGS ở menu chọn map: kích thước (Small 36x54, Medium 48x72, Large 72x108, Huge 96x144, Gigantic 128x192 — gấp 1,5 lần cạnh so với bản đầu, Gigantic thêm ngày 22/12/2026; số mỏ / mỏ đá / cây quả tăng theo diện tích, giữ mật độ của bản đồ 32x48) và kiểu (Forest nhiều rừng, Desert nhiều cát, Rivers & lakes có hồ và một con sông uốn lượn với vài chỗ lội qua). Chỉ áp dụng cho "Random map"; map .txt giữ nguyên (`MakeMapGenParams` trong `MapGen.cpp`, `ui/Menu.cpp`)_
 - [x] Khi nào game kết thúc thì mới được ấn Phím R — _`HandleRestartKey` (game/Commands.cpp): đang chơi thì R không làm gì; thắng / thua rồi mới chơi lại_
 - [ ] Map có header đầy đủ: tên, số người chơi, mỏ tài nguyên — _mỏ (`@mine`), vàng (`@gold`) và công trình (`@building`) đã có; còn thiếu tên và số người chơi_
 - [x] Map có điểm xuất phát, kẻ địch và loại đơn vị (`@spawn`, `@enemy`, `@target` là tên cũ vẫn dùng được)
@@ -101,9 +102,19 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
     5. (e) gọi đồng bọn: lính địch bị đánh (kể cả đòn giết chết nó) thì mọi đồng bọn RẢNH (không có mục tiêu, không giữ vị trí, `AggroRange` > 0) cách nó không quá `kCallForHelpRadius` (384 px = 6 ô) và cách kẻ đánh không quá `kCalledLeash` (576 px) quay sang đánh kẻ đó, kể cả khi không nhìn thấy nó, và được đuổi xa hơn thường lệ (`Unit::calledToHelp`, xóa khi bỏ mục tiêu); đánh xong tự về chỗ cũ. Giới hạn: không kéo lính đang đánh người khác, mỗi đòn gọi một lần (chưa có "báo động cả trại" hay trí nhớ), bán kính tính từ chỗ nạn nhân đang đứng (nó đã tự tiến tới kẻ đánh thì tâm vòng dời theo), không tính vật cản (đồng bọn sau tường vẫn được gọi nhưng phải đi vòng), lính phe ta không gọi nhau; công trình địch chưa bị tấn công được;
     6. (f) kiểm bằng SDL giả + GoogleTest rút gọn + ASan/UBSan: `SightTests` 24 (mới), `FogTests` 53, `AiTests` 110, `CombatTests` 84, `UiTests` 189, `EconomyTests` 50, `PathingTests` 22, `AlertTests` 39, `MapGenTests` 18, `AnimationTests` 17 và `StressTest` đều đạt; oracle stress của sương mù nay có đá, cây, mỏ và tính đường nhìn bằng hình học độc lập. `UpdateFog` đo bằng bản `-O2`: khoảng 0,2 ms (80 lính, bản đồ 48 x 48) và 0,9 ms (300 lính, bản đồ 120 x 120) mỗi lần. `CMakeLists.txt` có thêm `Sight.h / Sight.cpp` và target `SightTests` nhưng vẫn chưa chạy qua cmake; phần vẽ (ô đỏ của bóng mờ, sương mù có vật che) chưa xem bằng mắt.
 
+27. **Zoom camera và LOD (bước 5)** — đã làm nhưng còn các giới hạn:
+    1. (a) **Mô hình**: `Camera::x / y` vẫn là tọa độ thế giới của góc trên-trái cửa sổ, thêm `zoom` (pixel màn hình / pixel thế giới): `screen = (world - camera) * zoom`. Mọi chỗ đổi chuột → thế giới (khung chọn, bấm đúp, đặt nhà, Attack-move, chuột phải, minimap, overlay debug) dùng `Camera::ToWorldX/Y`; căn camera (Space, H, Tab, minimap) dùng `Camera::CenterOn`. Ở zoom 100% mọi thứ chạy y như trước;
+    2. (b) **Giới hạn zoom**: `Camera::kMinZoom` 0,35 – `kMaxZoom` 2,0, mỗi nấc ×1,15 (`kWheelZoomStep`). Zoom nhỏ nhất thực tế = `MinZoomFor`: không cho vùng nhìn rộng hơn bản đồ theo chiều nào (nhưng không ép lớn hơn 100%, nên bản đồ nhỏ hơn cửa sổ vẫn như cũ). Đổi kích thước cửa sổ làm zoom tụt dưới mức tối thiểu thì zoom tự kéo lại. Chưa có zoom mượt (nhảy theo nấc), chưa lưu zoom vào Settings; mỗi ván mới (chơi lại hoặc chọn map khác) đặt lại zoom 100% trong `InitializeWorld`;
+    3. (c) **Phím**: `=`/`+`/keypad `+` phóng to, `-`/keypad `-` thu nhỏ, `0`/keypad `0` về 100% — chỉ là phím cứng trong `main.cpp`, không qua hằng số như `kHoldHotkey`. Lăn chuột trên thanh trên / bảng dưới không zoom;
+    4. (d) **Tốc độ cuộn** (`scrollSpeed`, Settings) nay tính theo pixel MÀN HÌNH nên khi thu nhỏ camera đi xa hơn trên bản đồ, cảm giác như nhau ở mọi mức zoom;
+    5. (e) **LOD** (ngưỡng `kLodSimpleZoom` 0,8 / `kLodMinimalZoom` 0,5 ở `Common.h`): Simple bỏ bóng đổ, tên công trình, chữ debug, phi lao trên tay; Minimal vẽ lính / công trình / tài nguyên thành khối màu phẳng, chỉ vật đang chọn có viền trắng và thanh máu, ẩn mũi tên đang bay. Lính chết, nút debug, đường đi debug không đổi theo LOD; chữ số thịt trên xác thú vẫn hiện ở mức Simple;
+    6. (f) **Hiệu năng**: lính, công trình, tài nguyên ngoài vùng nhìn không vẽ nữa; ô địa hình liền nhau cùng loại vẽ thành một hình chữ nhật (trừ chế độ debug để còn lưới). Chưa đo FPS thật trên bản đồ Gigantic (128 x 192) ở zoom nhỏ nhất;
+    7. (g) **Vẽ ở zoom lẻ**: camera được làm tròn theo pixel màn hình để không rung khi cuộn, nhưng đường 1px (`SDL_RenderLine`, viền) và chữ `SDL_RenderDebugText` bị co giãn theo `SDL_SetRenderScale` — chữ bóng mờ đặt nhà và chữ debug sẽ nhỏ khi thu nhỏ. Cảnh báo bị tấn công (vòng loe, mũi tên mép) vẽ sau khi trả scale về 1 nên giữ cỡ thật;
+    8. (h) **Kiểm thử**: lần đầu build thật bằng MSVC 2022 + Ninja với SDL3 / GoogleTest tải qua FetchContent. Thêm 12 test `CameraZoom.*` trong `UiTests` (đổi tọa độ, zoom giữ điểm dưới con trỏ, giới hạn zoom, không thu nhỏ quá bản đồ, lăn trên HUD, kẹp camera, căn giữa ở mọi zoom, khung chọn khi zoom, tốc độ cuộn, ngưỡng LOD, `RenderGame` ở mọi zoom, ván mới về 100%). `ctest`: 816/822 đạt; **6 test hỏng có sẵn từ trước** (cũng hỏng ở commit `9844f90` không có thay đổi zoom): `PathingTest.FightRegression`, `BuildingData.ShippedDataFilesAreConsistent`, `WorldInit.EveryShippedMapHasTwoEnemyArchersAtTheirOwnSpots`, `WorldInit.Map03IsPlayable`, `MapGen.HasAllTerrainTypesAndTheRequestedObjects`, `WildlifeData.ShippedFileHasTheThreeAnimalsLikeTheBuiltIns`. Cũng trong lần build này sửa lỗi biên dịch có sẵn ở `Color.h` (`kSelected` khai báo hai lần → bản thứ hai đổi tên `kPathLine`, dùng cho đường đi debug). Hình vẽ khi zoom chưa xem bằng mắt.
+
 ## Đề xuất thứ tự tiếp theo
 
 1. **Cho lính tấn công công trình** (mục 13): cần để công trình địch có ý nghĩa và để người chơi mất được căn cứ. Rẻ vì `DestroyBuilding`, máu và giáp của công trình đã có. Khi làm nhớ gọi `RegisterAttackAlert(..., true)` (mục 23) và lưu ảnh chụp công trình địch trong sương mù (mục 24c).
 2. **Bước 1 (sprite thật)** khi đã có art và chốt layout sprite sheet; nên đưa luôn clip animation vào `Data/units.txt`.
-3. **Phần còn lại của bước 5 và tạm dừng**: tileset thật + autotile (cần art); tạm dừng (bước 6) là việc rẻ và cải thiện trải nghiệm nhiều. HUD, Ctrl+số (kể cả nhóm nhà), số rồi Space tới nhóm, phím H về nhà chính, Shift+click, double-click chọn cùng loại, minimap, thông báo bị tấn công, fog of war, đường nhìn bị che, luật đặt nhà xét sương mù và kẻ địch gọi đồng bọn đã xong (xem mục 21–26 về giới hạn).
+3. **Phần còn lại của bước 5 và tạm dừng**: tileset thật + autotile (cần art); tạm dừng (bước 6) là việc rẻ và cải thiện trải nghiệm nhiều. HUD, Ctrl+số (kể cả nhóm nhà), số rồi Space tới nhóm, phím H về nhà chính, Shift+click, double-click chọn cùng loại, minimap, thông báo bị tấn công, fog of war, đường nhìn bị che, luật đặt nhà xét sương mù, kẻ địch gọi đồng bọn, zoom camera và LOD đã xong (xem mục 21–27 về giới hạn). Nên sửa 6 test đang hỏng (mục 27h) trước khi làm tiếp.
 4. Sau đó **AI kinh tế (bước 6)**: AI dùng lại `PlaceBuilding`, `EnqueueUnit`, `OrderGather`, `IssueBuildOrder` đã dùng chung hai phe.

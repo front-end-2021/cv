@@ -21,7 +21,7 @@ struct MapGenParams {
     int startStone = 0;
     bool river = false;
 };
-enum class MapSize { Small, Medium, Large, Huge, Count };
+enum class MapSize { Small, Medium, Large, Huge, Gigantic, Count };
 enum class MapTheme { Forest, Desert, Lakes, Count };
 constexpr int kMapSizeCount = static_cast<int>(MapSize::Count);
 constexpr int kMapThemeCount = static_cast<int>(MapTheme::Count);

@@ -216,6 +216,14 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             g.Notify(g.fog.enabled ? "Fog of war: on" : "Fog of war: off");
             return SDL_APP_CONTINUE;
         }
+        if (key == SDLK_EQUALS || key == SDLK_PLUS || key == SDLK_KP_PLUS ||
+            key == SDLK_MINUS || key == SDLK_KP_MINUS || key == SDLK_0 || key == SDLK_KP_0) {
+            int ww = 0, wh = 0;
+            SDL_GetWindowSize(app->window, &ww, &wh);
+            const int step = (key == SDLK_MINUS || key == SDLK_KP_MINUS) ? -1 : ((key == SDLK_0 || key == SDLK_KP_0) ? 0 : 1);
+            HandleZoomKey(g, step, ww, wh);
+            return SDL_APP_CONTINUE;
+        }
         if (SDLK_1 <= key && key <= SDLK_9) {
             const int number = static_cast<int>(key - SDLK_1) + 1;
             if (event->key.mod & SDL_KMOD_CTRL) HandleSaveGroupKey(g, number);
@@ -247,7 +255,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
                     ConfirmPlacement(g);
                 }
                 else if (g.attackMoveArmed) {
-                    ConfirmAttackMove(g, event->button.x + g.camera.x, event->button.y + g.camera.y);
+                    ConfirmAttackMove(g, g.camera.ToWorldX(event->button.x), g.camera.ToWorldY(event->button.y));
                 }
                 else if (event->button.clicks >= 2 &&
                     SelectSameTypeOnScreen(g, event->button.x, event->button.y, windowW, windowH, shift) > 0) {
@@ -273,11 +281,19 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
                     int windowW = 0, windowH = 0;
                     SDL_GetWindowSize(app->window, &windowW, &windowH);
                     if (!HandleHudRightClick(g, windowW, windowH, event->button.x, event->button.y)) {
-                        IssueSmartOrder(g, event->button.x + g.camera.x, event->button.y + g.camera.y);
+                        IssueSmartOrder(g, g.camera.ToWorldX(event->button.x), g.camera.ToWorldY(event->button.y));
                     }
                 }
             }
             break;
+        case SDL_EVENT_MOUSE_WHEEL: {
+            int windowW = 0, windowH = 0;
+            SDL_GetWindowSize(app->window, &windowW, &windowH);
+            float wy = event->wheel.y;
+            if (event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED) wy = -wy;
+            HandleZoomWheel(g, wy, event->wheel.mouse_x, event->wheel.mouse_y, windowW, windowH);
+            break;
+        }
         default: break;
     }
     return SDL_APP_CONTINUE;

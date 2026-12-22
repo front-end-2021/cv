@@ -4,7 +4,7 @@
 >
 > - Phiên bản ứng dụng: `0.5` (`SDL_SetAppMetadata` trong `main.cpp`)
 > - Ngôn ngữ: C++17, thư viện SDL3 `release-3.2.0`, GoogleTest `v1.18.0`
-> - Ngày lập: 11/12/2026
+> - Ngày lập: 11/12/2026, cập nhật 22/12/2026 (zoom camera và LOD)
 
 ## Mục lục
 
@@ -89,6 +89,7 @@ Ngoài phạm vi: chơi mạng, lưu / tải ván, âm thanh, sprite đồ hoạ
 - Thú hoang ba tính cách: nai (chạy trốn), sư tử (săn mồi), voi (phản đòn).
 - Sương mù chiến trường cho phe người chơi, cảnh báo bị tấn công.
 - HUD: thanh tài nguyên, đồng hồ, bảng Stats, bảng Settings, minimap, thẻ lệnh.
+- Zoom camera (35%–200%) với mức chi tiết khi vẽ (LOD) giảm dần khi thu nhỏ.
 
 ### 2.3 Người dùng
 
@@ -145,7 +146,7 @@ entity/               Unit, Building, ResourceNode, bảng loại UnitType / Bui
 TileMap, MapGen       Bản đồ ô, đọc file map, sinh map ngẫu nhiên
 Pathfinder, FlowField A* và trường hướng
 Sight                 Đường nhìn qua lưới ô
-camera/               Camera cuộn tự do
+camera/               Camera cuộn tự do và zoom, đổi tọa độ màn hình ↔ thế giới
 ```
 
 ### 3.3 Vòng lặp chính
@@ -155,8 +156,8 @@ Mỗi khung hình (`SDL_AppIterate`), khi đang trong ván:
 1. Đo `frameDt`, cắt tối đa `kMaxFrameDt = 0.25 s`.
 2. Cộng dồn vào `tickAccumulator`; chạy `StepSimulation(kTickDt)` cho tới khi hết dư hoặc đủ `kMaxTicksPerFrame = 5` tick.
 3. `renderAlpha` = phần dư / `kTickDt`, dùng nội suy vị trí khi vẽ.
-4. Cập nhật camera (phím mũi tên, chuột ở mép), kéo minimap, khung chọn, bóng mờ đặt nhà; giữ `Space` thì camera bám nhóm đang chọn.
-5. `RenderGame` vẽ toàn bộ.
+4. Cập nhật camera (phím mũi tên, chuột ở mép; kéo zoom về mức tối thiểu nếu cửa sổ vừa đổi cỡ), kéo minimap, khung chọn, bóng mờ đặt nhà; giữ `Space` thì camera bám nhóm đang chọn. Lăn chuột và phím zoom được xử lý ngay trong `SDL_AppEvent`.
+5. `RenderGame` vẽ toàn bộ: lớp thế giới với `SDL_SetRenderScale(zoom)` và LOD theo zoom, rồi trả scale về 1 để vẽ cảnh báo, con trỏ Attack-move, HUD và overlay debug ở cỡ thật.
 
 ### 3.4 Thứ tự xử lý trong một tick (`StepSimulation`)
 
@@ -205,7 +206,7 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | FR-MENU-01 | Khi khởi động, nạp `Data/units.txt` và `Data/buildings.txt`. File thiếu hoặc lỗi thì dùng bảng chỉ số dựng sẵn trong code và hiện thông báo lỗi trên menu. `buildings.txt` còn phải qua bước kiểm tra chéo (loại đơn vị trong `produces`, công trình trong `requires` phải tồn tại). |
 | FR-MENU-02 | Liệt kê mọi file `.txt` trong `Maps/` (tên file là tên map), cộng mục cuối "Random map". |
 | FR-MENU-03 | `↑` / `↓` chọn map, `Enter` hoặc nút START vào ván, bấm dòng để chọn, `R` quét lại thư mục, `Esc` thoát game. |
-| FR-MENU-04 | Nút tuỳ chọn mở hộp thoại chọn **kích thước** (Small 24×36, Medium 32×48, Large 48×72, Huge 64×96) và **kiểu địa hình** (Forest, Desert, Rivers & lakes) cho map ngẫu nhiên. `Esc` hoặc `Enter` đóng hộp thoại. |
+| FR-MENU-04 | Nút tuỳ chọn mở hộp thoại chọn **kích thước** (Small 36×54, Medium 48×72, Large 72×108, Huge 96×144, Gigantic 128×192; số mỏ vàng, mỏ đá, cây quả tỉ lệ với diện tích theo mốc 32×48 nên mật độ như nhau ở mọi cỡ) và **kiểu địa hình** (Forest, Desert, Rivers & lakes) cho map ngẫu nhiên. `Esc` hoặc `Enter` đóng hộp thoại. |
 | FR-MENU-05 | Map ngẫu nhiên: seed lấy từ `random_device` XOR thời gian; sinh thất bại thì thử lại tối đa 8 seed. Thông báo trong ván ghi kích thước, kiểu và seed. |
 | FR-MENU-06 | Map file không hợp lệ thì ở lại menu và báo "Map khong hop le". |
 | FR-MENU-07 | Vào ván thì khoá chuột trong cửa sổ. |
@@ -222,8 +223,8 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | FR-MAP-06 | Bộ sinh map ngẫu nhiên tạo đủ năm loại địa hình, một Townhall + 4 thợ + 4 Soldier của người chơi ở một góc, quân địch (Grunt, cứ 3 con có 1 Archer) ở góc đối diện, mỏ vàng, mỏ đá, rừng, cây quả, thú hoang. |
 | FR-MAP-07 | Map sinh ra **luôn liên thông**: hai ô đi được bất kỳ có đường tới nhau. Vùng nhỏ hơn 10 ô bị lấp; vùng lớn được nối bằng lối 1 ô đục qua nước / đá; mỗi vật thể chỉ được đặt khi không làm đứt liên thông. |
 | FR-MAP-08 | Cùng seed và tham số thì sinh cùng bản đồ (chỉ dùng phép tính số nguyên). |
-| FR-MAP-09 | Kích thước hợp lệ mỗi chiều 16 đến 256 ô; ngoài khoảng thì từ chối. Tỉ lệ địa hình bị cắt về giới hạn. |
-| FR-MAP-10 | Số mỏ, mỏ đá, cây quả tỉ lệ theo diện tích so với Medium. Thú: nai `total/400` (2–6), sư tử `total/1200` (1–3), voi `total/1500` (1–2). Tài nguyên ban đầu: 300 vàng, 200 thức ăn, 200 gỗ, 0 đá. |
+| FR-MAP-09 | **Bộ sinh map ngẫu nhiên** (`GenerateRandomMap`) chỉ nhận kích thước mỗi chiều từ 16 đến 256 ô, tính cả hai đầu (`kMinMapGenSide` / `kMaxMapGenSide` trong `MapGen.h`); ngoài khoảng thì từ chối, không sinh map. Tỉ lệ địa hình bị cắt về giới hạn. Map đọc từ file `.txt` (`LoadTileMap`) **không bị giới hạn kích thước**: chỉ bị từ chối khi rỗng hoặc các hàng dài khác nhau. |
+| FR-MAP-10 | Số mỏ, mỏ đá, cây quả tỉ lệ theo diện tích so với bản đồ mốc 32×48 (không phải Medium hiện tại 48×72), nên mật độ tài nguyên như nhau ở mọi cỡ. Thú: nai `total/400` (2–6), sư tử `total/1200` (1–3), voi `total/1500` (1–2). Tài nguyên ban đầu: 300 vàng, 200 thức ăn, 200 gỗ, 0 đá. |
 
 ### 4.3 Thực thể và dựng ván (WORLD)
 
@@ -240,10 +241,14 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | Mã | Yêu cầu |
 | --- | --- |
 | FR-CAM-01 | Cuộn bằng phím mũi tên hoặc đưa chuột vào dải 20 px sát mép cửa sổ (chỉ khi chuột đang bị khoá trong cửa sổ). |
-| FR-CAM-02 | Tốc độ cuộn mặc định 700 px/giây, chỉnh 100 đến 2500 (bước 100) trong Settings. |
-| FR-CAM-03 | Camera bị kẹp trong bản đồ, có tính phần bị thanh trên (32 px) và bảng dưới (132 px) che. |
+| FR-CAM-02 | Tốc độ cuộn mặc định 700 px màn hình/giây, chỉnh 100 đến 2500 (bước 100) trong Settings. Tốc độ tính theo pixel màn hình nên khi thu nhỏ camera đi được xa hơn trên bản đồ. |
+| FR-CAM-03 | Camera bị kẹp trong bản đồ, có tính phần bị thanh trên (32 px) và bảng dưới (132 px) che, ở mọi mức zoom. |
 | FR-CAM-04 | Khi chuột ở trên minimap hoặc các nút thanh trên thì không cuộn theo mép. |
 | FR-CAM-05 | `Space` (giữ) đưa camera vào giữa nhóm đang chọn; `Tab` tới cảnh báo gần nhất; `H` chọn lần lượt từng Townhall (id giảm dần), `Space` sau đó đưa camera tới. |
+| FR-CAM-06 | Lăn chuột zoom quanh con trỏ: điểm bản đồ dưới con trỏ đứng yên. Mỗi nấc nhân / chia zoom cho 1.15. Lăn khi con trỏ ở thanh trên hoặc bảng dưới thì không zoom. |
+| FR-CAM-07 | `=` / `+` (cả keypad) phóng to, `-` (cả keypad) thu nhỏ quanh giữa vùng nhìn; `0` (cả keypad) về 100%. |
+| FR-CAM-08 | Zoom trong khoảng 35% đến 200%, nhưng không thu nhỏ quá mức vùng nhìn rộng hơn bản đồ theo chiều nào (mức này không vượt 100%, nên bản đồ nhỏ hơn cửa sổ vẫn ở 100%). Cửa sổ đổi cỡ làm zoom dưới mức tối thiểu thì zoom tự kéo lên. Mỗi ván mới bắt đầu ở 100%. |
+| FR-CAM-09 | Mọi thao tác chuột trên bản đồ (khung chọn, bấm đúp, đặt nhà, Attack-move, chuột phải) và khung camera trên minimap đổi tọa độ theo zoom; căn camera (`Space`, `H`, `Tab`, minimap) đặt điểm cần tới vào giữa vùng nhìn ở mọi mức zoom. |
 
 ### 4.5 Chọn và nhóm điều khiển (SEL)
 
@@ -394,7 +399,7 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 
 | Mã | Yêu cầu |
 | --- | --- |
-| FR-DBG-01 | `\` bật / tắt chế độ debug: hiện thêm thông tin (FPS, trạng thái sương mù, đường đi, hit box...). |
+| FR-DBG-01 | `\` bật / tắt chế độ debug: hiện thêm thông tin (FPS, trạng thái sương mù, mức zoom, đường đi, hit box...). |
 | FR-DBG-02 | Trong debug, `F` bật / tắt sương mù và hiện thông báo. |
 
 ---
@@ -503,6 +508,10 @@ Hàm `IsPrey(hunter, o)`: thú tính "normal" săn được thú tính "flee"; n
 | `kAlertLifetime` / `kAlertMergeRadius` | 5 s / 384 px | `game/Alerts.h` |
 | `kProjectileMaxLife` | 4 s | `game/Projectile.h` |
 | `kHudHeaderHeight` / `kHudPanelHeight` | 32 / 132 px | `game/Hud.h` |
+| `kMinMapGenSide` / `kMaxMapGenSide` | 16 / 256 ô mỗi chiều (chỉ cho map ngẫu nhiên) | `MapGen.h` |
+| `Camera::kMinZoom` / `kMaxZoom` | 0.35 / 2.0 | `camera/camera.h` |
+| `Camera::kWheelZoomStep` | 1.15 mỗi nấc | `camera/camera.h` |
+| `kLodSimpleZoom` / `kLodMinimalZoom` | 0.8 / 0.5 | `Common.h` |
 
 ---
 
@@ -626,13 +635,23 @@ Mọi thứ vẽ bằng hình chữ nhật và đường thẳng:
 - Nguồn tài nguyên: mỏ vàng, mỏ đá, cây gỗ, cây quả, xác thú; nhỏ dần theo lượng còn.
 - Thanh máu hiện khi bị thương hoặc đang chọn.
 
+**Mức chi tiết theo zoom (LOD, `LodForZoom` trong `Common.h`):**
+
+| Mức | Zoom | Cách vẽ |
+| --- | --- | --- |
+| Full | ≥ 80% | Đầy đủ như trên. |
+| Simple | 50% đến dưới 80% | Bỏ bóng đổ, tên công trình, chữ debug trên thực thể, phi lao giơ trên tay. |
+| Minimal | < 50% | Unit, công trình, tài nguyên là khối màu phẳng (màu phe hoặc màu loại tài nguyên); vật đang chọn có viền trắng và thanh máu; ẩn tên đang bay. |
+
+Ở mọi mức: chỉ vẽ unit, công trình, tài nguyên nằm trong vùng nhìn; ô địa hình liền nhau cùng loại vẽ thành một hình chữ nhật (trừ chế độ debug, để còn lưới ô). Vòng loe / mũi tên cảnh báo, HUD và con trỏ không co giãn theo zoom; chữ trên bản đồ (bóng mờ đặt nhà, chữ debug) thì co giãn theo.
+
 ---
 
 ## 8. Yêu cầu phi chức năng
 
 | Mã | Yêu cầu |
 | --- | --- |
-| NFR-01 | **Hiệu năng**: ngân sách tìm đường mỗi tick (16 yêu cầu / 3000 nút) để lệnh cho nhiều unit không làm khựng; sinh map Huge (64×96) đủ nhanh để bấm START không thấy trễ (đã tối ưu cho kích thước lớn). |
+| NFR-01 | **Hiệu năng**: ngân sách tìm đường mỗi tick (16 yêu cầu / 3000 nút) để lệnh cho nhiều unit không làm khựng; sinh map đủ nhanh để bấm START không thấy trễ (bản Debug: Huge 96×144 khoảng 0,2 s, Gigantic 128×192 khoảng 0,4 s); khi vẽ chỉ duyệt thực thể trong vùng nhìn, gộp ô địa hình cùng loại và giảm chi tiết theo zoom (LOD). |
 | NFR-02 | **Ổn định thời gian**: mô phỏng bước cố định; khung hình chậm không làm logic nhảy quá 5 tick. |
 | NFR-03 | **Tái lập**: sinh map xác định theo seed; RNG của ván có seed cố định nên test lặp lại được. |
 | NFR-04 | **Kiểm thử được**: logic, HUD, minimap, lệnh không cần cửa sổ; `RenderGame(nullptr, ...)` chạy được trong test. |
@@ -649,20 +668,20 @@ GoogleTest, mỗi file `tests/*.cpp` là một chương trình. Chạy từ thư
 | Bộ test | Số test | Phạm vi |
 | --- | --- | --- |
 | `AiTests` | 110 | Tự chọn mục tiêu, leash, Hold, Attack-move, gọi trợ giúp, về nhà |
-| `AlertTests` | 39 | Cảnh báo: gộp, hết hạn, mũi tên mép màn hình, `Tab` |
+| `AlertTests` | 41 | Cảnh báo: gộp, hết hạn, mũi tên mép màn hình, `Tab` |
 | `AnimationTests` | 17 | Thời điểm trúng đòn, kết thúc hoạt ảnh |
 | `CombatTests` | 112 | Lệnh chiến đấu, hit box, kite, tránh nhau, gọi trợ giúp |
-| `EconomyTests` | 75 | Dữ liệu, map, thợ, kho theo loại hàng, chi phí gỗ, điều kiện xây, huấn luyện |
+| `EconomyTests` | 84 | Dữ liệu, map, thợ, kho theo loại hàng, chi phí gỗ, điều kiện xây, huấn luyện |
 | `FogTests` | 53 | Sương mù, đặt móng dưới sương, so với oracle brute-force |
 | `MapGenTests` | 24 | Liên thông, xác định theo seed, unit đi thật trên map sinh ra |
 | `MenuTests` | 6 | Menu, hộp thoại tuỳ chọn map |
 | `PathingTests` | 24 | A*, FlowField, đi qua khe hẹp, về nhà |
 | `SightTests` | 25 | Đường nhìn, khe chéo, đối xứng |
-| `UiTests` | 268 | HUD, Stats, Settings, đầu hàng, phím tắt, chọn, nhóm, minimap |
+| `UiTests` | 284 | HUD, Stats, Settings, đầu hàng, phím tắt, chọn, nhóm, minimap, zoom camera và LOD (`CameraZoom.*`) |
 | `WildlifeTests` | 41 | Nai, sư tử, voi, xác thú, phi lao |
 | `StressTest` | | Mô phỏng nhiều ván ngẫu nhiên (`StressTest [số_ván] [seed]`) |
 
-Tổng: **794 test**, tất cả đang qua. Các bộ stress chỉnh số kịch bản bằng biến môi trường: `FOG_STRESS_SCENARIOS`, `COMBAT_STRESS_SCENARIOS`, `UI_STRESS_SCENARIOS`, `ALERT_STRESS_SCENARIOS`, `ECONOMY_STRESS_SCENARIOS`, `MAPGEN_SEEDS`.
+Tổng: **822 test**; **6 test đang hỏng** từ trước đợt zoom / LOD (hỏng cả ở commit `9844f90`): `PathingTest.FightRegression`, `BuildingData.ShippedDataFilesAreConsistent`, `WorldInit.EveryShippedMapHasTwoEnemyArchersAtTheirOwnSpots`, `WorldInit.Map03IsPlayable`, `MapGen.HasAllTerrainTypesAndTheRequestedObjects`, `WildlifeData.ShippedFileHasTheThreeAnimalsLikeTheBuiltIns`. Đã chạy thật bằng MSVC 2022 + Ninja + `ctest`. Các bộ stress chỉnh số kịch bản bằng biến môi trường: `FOG_STRESS_SCENARIOS`, `COMBAT_STRESS_SCENARIOS`, `UI_STRESS_SCENARIOS`, `ALERT_STRESS_SCENARIOS`, `ECONOMY_STRESS_SCENARIOS`, `MAPGEN_SEEDS`.
 
 ---
 
@@ -674,6 +693,7 @@ Tổng: **794 test**, tất cả đang qua. Các bộ stress chỉnh số kịch
 - Sa mạc đi lại và xây như cỏ, chưa làm chậm.
 - Phím tắt chọn nhà gắn theo thứ tự loại trong file dữ liệu.
 - Không có âm thanh, sprite, lưu / tải ván, chơi mạng.
+- Zoom nhảy theo nấc (chưa mượt), chưa lưu trong Settings; phím zoom viết cứng trong `main.cpp`. Hình vẽ khi zoom (đường 1 px và chữ ở zoom lẻ) chưa được xem bằng mắt.
 - `README.md` mục "Giới hạn hiện tại" còn ghi gỗ / thức ăn chưa dùng để trả giá: thông tin này đã cũ.
 
 ---
@@ -687,6 +707,9 @@ Tổng: **794 test**, tất cả đang qua. Các bộ stress chỉnh số kịch
 | Mũi tên / chuột ở mép | Cuộn camera |
 | `Space` (giữ) | Camera bám nhóm đang chọn |
 | `Tab` | Camera tới cảnh báo mới nhất |
+| Lăn chuột | Zoom quanh con trỏ |
+| `=` / `+` , `-` | Phóng to / thu nhỏ quanh giữa vùng nhìn |
+| `0` | Zoom về 100% |
 | `H` | Chọn Townhall kế tiếp |
 | `A` | Attack-move (khi chọn unit); huấn luyện đơn vị đánh xa (khi chọn công trình); chọn Archery (khi đặt nhà) |
 | `S` | Stop; chọn Storage Pit (khi đặt nhà) |
@@ -712,7 +735,7 @@ Thứ tự ưu tiên khi bấm phím: phím chọn nhà (khi đang đặt) → p
 | MENU | `main.cpp`, `ui/Menu.cpp` |
 | MAP | `TileMap.cpp`, `MapGen.cpp` |
 | WORLD, END | `game/World.cpp` |
-| CAM | `camera/camera.cpp`, `game/Game.cpp`, `game/Minimap.cpp` |
+| CAM | `camera/camera.cpp`, `game/Game.cpp` (`HandleZoomWheel`, `HandleZoomKey`), `game/Minimap.cpp`, `main.cpp` |
 | SEL | `game/Selection.cpp` |
 | CMD | `game/Commands.cpp`, `game/Orders.cpp`, `main.cpp` |
 | MOVE | `Pathfinder.cpp`, `FlowField.cpp`, `game/PathService.cpp`, `game/Movement.cpp`, `game/Formation.cpp` |
@@ -724,4 +747,4 @@ Thứ tự ưu tiên khi bấm phím: phím chọn nhà (khi đang đặt) → p
 | PROD | `game/Production.cpp` |
 | FOG | `Sight.cpp`, `game/Fog.cpp` |
 | ALR | `game/Alerts.cpp` |
-| UI | `game/Hud.cpp`, `game/Render.cpp`, `game/Minimap.cpp` |
+| UI | `game/Hud.cpp`, `game/Render.cpp`, `game/Minimap.cpp`; LOD: `Common.h`, `Render` của `entity/Unit.cpp`, `entity/Building.cpp`, `entity/ResourceNode.cpp` |

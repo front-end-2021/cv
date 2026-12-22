@@ -38,6 +38,9 @@ void UpdateGameFrame(GameState& g, const Input& in, float frameDt, int windowW, 
         IsOverHeaderControls(g, windowW, windowH, in.mouseX, in.mouseY)) {
         cameraInput.mouseInWindow = false;
     }
+    // Cửa sổ đổi kích thước có thể làm zoom hiện tại nhỏ hơn mức tối thiểu mới.
+    const float minZoom = g.camera.MinZoomFor(windowW, windowH, g.map.WorldW(), g.map.WorldH());
+    if (g.camera.zoom < minZoom) HandleZoomKey(g, 1, windowW, windowH);
     g.camera.UpdateCamera(cameraInput, std::min(frameDt, 0.1f), windowW, windowH, g.map.WorldW(), g.map.WorldH());
     if (in.keys[SDL_SCANCODE_SPACE]) FocusCameraOnSelection(g, windowW, windowH);
     UpdateMinimapDrag(g, minimap, windowW, windowH, in.mouseX, in.mouseY);
@@ -45,4 +48,23 @@ void UpdateGameFrame(GameState& g, const Input& in, float frameDt, int windowW, 
     UpdatePlacement(g, in.mouseX, in.mouseY);
     g.noticeTimer = std::max(0.0f, g.noticeTimer - frameDt);
     g.moveMarkerTimer = std::max(0.0f, g.moveMarkerTimer - frameDt);
+}
+namespace {
+    bool ZoomAround(GameState& g, float newZoom, float screenX, float screenY, int windowW, int windowH) {
+        return g.camera.SetZoomAt(newZoom, screenX, screenY, windowW, windowH, g.map.WorldW(), g.map.WorldH());
+    }
+}
+bool HandleZoomWheel(GameState& g, float wheelY, float mouseX, float mouseY, int windowW, int windowH) {
+    if (!(wheelY != 0.0f) || !std::isfinite(wheelY)) return false;
+    if (mouseY < g.camera.topInset || mouseY >= static_cast<float>(windowH) - g.camera.bottomInset) return false;
+    const float factor = std::pow(Camera::kWheelZoomStep, std::clamp(wheelY, -5.0f, 5.0f));
+    return ZoomAround(g, g.camera.zoom * factor, mouseX, mouseY, windowW, windowH);
+}
+bool HandleZoomKey(GameState& g, int step, int windowW, int windowH) {
+    const float cx = static_cast<float>(windowW) * 0.5f;
+    const float cy = (g.camera.topInset + static_cast<float>(windowH) - g.camera.bottomInset) * 0.5f;
+    float target = 1.0f;
+    if (step > 0) target = g.camera.zoom * Camera::kWheelZoomStep;
+    else if (step < 0) target = g.camera.zoom / Camera::kWheelZoomStep;
+    return ZoomAround(g, target, cx, cy, windowW, windowH);
 }

@@ -45,8 +45,8 @@ void UpdatePlacement(GameState& g, float mouseX, float mouseY) {
     if (p.buildingType < 0 || p.buildingType >= g.buildingTypes.Count()) { p.active = false; return; }
     const BuildingType& type = g.buildingTypes.Get(p.buildingType);
     const float ts = g.map.tileSize;
-    const float worldX = mouseX + g.camera.x;
-    const float worldY = mouseY + g.camera.y;
+    const float worldX = g.camera.ToWorldX(mouseX);
+    const float worldY = g.camera.ToWorldY(mouseY);
     p.col = static_cast<int>(std::lround((worldX - static_cast<float>(type.width) * ts * 0.5f) / ts));
     p.row = static_cast<int>(std::lround((worldY - static_cast<float>(type.height) * ts * 0.5f) / ts));
     p.status = CheckPlacement(g, p.buildingType, p.row, p.col, Team::Player);

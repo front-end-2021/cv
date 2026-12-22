@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <limits>
+#include "Color.h"
 #include "game/Ages.h"
 #include "game/Alerts.h"
 #include "game/Commands.h"
@@ -57,18 +58,7 @@ namespace {
     constexpr float kSliderTrackH = 8.0f;
     constexpr float kSliderPadX = 10.0f;
     constexpr float kMinInfoW = 180.0f;
-    struct Color { Uint8 r, g, b, a; };
-    constexpr Color kWhite{ 235, 235, 235, 255 };
-    constexpr Color kDim{ 150, 160, 150, 255 };
-    constexpr Color kGold{ 255, 225, 90, 255 };
-    constexpr Color kWood{ 215, 170, 110, 255 };
-    constexpr Color kFood{ 255, 140, 125, 255 };
-    constexpr Color kStone{ 190, 195, 200, 255 };
-    constexpr Color kSupply{ 160, 200, 255, 255 };
-    constexpr Color kAge{ 200, 170, 255, 255 };
-    constexpr Color kTitle{ 190, 255, 190, 255 };
-    constexpr Color kPlayerBody{ 230, 200, 60, 255 };
-    constexpr Color kBuildingBody{ 70, 110, 190, 255 };
+    using namespace colors::hud; // bảng màu HUD ở Color.h
     bool Inside(const SDL_FRect& rc, float x, float y) {
         return x >= rc.x && x < rc.x + rc.w && y >= rc.y && y < rc.y + rc.h;
     }
@@ -93,7 +83,7 @@ namespace {
             { "Wood", Num(g.Wood(Team::Player)), kWood },
             { "Gold", Num(g.Gold(Team::Player)), kGold },
             { "Stone", Num(g.Stone(Team::Player)), kStone },
-            { "Supply", Num(used) + "/" + Num(cap), full ? Color{ 255, 110, 90, 255 } : kSupply },
+            { "Supply", Num(used) + "/" + Num(cap), full ? kSupplyFull : kSupply },
             { "Age", Num(TeamAge(g, Team::Player)), kAge },
         };
     }
@@ -526,33 +516,33 @@ std::string HudUnitStatus(const Unit& u) {
 }
 namespace {
     void Fill(SDL_Renderer* r, const SDL_FRect& rc, Color c) {
-        SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+        SetDrawColor(r, c);
         SDL_RenderFillRect(r, &rc);
     }
     void Frame(SDL_Renderer* r, const SDL_FRect& rc, Color c) {
-        SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+        SetDrawColor(r, c);
         SDL_RenderRect(r, &rc);
     }
     void Text(SDL_Renderer* r, float x, float y, const std::string& s, Color c, float rightEdge = 1e9f) {
         const int fit = static_cast<int>(std::max(0.0f, (rightEdge - x) / kCharW));
         const std::string t = Fit(s, static_cast<size_t>(fit));
         if (t.empty()) return;
-        SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+        SetDrawColor(r, c);
         SDL_RenderDebugText(r, x, y, t.c_str());
     }
     void TextCentered(SDL_Renderer* r, const SDL_FRect& rc, float y, const std::string& s, Color c) {
         Text(r, rc.x + (rc.w - TextW(s)) * 0.5f, y, s, c);
     }
     void Bar(SDL_Renderer* r, const SDL_FRect& rc, float ratio, Color fill) {
-        Fill(r, rc, { 20, 20, 20, 230 });
+        Fill(r, rc, kBarBack);
         SDL_FRect f = rc;
         f.w = rc.w * std::clamp(ratio, 0.0f, 1.0f);
         if (f.w > 0.0f) Fill(r, f, fill);
     }
     Color HealthColor(float ratio) {
-        if (ratio > 0.5f) return { 70, 210, 80, 255 };
-        if (ratio > 0.25f) return { 230, 200, 60, 255 };
-        return { 230, 60, 60, 255 };
+        if (ratio > 0.5f) return colors::kHealthHigh;
+        if (ratio > 0.25f) return colors::kHealthMid;
+        return colors::kHealthLow;
     }
     float HpRatio(const Entity& e) {
         return e.HpMax > 0 ? static_cast<float>(std::max(0, e.HpValue)) / static_cast<float>(e.HpMax) : 0.0f;
@@ -579,14 +569,14 @@ namespace {
         return s;
     }
     void DrawButton(SDL_Renderer* r, const HudButton& b, bool hover) {
-        Color bg = b.enabled ? Color{ 38, 58, 44, 235 } : Color{ 52, 40, 40, 235 };
-        if (b.active) bg = { 66, 112, 70, 245 };
+        Color bg = b.enabled ? kButton : kButtonDisabled;
+        if (b.active) bg = kButtonActive;
         if (hover) { bg.r = static_cast<Uint8>(std::min(255, bg.r + 22)); bg.g = static_cast<Uint8>(std::min(255, bg.g + 22)); bg.b = static_cast<Uint8>(std::min(255, bg.b + 22)); }
         Fill(r, b.rect, bg);
-        Frame(r, b.rect, b.active ? kGold : (hover ? Color{ 200, 240, 200, 255 } : Color{ 110, 150, 115, 255 }));
+        Frame(r, b.rect, b.active ? kGold : (hover ? kButtonFrameHover : kButtonFrame));
         if (b.kind == HudButtonKind::Command) {
             TextCentered(r, b.rect, b.rect.y + 7.0f, b.label, b.enabled ? kWhite : kDim);
-            TextCentered(r, b.rect, b.rect.y + 21.0f, b.sub, b.enabled ? kGold : Color{ 150, 120, 90, 255 });
+            TextCentered(r, b.rect, b.rect.y + 21.0f, b.sub, b.enabled ? kGold : kCostDisabled);
         }
         else if (b.kind == HudButtonKind::Group) {
             TextCentered(r, b.rect, b.rect.y + 6.0f, b.label, b.active ? kGold : kWhite);
@@ -595,7 +585,7 @@ namespace {
             TextCentered(r, b.rect, b.rect.y + (b.rect.h - kCharW) * 0.5f, b.label, b.active ? kGold : kWhite);
         }
         else if (b.kind == HudButtonKind::SettingToggle && b.sub.empty()) {
-            TextCentered(r, b.rect, b.rect.y + (b.rect.h - kCharW) * 0.5f, b.label, b.enabled ? Color{ 255, 140, 120, 255 } : kDim);
+            TextCentered(r, b.rect, b.rect.y + (b.rect.h - kCharW) * 0.5f, b.label, b.enabled ? kDangerText : kDim);
         }
         else if (b.kind == HudButtonKind::SettingToggle) {
             const float ty = b.rect.y + (b.rect.h - kCharW) * 0.5f;
@@ -606,25 +596,25 @@ namespace {
     void DrawUnitIcon(SDL_Renderer* r, const GameState& g, const HudButton& b, bool hover) {
         const Unit* u = g.FindUnit(b.id);
         Fill(r, b.rect, kPlayerBody);
-        Frame(r, b.rect, hover ? Color{ 255, 255, 255, 255 } : Color{ 90, 70, 20, 255 });
-        Text(r, b.rect.x + (b.rect.w - kCharW) * 0.5f, b.rect.y + 5.0f, b.label, { 40, 30, 10, 255 });
+        Frame(r, b.rect, hover ? kHoverFrame : kGroupFrame);
+        Text(r, b.rect.x + (b.rect.w - kCharW) * 0.5f, b.rect.y + 5.0f, b.label, kGroupText);
         if (u) {
             const float ratio = HpRatio(*u);
             Bar(r, { b.rect.x + 2.0f, b.rect.y + b.rect.h - 6.0f, b.rect.w - 4.0f, 4.0f }, ratio, HealthColor(ratio));
         }
     }
     void DrawQueueIcon(SDL_Renderer* r, const Building& bd, const HudButton& b, bool hover) {
-        Fill(r, b.rect, { 60, 90, 150, 255 });
-        Frame(r, b.rect, hover ? Color{ 255, 255, 255, 255 } : Color{ 150, 190, 255, 255 });
+        Fill(r, b.rect, kBuildingTile);
+        Frame(r, b.rect, hover ? kHoverFrame : kBuildingTileFrame);
         Text(r, b.rect.x + (b.rect.w - kCharW) * 0.5f, b.rect.y + 6.0f, b.label, kWhite);
         if (b.arg == 0 && static_cast<size_t>(b.arg) < bd.queue.size()) {
-            Bar(r, { b.rect.x + 2.0f, b.rect.y + b.rect.h - 7.0f, b.rect.w - 4.0f, 5.0f }, bd.queue[0].Ratio(), { 90, 200, 255, 255 });
+            Bar(r, { b.rect.x + 2.0f, b.rect.y + b.rect.h - 7.0f, b.rect.w - 4.0f, 5.0f }, bd.queue[0].Ratio(), kTrainProgress);
         }
     }
     void DrawPortrait(SDL_Renderer* r, const SDL_FRect& rc, Color body, const std::string& letter, const Entity& e) {
         Fill(r, rc, body);
-        Frame(r, rc, { 20, 20, 20, 255 });
-        Text(r, rc.x + (rc.w - kCharW) * 0.5f, rc.y + (rc.h - kCharW) * 0.5f, letter, { 30, 30, 30, 255 });
+        Frame(r, rc, kOutline);
+        Text(r, rc.x + (rc.w - kCharW) * 0.5f, rc.y + (rc.h - kCharW) * 0.5f, letter, kPortraitLetter);
         const float ratio = HpRatio(e);
         Bar(r, { rc.x, rc.y + rc.h + 4.0f, rc.w, 6.0f }, ratio, HealthColor(ratio));
     }
@@ -711,8 +701,8 @@ namespace {
             Text(r, tx, ty, "Under construction", kGold, right);
             ty += kLineH;
             const SDL_FRect bar = { tx, ty, 160.0f, 10.0f };
-            Bar(r, bar, b.progress, { 240, 205, 60, 255 });
-            Frame(r, bar, { 20, 20, 20, 255 });
+            Bar(r, bar, b.progress, kBuildProgress);
+            Frame(r, bar, kOutline);
             Text(r, tx + 168.0f, ty + 1.0f, Num(static_cast<int>(b.progress * 100.0f)) + "%", kWhite, right);
             ty += kLineH;
             Text(r, tx, ty, CancelGivesRefund(b)
@@ -732,7 +722,7 @@ namespace {
             if (b.agingUp) {
                 const SDL_FRect bar = { tx, ty + 2.0f, 120.0f, 8.0f };
                 Bar(r, bar, b.AgeRatio(), kAge);
-                Frame(r, bar, { 20, 20, 20, 255 });
+                Frame(r, bar, kOutline);
                 Text(r, tx + 128.0f, ty, g.ages.Title(b.ageTarget) + " " + Num(static_cast<int>(b.AgeRatio() * 100.0f)) + "%", kAge, right);
             }
             else {
@@ -779,8 +769,8 @@ namespace {
         const std::string title = ResourceTitle(n);
         const SDL_FRect portrait = { info.x, info.y, kPortrait, kPortrait };
         Fill(r, portrait, c);
-        Frame(r, portrait, { 20, 20, 20, 255 });
-        Text(r, portrait.x + (portrait.w - kCharW) * 0.5f, portrait.y + (portrait.h - kCharW) * 0.5f, FirstLetter(title), { 30, 30, 30, 255 });
+        Frame(r, portrait, kOutline);
+        Text(r, portrait.x + (portrait.w - kCharW) * 0.5f, portrait.y + (portrait.h - kCharW) * 0.5f, FirstLetter(title), kPortraitLetter);
         const float ratio = n.maxAmount > 0 ? std::clamp(static_cast<float>(n.amount) / static_cast<float>(n.maxAmount), 0.0f, 1.0f) : 0.0f;
         Bar(r, { portrait.x, portrait.y + portrait.h + 4.0f, portrait.w, 6.0f }, ratio, c);
         const float tx = info.x + kPortrait + 12.0f;
@@ -805,7 +795,7 @@ namespace {
         const SDL_FRect& info = L.info;
         const float right = info.x + info.w;
         const std::string name = UnitName(g, u);
-        const Color body = u.hasBodyColor ? Color{ u.bodyR, u.bodyG, u.bodyB, 255 } : Color{ 165, 115, 65, 255 };
+        const Color body = u.hasBodyColor ? Color{ u.bodyR, u.bodyG, u.bodyB, 255 } : kAnimalBody;
         DrawPortrait(r, { info.x, info.y, kPortrait, kPortrait }, body, FirstLetter(name), u);
         const float tx = info.x + kPortrait + 12.0f;
         float ty = info.y;
@@ -841,8 +831,8 @@ namespace {
         }
     }
     void DrawHeader(SDL_Renderer* r, const GameState& g, const HudLayout& L, float mx, float my) {
-        Fill(r, L.header, { 14, 18, 14, 240 });
-        SDL_SetRenderDrawColor(r, 90, 140, 90, 255);
+        Fill(r, L.header, kPanel);
+        SetDrawColor(r, kPanelLine);
         SDL_RenderLine(r, L.header.x, L.header.y + L.header.h - 1.0f, L.header.x + L.header.w, L.header.y + L.header.h - 1.0f);
         const float textY = (L.header.h - kCharW) * 0.5f;
         if (L.hasResourceBar) {
@@ -852,7 +842,7 @@ namespace {
                 if (tx + ResourceItemW(it) > right + 0.01f) break;
                 const SDL_FRect chip = { tx, (L.header.h - kChip) * 0.5f, kChip, kChip };
                 Fill(r, chip, it.color);
-                Frame(r, chip, { 20, 20, 20, 255 });
+                Frame(r, chip, kOutline);
                 tx += kChip + kChipGap;
                 Text(r, tx, textY, it.label, kDim);
                 tx += TextW(it.label) + kCharW;
@@ -860,7 +850,7 @@ namespace {
                 tx += TextW(it.value) + kItemGap;
             }
         }
-        Fill(r, L.timeBox, { 0, 0, 0, 150 });
+        Fill(r, L.timeBox, kTimeBox);
         TextCentered(r, L.timeBox, L.timeBox.y + (L.timeBox.h - kCharW) * 0.5f, HudFormatTime(HudElapsedSeconds(g)), kWhite);
         for (const auto& b : L.headerButtons) {
             if (b.kind == HudButtonKind::HeaderButton) DrawButton(r, b, Inside(b.rect, mx, my));
@@ -868,26 +858,26 @@ namespace {
     }
     void DrawSlider(SDL_Renderer* r, const GameState& g, const HudButton& b, bool hover) {
         const bool live = hover || g.scrollSpeedDragging;
-        Fill(r, b.rect, live ? Color{ 52, 74, 58, 235 } : Color{ 38, 58, 44, 235 });
-        Frame(r, b.rect, live ? Color{ 200, 240, 200, 255 } : Color{ 110, 150, 115, 255 });
+        Fill(r, b.rect, live ? kButtonLive : kButton);
+        Frame(r, b.rect, live ? kButtonFrameHover : kButtonFrame);
         const float ty = b.rect.y + 6.0f;
         Text(r, b.rect.x + 8.0f, ty, b.label, kWhite, b.rect.x + b.rect.w - 8.0f - TextW(b.sub) - 8.0f);
         Text(r, b.rect.x + b.rect.w - 8.0f - TextW(b.sub), ty, b.sub, b.active ? kTitle : kDim);
         const SDL_FRect track = HudSliderTrack(b);
         const float t = std::clamp((g.scrollSpeed - kMinScrollSpeed) / (kMaxScrollSpeed - kMinScrollSpeed), 0.0f, 1.0f);
-        Fill(r, track, { 20, 26, 20, 255 });
-        Fill(r, { track.x, track.y, track.w * t, track.h }, b.active ? Color{ 110, 200, 120, 255 } : kDim);
-        Frame(r, track, { 90, 120, 95, 255 });
+        Fill(r, track, kSliderTrack);
+        Fill(r, { track.x, track.y, track.w * t, track.h }, b.active ? kSliderFill : kDim);
+        Frame(r, track, kSliderFrame);
         const float kx = track.x + track.w * t;
         const SDL_FRect knob = { kx - 4.0f, track.y - 4.0f, 8.0f, track.h + 8.0f };
         Fill(r, knob, live ? kGold : kWhite);
-        Frame(r, knob, { 20, 20, 20, 255 });
+        Frame(r, knob, kOutline);
     }
     void DrawDropdowns(SDL_Renderer* r, const GameState& g, const HudLayout& L, float mx, float my) {
         if (L.hasStatsPanel) {
             const SDL_FRect& p = L.statsPanel;
-            Fill(r, p, { 14, 18, 14, 245 });
-            Frame(r, p, { 90, 140, 90, 255 });
+            Fill(r, p, kPopup);
+            Frame(r, p, kPanelLine);
             Text(r, p.x + kDropPad, p.y + kDropPad, "GAME STATS", kTitle, p.x + p.w - kDropPad);
             float ty = p.y + kDropPad + kDropTitleH;
             for (const auto& row : HudStatsRows(g)) {
@@ -899,8 +889,8 @@ namespace {
         }
         if (L.hasSettingsPanel) {
             const SDL_FRect& p = L.settingsPanel;
-            Fill(r, p, { 14, 18, 14, 245 });
-            Frame(r, p, { 90, 140, 90, 255 });
+            Fill(r, p, kPopup);
+            Frame(r, p, kPanelLine);
             Text(r, p.x + kDropPad, p.y + kDropPad, "SETTINGS", kTitle, p.x + p.w - kDropPad);
             for (const auto& b : L.headerButtons) {
                 if (b.kind == HudButtonKind::SettingToggle) DrawButton(r, b, Inside(b.rect, mx, my));
@@ -911,8 +901,8 @@ namespace {
     float DrawModeBanner(SDL_Renderer* r, const GameState& g, int windowW) {
         std::string text;
         Color color = kWhite;
-        if (g.placement.active) { text = "BUILD  LMB: place  RMB/Esc: cancel"; color = { 160, 255, 170, 255 }; }
-        else if (g.attackMoveArmed) { text = "ATTACK-MOVE  LMB: target  RMB/Esc: cancel"; color = { 255, 130, 110, 255 }; }
+        if (g.placement.active) { text = "BUILD  LMB: place  RMB/Esc: cancel"; color = kBuildBanner; }
+        else if (g.attackMoveArmed) { text = "ATTACK-MOVE  LMB: target  RMB/Esc: cancel"; color = kAttackBanner; }
         if (text.empty()) return 0.0f;
         const float centered = (static_cast<float>(windowW) - TextW(text)) * 0.5f;
         float x = centered, y = kHudHeaderHeight + 6.0f;
@@ -920,7 +910,7 @@ namespace {
             x = std::max(8.0f, centered);
             y = kHudHeaderHeight + 30.0f;
         }
-        Fill(r, { x - 8.0f, y, TextW(text) + 16.0f, 20.0f }, { 0, 0, 0, 170 });
+        Fill(r, { x - 8.0f, y, TextW(text) + 16.0f, 20.0f }, kTextBack);
         Text(r, x, y + 6.0f, text, color);
         return y + 20.0f;
     }
@@ -929,9 +919,9 @@ namespace {
         const float x = std::max(8.0f, (static_cast<float>(windowW) - TextW(g.alertText)) * 0.5f);
         const float y = std::max(kHudHeaderHeight + 44.0f, modeBottom + 4.0f);
         const bool flash = static_cast<int>(g.alertTextTimer * 4.0f) % 2 == 0;
-        Fill(r, { x - 8.0f, y, TextW(g.alertText) + 16.0f, 20.0f }, { 90, 10, 10, 200 });
-        Frame(r, { x - 8.0f, y, TextW(g.alertText) + 16.0f, 20.0f }, { 255, 70, 55, 255 });
-        Text(r, x, y + 6.0f, g.alertText, flash ? Color{ 255, 90, 75, 255 } : Color{ 255, 235, 230, 255 });
+        Fill(r, { x - 8.0f, y, TextW(g.alertText) + 16.0f, 20.0f }, kAlertBack);
+        Frame(r, { x - 8.0f, y, TextW(g.alertText) + 16.0f, 20.0f }, kAlertFrame);
+        Text(r, x, y + 6.0f, g.alertText, flash ? kAlertFlash : kAlertText);
     }
     void DrawNotice(SDL_Renderer* r, const GameState& g, const HudLayout& L, int windowW) {
         if (g.noticeTimer <= 0.0f || g.notice.empty()) return;
@@ -944,8 +934,8 @@ namespace {
                 y -= kGroupH + 4.0f;
             }
         }
-        Fill(r, { x - 8.0f, y, TextW(g.notice) + 16.0f, kGroupH }, { 0, 0, 0, 170 });
-        Text(r, x, y + 6.0f, g.notice, { 255, 170, 90, 255 });
+        Fill(r, { x - 8.0f, y, TextW(g.notice) + 16.0f, kGroupH }, kTextBack);
+        Text(r, x, y + 6.0f, g.notice, kNotice);
     }
 }
 void DrawHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
@@ -959,8 +949,8 @@ void DrawHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
         if (b.kind == HudButtonKind::Group) DrawButton(r, b, Inside(b.rect, mx, my));
     }
     DrawNotice(r, g, L, windowW);
-    Fill(r, L.panel, { 14, 18, 14, 240 });
-    SDL_SetRenderDrawColor(r, 90, 140, 90, 255);
+    Fill(r, L.panel, kPanel);
+    SetDrawColor(r, kPanelLine);
     SDL_RenderLine(r, L.panel.x, L.panel.y, L.panel.x + L.panel.w, L.panel.y);
     DrawMinimap(r, g, L.minimap, windowW, windowH);
     const Picked p = PickSelection(g);

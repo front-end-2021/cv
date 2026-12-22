@@ -204,7 +204,7 @@ Ví dụ một map nhỏ:
 
 ## Bản đồ ngẫu nhiên
 
-Chọn mục **Random map (new every time)** ở cuối danh sách. Mỗi lần bấm START game sinh một bản đồ 32×48 mới và hiện seed trên màn hình (và trong log). Bấm `R` trong ván để chơi lại đúng bản đồ đó.
+Chọn mục **Random map (new every time)** ở cuối danh sách. Mỗi lần bấm START game sinh một bản đồ mới (mặc định Medium 48×72; nút SETTINGS chọn Small 36×54, Medium 48×72, Large 72×108, Huge 96×144 hoặc Gigantic 128×192) và hiện seed trên màn hình (và trong log). Bấm `R` trong ván để chơi lại đúng bản đồ đó.
 
 Bản đồ sinh ra gồm đủ năm loại địa hình, một Townhall + 4 thợ + 4 lính của bạn ở một góc, vài kẻ địch ở góc đối diện, mỏ vàng, rừng cây gỗ và cây lấy quả.
 

@@ -1,4 +1,5 @@
 #include "Unit.h"
+#include "../Color.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -167,7 +168,7 @@ bool Unit::UpdateState(float dt, const Entity* target, bool targetInRange) {
     }
     return false;
 }
-void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool debug, const Entity* attackTarget) const {
+void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool debug, const Entity* attackTarget, RenderLod lod) const {
     if (IsGone()) return;
     const float half = squareSize * 0.5f;
     const float rx = RenderX(alpha);
@@ -177,9 +178,8 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
             ry - half - camY,
             squareSize, squareSize };
     const bool isEnemy = (team == Team::Enemy);
-    const Uint8 teamR = hasBodyColor ? bodyR : (isEnemy ? 205 : 230);
-    const Uint8 teamG = hasBodyColor ? bodyG : (isEnemy ? 60 : 200);
-    const Uint8 teamB = hasBodyColor ? bodyB : 60;
+    const Color teamColor = hasBodyColor ? Color{ bodyR, bodyG, bodyB, 255 }
+                                         : (isEnemy ? colors::unit::kEnemyBody : colors::unit::kPlayerBody);
     float fx = 0.0f, fy = 1.0f;
     FacingVector(facing, fx, fy);
     const AnimClip& clip = clips[state];
@@ -193,13 +193,25 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         corpse.y = baseRect.y + baseRect.h - corpse.h;
         corpse.w = baseRect.w * (1.0f + 0.3f * t);
         corpse.x = baseRect.x - (corpse.w - baseRect.w) * 0.5f;
-        SDL_SetRenderDrawColor(r, teamR, teamG, teamB, static_cast<Uint8>(255.0f * (1.0f - t)));
+        SetDrawColor(r, teamColor.ScaleAlpha(1.0f - t));
         SDL_RenderFillRect(r, &corpse);
         return;
     }
+    if (lod == RenderLod::Minimal) {
+        // Thu nhỏ hết cỡ: chỉ một khối màu phe, viền trắng nếu đang chọn, thanh máu khi đang chọn.
+        SetDrawColor(r, hurtTimer > 0.0f ? colors::unit::kHurt : teamColor);
+        SDL_RenderFillRect(r, &baseRect);
+        if (selected) {
+            SetDrawColor(r, colors::kSelectOutline);
+            SDL_RenderRect(r, &baseRect);
+            RenderHealthBar(r, baseRect);
+        }
+        return;
+    }
+    const bool simple = (lod == RenderLod::Simple);
     SDL_FRect shadow = { baseRect.x + 4.0f, baseRect.y + baseRect.h - 6.0f, baseRect.w - 8.0f, 8.0f };
-    SDL_SetRenderDrawColor(r, 0, 0, 0, 80);
-    SDL_RenderFillRect(r, &shadow);
+    SetDrawColor(r, colors::kUnitShadow);
+    if (!simple) SDL_RenderFillRect(r, &shadow);
     SDL_FRect body = baseRect;
     switch (state) {
     case UnitState::Idle: {
@@ -223,17 +235,17 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
     default: break;
     }
     if (hurtTimer > 0.0f) {
-        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+        SetDrawColor(r, colors::unit::kHurt);
     }
     else if (state == UnitState::Attack && frame == clip.hitFrame) {
-        SDL_SetRenderDrawColor(r, 255, 250, 210, 255);
+        SetDrawColor(r, colors::unit::kHitFlash);
     }
     else {
-        SDL_SetRenderDrawColor(r, teamR, teamG, teamB, 255);
+        SetDrawColor(r, teamColor);
     }
     SDL_RenderFillRect(r, &body);
     if (IsAnimal()) {
-        SDL_SetRenderDrawColor(r, 45, 30, 20, 255);
+        SetDrawColor(r, colors::unit::kAnimalOutline);
         SDL_RenderRect(r, &body);
     }
     const float cx = body.x + body.w * 0.5f;
@@ -242,28 +254,28 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
             cx + fx * (half - 8.0f) - 5.0f,
             cy + fy * (half - 8.0f) - 5.0f,
             10.0f, 10.0f };
-    SDL_SetRenderDrawColor(r, 40, 40, 40, 255);
+    SetDrawColor(r, colors::unit::kEye);
     SDL_RenderFillRect(r, &eye);
     if (IsRanged()) {
         const float px = -fy, py = fx;
         const float bx = cx + fx * (half + 3.0f);
         const float by = cy + fy * (half + 3.0f);
-        SDL_SetRenderDrawColor(r, 110, 70, 30, 255);
+        SetDrawColor(r, colors::unit::kBow);
         for (int k = 0; k <= 1; ++k) {
             const float o = static_cast<float>(k);
             SDL_RenderLine(r, bx - px * 13.0f + fx * o, by - py * 13.0f + fy * o, bx + px * 13.0f + fx * o, by + py * 13.0f + fy * o);
         }
         if (state == UnitState::Attack && clip.hitFrame >= 0 && frame < clip.hitFrame) {
-            SDL_SetRenderDrawColor(r, 240, 235, 220, 255);
+            SetDrawColor(r, colors::unit::kBowString);
             SDL_RenderLine(r, cx, cy, bx + fx * 8.0f, by + fy * 8.0f);
         }
     }
-    if (throwing && state == UnitState::Attack && clip.hitFrame >= 0 && frame < clip.hitFrame) {
+    if (!simple && throwing && state == UnitState::Attack && clip.hitFrame >= 0 && frame < clip.hitFrame) {
         const float px = -fy, py = fx; // giơ phi lao trên tay trước khi ném
         const float hx = cx + px * 8.0f, hy = cy + py * 8.0f;
-        SDL_SetRenderDrawColor(r, 150, 105, 55, 255);
+        SetDrawColor(r, colors::unit::kJavelinShaft);
         SDL_RenderLine(r, hx - fx * 14.0f, hy - fy * 14.0f, hx + fx * 18.0f, hy + fy * 18.0f);
-        SDL_SetRenderDrawColor(r, 210, 210, 215, 255);
+        SetDrawColor(r, colors::unit::kJavelinTip);
         SDL_RenderLine(r, hx + fx * 18.0f, hy + fy * 18.0f, hx + fx * 23.0f, hy + fy * 23.0f);
     }
     const float len = (state == UnitState::Attack && !rangedNow) ? SlashLength(frame, clip) : 0.0f;
@@ -271,8 +283,8 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         const float px = -fy, py = fx;
         const float sx = cx + fx * (half + 2.0f);
         const float sy = cy + fy * (half + 2.0f);
-        if (frame == clip.hitFrame) SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
-        else                        SDL_SetRenderDrawColor(r, 255, 180, 60, 230);
+        if (frame == clip.hitFrame) SetDrawColor(r, colors::unit::kSlashHit);
+        else                        SetDrawColor(r, colors::unit::kSlash);
         for (int k = -1; k <= 1; ++k) {
             const float ox = px * static_cast<float>(k) * 1.5f;
             const float oy = py * static_cast<float>(k) * 1.5f;
@@ -281,38 +293,38 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
     }
     if (carrying > 0) {
         const SDL_FRect nugget = { body.x + 3.0f, body.y + 3.0f, 9.0f, 9.0f };
-        SDL_SetRenderDrawColor(r, 235, 195, 55, 255);
+        SetDrawColor(r, colors::unit::kCargo);
         SDL_RenderFillRect(r, &nugget);
-        SDL_SetRenderDrawColor(r, 60, 50, 30, 255);
+        SetDrawColor(r, colors::unit::kCargoOutline);
         SDL_RenderRect(r, &nugget);
     }
     if (IsHolding()) {
         const SDL_FRect mark = { baseRect.x + baseRect.w - 11.0f, baseRect.y + baseRect.h - 11.0f, 9.0f, 9.0f };
-        SDL_SetRenderDrawColor(r, 90, 190, 255, 255);
+        SetDrawColor(r, colors::unit::kHoldMark);
         SDL_RenderFillRect(r, &mark);
-        SDL_SetRenderDrawColor(r, 20, 40, 70, 255);
+        SetDrawColor(r, colors::unit::kHoldOutline);
         SDL_RenderRect(r, &mark);
     }
     RenderHealthBar(r, baseRect);
-    if (debug) {
+    if (debug && !simple) {
         static const char* const kNames[] = { "Idle", "Walk", "Attack", "Dead" };
         static const char* const kJobs[] = { "", " G", " B" };
         static const char* const kModes[] = { "", " Hold", " AM" };
         char label[48];
         std::snprintf(label, sizeof(label), "%s %d%s%s", kNames[static_cast<int>(state)], frame,
             kJobs[static_cast<int>(job.kind)], kModes[static_cast<int>(combatMode)]);
-        SDL_SetRenderDrawColor(r, 255, 255, 255, 255);
+        SetDrawColor(r, colors::unit::kDebugText);
         SDL_RenderDebugText(r, baseRect.x, baseRect.y - 24.0f, label);
         const float hitHalf = hitSize * 0.5f;
         const float hitCx = rx - camX;
         const float hitCy = ry + (squareSize - hitSize) * 0.5f - camY;
         const SDL_FRect hitRect = { hitCx - hitHalf, hitCy - hitHalf, hitSize, hitSize };
-        SDL_SetRenderDrawColor(r, 80, 230, 255, 255);
+        SetDrawColor(r, colors::unit::kDebugHitBox);
         SDL_RenderRect(r, &hitRect);
         const SDL_FRect hitDot = { hitCx - 1.0f, hitCy - 1.0f, 3.0f, 3.0f };
         SDL_RenderFillRect(r, &hitDot);
         if (attackTarget && attackTarget->IsAlive()) {
-            SDL_SetRenderDrawColor(r, 255, 80, 80, 160);
+            SetDrawColor(r, colors::unit::kDebugTargetLine);
             SDL_RenderLine(r, hitCx, hitCy,
                 attackTarget->RenderX(alpha) - camX,
                 attackTarget->RenderY(alpha) + (attackTarget->squareSize - attackTarget->hitSize) * 0.5f - camY);

@@ -40,5 +40,5 @@ public:
     float AgeRatio() const { return ageTotalTime > 0.0f ? std::clamp(1.0f - ageTimeLeft / ageTotalTime, 0.0f, 1.0f) : 1.0f; }
     Building(const BuildingType& type, int typeIndex, int row, int col, float tileSize, Team team, bool complete);
     bool AdvanceConstruction(float fraction);
-    void Render(SDL_Renderer* r, float camX, float camY, bool debug) const;
+    void Render(SDL_Renderer* r, float camX, float camY, bool debug, RenderLod lod = RenderLod::Full) const;
 };

@@ -1,4 +1,5 @@
 #include "Entity.h"
+#include "../Color.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -8,11 +9,11 @@ void Entity::RenderHealthBar(SDL_Renderer* r, const SDL_FRect& rect, bool always
     const float ratio = std::clamp(static_cast<float>(HpValue) / static_cast<float>(HpMax), 0.0f, 1.0f);
     SDL_FRect back = { rect.x, rect.y - 12.0f, rect.w, 5.0f };
     SDL_FRect fill = { rect.x, rect.y - 12.0f, rect.w * ratio, 5.0f };
-    SDL_SetRenderDrawColor(r, 20, 20, 20, 220);
+    SetDrawColor(r, colors::kHealthBack);
     SDL_RenderFillRect(r, &back);
-    if (ratio > 0.5f)       SDL_SetRenderDrawColor(r, 70, 210, 80, 255);
-    else if (ratio > 0.25f) SDL_SetRenderDrawColor(r, 230, 200, 60, 255);
-    else                    SDL_SetRenderDrawColor(r, 230, 60, 60, 255);
+    if (ratio > 0.5f)       SetDrawColor(r, colors::kHealthHigh);
+    else if (ratio > 0.25f) SetDrawColor(r, colors::kHealthMid);
+    else                    SetDrawColor(r, colors::kHealthLow);
     SDL_RenderFillRect(r, &fill);
 }
 void Entity::TakeDamage(int amount, EntityId attacker) {

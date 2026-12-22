@@ -42,6 +42,7 @@ namespace {
 }
 void InitializeWorld(GameState& g) {
     if (g.unitTypes.Empty()) g.unitTypes.LoadBuiltInDefaults();
+    g.camera.zoom = 1.0f; // ván mới luôn bắt đầu ở 100%
     g.camera.x = 0.0f;
     g.camera.y = 0.0f - g.camera.topInset;
     g.selection = SelectionBox{};

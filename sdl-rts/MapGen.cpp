@@ -523,6 +523,7 @@ const char* MapSizeName(MapSize size) {
         case MapSize::Small:  return "Small";
         case MapSize::Large:  return "Large";
         case MapSize::Huge:   return "Huge";
+        case MapSize::Gigantic: return "Gigantic";
         case MapSize::Medium:
         default:              return "Medium";
     }
@@ -539,12 +540,14 @@ MapGenParams MakeMapGenParams(MapSize size, MapTheme theme, std::uint32_t seed) 
     MapGenParams p;
     p.seed = seed;
     switch (size) {
-    case MapSize::Small:  p.rows = 24; p.cols = 36; break;
-    case MapSize::Large:  p.rows = 48; p.cols = 72; break;
-    case MapSize::Huge:   p.rows = 64; p.cols = 96; break;
+    case MapSize::Small:    p.rows = 36;  p.cols = 54;  break;
+    case MapSize::Large:    p.rows = 72;  p.cols = 108; break;
+    case MapSize::Huge:     p.rows = 96;  p.cols = 144; break;
+    case MapSize::Gigantic: p.rows = 128; p.cols = 192; break;
     case MapSize::Medium:
-    default:              p.rows = 32; p.cols = 48; break;
+    default:                p.rows = 48;  p.cols = 72;  break;
     }
+    // Số mỏ / mỏ đá / cây quả tỉ lệ với diện tích, mốc là bản đồ 32x48 (giữ nguyên mật độ tài nguyên).
     const float area = static_cast<float>(p.rows * p.cols) / static_cast<float>(32 * 48);
     auto scaled = [&](int medium) { return std::max(1, static_cast<int>(static_cast<float>(medium) * area + 0.5f)); };
     p.mines = scaled(5);

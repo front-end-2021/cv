@@ -127,7 +127,7 @@ public:
 	bool InAttackRange(const Unit& t) const;
 	bool IsGone() const;
 	bool UpdateState(float dt, const Entity* target, bool targetInRange);
-	void Render(SDL_Renderer* r, float camX, float camY, float alpha, bool debug, const Entity* attackTarget) const;
+	void Render(SDL_Renderer* r, float camX, float camY, float alpha, bool debug, const Entity* attackTarget, RenderLod lod = RenderLod::Full) const;
 private:
 	void EnterState(UnitState s);
 };

@@ -23,8 +23,10 @@ namespace {
     constexpr float kBtnGapX = 6.0f;
     constexpr float kBtnGapY = 4.0f;
     constexpr int kCardCols = 3;
-    constexpr int kCardSlots = 9;
+    constexpr int kCardRows = 3;
+    constexpr int kCompactCardRows = 4;
     constexpr int kCancelSlot = 8;
+    constexpr float kCompactBtnH = 26.0f;
     constexpr int kAgeUpSlot = 7;
     constexpr float kIcon = 24.0f;
     constexpr float kIconGap = 3.0f;
@@ -58,7 +60,7 @@ namespace {
     constexpr float kSliderTrackH = 8.0f;
     constexpr float kSliderPadX = 10.0f;
     constexpr float kMinInfoW = 180.0f;
-    using namespace colors::hud; // bảng màu HUD ở Color.h
+    using namespace colors::hud;
     bool Inside(const SDL_FRect& rc, float x, float y) {
         return x >= rc.x && x < rc.x + rc.w && y >= rc.y && y < rc.y + rc.h;
     }
@@ -111,7 +113,7 @@ namespace {
         return p;
     }
     void AddCommand(HudLayout& L, int slot, HudAction action, int arg, EntityId id,
-        const std::string& label, const std::string& sub, bool enabled = true, bool active = false) {
+        const std::string& label, const std::string& sub, bool enabled = true, bool active = false, float height = kBtnH) {
         HudButton b;
         b.kind = HudButtonKind::Command;
         b.action = action;
@@ -124,7 +126,7 @@ namespace {
         const int col = slot % kCardCols;
         const int row = slot / kCardCols;
         b.rect = { L.card.x + static_cast<float>(col) * (kBtnW + kBtnGapX),
-                   L.card.y + static_cast<float>(row) * (kBtnH + kBtnGapY), kBtnW, kBtnH };
+                   L.card.y + static_cast<float>(row) * (height + kBtnGapY), kBtnW, height };
         L.buttons.push_back(std::move(b));
     }
     bool CanTrainNow(const GameState& g, int unitType, const std::vector<const Building*>& buildings) {
@@ -138,15 +140,18 @@ namespace {
     }
     void BuildCommandCard(const GameState& g, const Picked& p, HudLayout& L) {
         if (g.placement.active) {
-            const int n = std::min(g.buildingTypes.Count(), kCardSlots);
+            const bool compact = g.buildingTypes.Count() >= kCardCols * kCardRows;
+            const int slots = kCardCols * (compact ? kCompactCardRows : kCardRows);
+            const float height = compact ? kCompactBtnH : kBtnH;
+            const int n = std::min(g.buildingTypes.Count(), slots - 1);
             for (int i = 0; i < n; ++i) {
                 const BuildingType& t = g.buildingTypes.Get(i);
                 std::string sub = FormatCost(BuildCost(t));
                 if (const char hotkey = BuildingHotkeyLabel(i)) sub += std::string(" [") + hotkey + "]";
                 AddCommand(L, i, HudAction::ChooseBuilding, i, kNoEntity, t.DisplayName(), sub,
-                    CheckBuildRequirements(g, i, Team::Player) == PlaceResult::Ok, i == g.placement.buildingType);
+                    CheckBuildRequirements(g, i, Team::Player) == PlaceResult::Ok, i == g.placement.buildingType, height);
             }
-            if (n < kCardSlots) AddCommand(L, kCancelSlot, HudAction::CancelPlacement, 0, kNoEntity, "Cancel", "[Esc]");
+            AddCommand(L, slots - 1, HudAction::CancelPlacement, 0, kNoEntity, "Cancel", "[Esc]", true, false, height);
             return;
         }
         if (!p.units.empty()) {
@@ -552,7 +557,6 @@ namespace {
         std::snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(v));
         return buf;
     }
-    // "" kho nhận mọi thứ, ": wood, meat" kho chỉ nhận vài loại.
     std::string DropoffGoods(unsigned accepts) {
         if (accepts == kCargoAll) return "";
         std::string s;
@@ -575,8 +579,8 @@ namespace {
         Fill(r, b.rect, bg);
         Frame(r, b.rect, b.active ? kGold : (hover ? kButtonFrameHover : kButtonFrame));
         if (b.kind == HudButtonKind::Command) {
-            TextCentered(r, b.rect, b.rect.y + 7.0f, b.label, b.enabled ? kWhite : kDim);
-            TextCentered(r, b.rect, b.rect.y + 21.0f, b.sub, b.enabled ? kGold : kCostDisabled);
+            TextCentered(r, b.rect, b.rect.y + (b.rect.h < kBtnH ? 4.0f : 7.0f), b.label, b.enabled ? kWhite : kDim);
+            TextCentered(r, b.rect, b.rect.y + (b.rect.h < kBtnH ? 14.0f : 21.0f), b.sub, b.enabled ? kGold : kCostDisabled);
         }
         else if (b.kind == HudButtonKind::Group) {
             TextCentered(r, b.rect, b.rect.y + 6.0f, b.label, b.active ? kGold : kWhite);
@@ -632,32 +636,36 @@ namespace {
         }
         return out;
     }
+    void DrawSingleUnitInfo(SDL_Renderer* r, const GameState& g, const Unit& u, const HudLayout& L, const Color& bodyColor) {
+        const SDL_FRect& info = L.info;
+        const float right = info.x + info.w;
+        const std::string name = UnitName(g, u);
+        DrawPortrait(r, { info.x, info.y, kPortrait, kPortrait }, bodyColor, FirstLetter(name), u);
+        const float tx = info.x + kPortrait + 12.0f;
+        float ty = info.y;
+        Text(r, tx, ty, name, kTitle, right);
+        ty += kLineH + 2.0f;
+        std::string line = "HP " + Num(std::max(0, u.HpValue)) + "/" + Num(u.HpMax) + "   Armor " + Num(u.Armor);
+        const int shieldMax = (u.typeId >= 0 && u.typeId < g.unitTypes.Count()) ? g.unitTypes.Get(u.typeId).shield : 0;
+        if (shieldMax > 0 || u.Shield > 0) line += "   Shield " + Num(u.Shield) + "/" + Num(shieldMax);
+        Text(r, tx, ty, line, kWhite, right);
+        ty += kLineH;
+        Text(r, tx, ty, "Damage " + Num(u.Damage) + "   Range " + Num(static_cast<int>(u.Range)) + "   Cooldown " + OneDecimal(u.Cooldown) + "s", kWhite, right);
+        ty += kLineH;
+        Text(r, tx, ty, "Speed " + Num(static_cast<int>(u.MoveSpeed)) + "   Supply " + Num(u.Supply), kWhite, right);
+        ty += kLineH;
+        std::string status = "Status: " + HudUnitStatus(u);
+        if (u.IsWorker()) {
+            status += "   Carrying " + Num(u.carrying) + "/" + Num(u.carryCapacity);
+            if (u.carrying > 0 && u.carryKind != ResourceKind::Gold) status += std::string(" ") + ResourceName(u.carryKind);
+        }
+        Text(r, tx, ty, status, kGold, right);
+    }
     void DrawUnitInfo(SDL_Renderer* r, const GameState& g, const Picked& p, const HudLayout& L, float mx, float my) {
         const SDL_FRect& info = L.info;
         const float right = info.x + info.w;
         if (p.units.size() == 1) {
-            const Unit& u = *p.units[0];
-            const std::string name = UnitName(g, u);
-            DrawPortrait(r, { info.x, info.y, kPortrait, kPortrait }, kPlayerBody, FirstLetter(name), u);
-            const float tx = info.x + kPortrait + 12.0f;
-            float ty = info.y;
-            Text(r, tx, ty, name, kTitle, right);
-            ty += kLineH + 2.0f;
-            std::string line = "HP " + Num(std::max(0, u.HpValue)) + "/" + Num(u.HpMax) + "   Armor " + Num(u.Armor);
-            const int shieldMax = (u.typeId >= 0 && u.typeId < g.unitTypes.Count()) ? g.unitTypes.Get(u.typeId).shield : 0;
-            if (shieldMax > 0 || u.Shield > 0) line += "   Shield " + Num(u.Shield) + "/" + Num(shieldMax);
-            Text(r, tx, ty, line, kWhite, right);
-            ty += kLineH;
-            Text(r, tx, ty, "Damage " + Num(u.Damage) + "   Range " + Num(static_cast<int>(u.Range)) + "   Cooldown " + OneDecimal(u.Cooldown) + "s", kWhite, right);
-            ty += kLineH;
-            Text(r, tx, ty, "Speed " + Num(static_cast<int>(u.MoveSpeed)) + "   Supply " + Num(u.Supply), kWhite, right);
-            ty += kLineH;
-            std::string status = "Status: " + HudUnitStatus(u);
-            if (u.IsWorker()) {
-                status += "   Carrying " + Num(u.carrying) + "/" + Num(u.carryCapacity);
-                if (u.carrying > 0 && u.carryKind != ResourceKind::Gold) status += std::string(" ") + ResourceName(u.carryKind);
-            }
-            Text(r, tx, ty, status, kGold, right);
+            DrawSingleUnitInfo(r, g, *p.units[0], L, kPlayerBody);
             return;
         }
         std::vector<std::string> names;
@@ -724,9 +732,6 @@ namespace {
                 Bar(r, bar, b.AgeRatio(), kAge);
                 Frame(r, bar, kOutline);
                 Text(r, tx + 128.0f, ty, g.ages.Title(b.ageTarget) + " " + Num(static_cast<int>(b.AgeRatio() * 100.0f)) + "%", kAge, right);
-            }
-            else {
-                Text(r, tx, ty, b.hasRally ? "Rally point set" : "RMB: set rally point", kDim, right);
             }
             Text(r, info.x, info.y + 80.0f + 10.0f, "Queue", b.queue.empty() ? kDim : kWhite);
             for (const auto& btn : L.buttons) {
@@ -820,7 +825,7 @@ namespace {
             "Drag: select   Shift+drag/click: add or remove",
             "Double-click: select all of that type on screen",
             "Ctrl+1-9: save group   1-9: recall group",
-            "RMB: move, attack, mine, build, set rally",
+            "RMB: move, attack, mine, build",
             "A attack-move   S stop   D hold   B build (worker)",
             "H: home   Space: selection   Tab: attack / next building   \\: debug",
         };
@@ -956,7 +961,10 @@ void DrawHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     const Picked p = PickSelection(g);
     if (!p.units.empty()) DrawUnitInfo(r, g, p, L, mx, my);
     else if (!p.buildings.empty()) DrawBuildingInfo(r, g, p, L, mx, my);
-    else if (const Unit* animal = InspectedUnit(g)) DrawAnimalInfo(r, g, *animal, L);
+    else if (const Unit* seen = InspectedUnit(g)) {
+        if (seen->IsAnimal()) DrawAnimalInfo(r, g, *seen, L);
+        else DrawSingleUnitInfo(r, g, *seen, L, colors::unit::kEnemyBody);
+    }
     else if (const ResourceNode* node = InspectedResource(g)) DrawResourceInfo(r, g, *node, L);
     else DrawHints(r, L);
     for (const auto& b : L.buttons) {

@@ -20,6 +20,8 @@ public:
 	float prevY = 0.0f;
 	float squareSize;
 	float hitSize;
+	float hullX = 0.0f;
+	float hullY = 0.0f;
 	bool selected = false;
 	Team team = Team::Player;
 	Entity(float x, float y, float size);
@@ -32,9 +34,16 @@ public:
 	float HitCenterY() const { return y + (squareSize - hitSize) * 0.5f; }
 	HitBox GetHitBox() const {
 		const float cy = HitCenterY(), h = hitSize * 0.5f;
-		return { x - h, cy - h, x + h, cy + h };
+		return { x - h - hullX, cy - h - hullY, x + h + hullX, cy + h + hullY };
 	}
-	float HitDistanceTo(const Entity& other) const { return std::hypot(other.HitCenterX() - HitCenterX(), other.HitCenterY() - HitCenterY()); }
+	float HitDistanceTo(const Entity& other) const {
+		return std::hypot(std::max(0.0f, std::abs(other.HitCenterX() - HitCenterX()) - hullX - other.hullX),
+			std::max(0.0f, std::abs(other.HitCenterY() - HitCenterY()) - hullY - other.hullY));
+	}
+	SDL_FRect BodyRect(float cx, float cy) const {
+		const float hw = squareSize * 0.5f + hullX, hh = squareSize * 0.5f + hullY;
+		return { cx - hw, cy - hh, hw * 2.0f, hh * 2.0f };
+	}
 	float HitGapTo(const Entity& other) const { return HitDistanceTo(other) - (hitSize + other.hitSize) * 0.5f; }
 	float HitGapToRect(float left, float top, float right, float bottom) const {
 		const HitBox b = GetHitBox();

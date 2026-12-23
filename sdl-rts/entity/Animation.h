@@ -14,10 +14,10 @@ constexpr int   kMaxClipFrames = 64;
 constexpr float kMaxClipFps    = 120.0f;
 struct ClipSet {
     AnimClip clips[kUnitStateCount] = {
-        { 4,  4.0f, true,  -1 }, // Idle
-        { 6, 10.0f, true,  -1 }, // Walk
-        { 5, 10.0f, false,  3 }, // Attack
-        { 4,  6.0f, false, -1 }, // Dead
+        { 4,  4.0f, true,  -1 },
+        { 6, 10.0f, true,  -1 },
+        { 5, 10.0f, false,  3 },
+        { 4,  6.0f, false, -1 },
     };
     const AnimClip& operator[](UnitState s) const { return clips[static_cast<int>(s)]; }
     AnimClip&       operator[](UnitState s)       { return clips[static_cast<int>(s)]; }

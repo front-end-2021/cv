@@ -7,7 +7,7 @@
 #include "game/Fog.h"
 #include "game/Orders.h"
 namespace {
-    using namespace colors::minimap; // bảng màu minimap ở Color.h
+    using namespace colors::minimap;
     constexpr float kDotSize = 3.0f;
     void Fill(SDL_Renderer* r, const SDL_FRect& rc, Color c) {
         if (rc.w <= 0.0f || rc.h <= 0.0f) return;

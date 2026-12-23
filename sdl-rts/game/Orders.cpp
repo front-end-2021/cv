@@ -5,15 +5,15 @@
 #include <vector>
 #include "FlowField.h"
 #include "Pathfinder.h"
+#include "ShipPathfinder.h"
 #include "game/Construction.h"
 #include "game/Fog.h"
 #include "game/Formation.h"
 #include "game/PathService.h"
-#include "game/Production.h"
 #include "game/Work.h"
 bool PointHitsEntity(const Entity& e, float wx, float wy) {
     const float reach = e.squareSize * 0.5f + 4.0f;
-    return std::abs(wx - e.x) <= reach && std::abs(wy - e.y) <= reach;
+    return std::abs(wx - e.x) <= reach + e.hullX && std::abs(wy - e.y) <= reach + e.hullY;
 }
 Unit* FindEnemyAt(GameState& g, float wx, float wy) {
     Unit* best = nullptr;
@@ -71,16 +71,26 @@ namespace {
     void MoveInFormation(GameState& g, const std::vector<Unit*>& selectedUnits, float targetWorldX, float targetWorldY,
         bool attackMove = false) {
         if (selectedUnits.empty()) return;
+        std::vector<Unit*> land, ships;
+        for (Unit* u : selectedUnits) (u->naval ? ships : land).push_back(u);
+        if (!land.empty() && !ships.empty()) {
+            MoveInFormation(g, land, targetWorldX, targetWorldY, attackMove);
+            MoveInFormation(g, ships, targetWorldX, targetWorldY, attackMove);
+            return;
+        }
+        float longest = 1.0f;
+        for (const Unit* u : selectedUnits) longest = std::max(longest, u->hullLength);
         for (Unit* u : selectedUnits) u->CancelJob();
         const float half = kSquareSize * 0.5f;
-        const std::vector<Waypoint> slots = ComputeFormationSlots(
-            static_cast<int>(selectedUnits.size()), targetWorldX, targetWorldY, kSquareSize + 6.0f,
+        std::vector<Waypoint> slots = ComputeFormationSlots(
+            static_cast<int>(selectedUnits.size()), targetWorldX, targetWorldY, kSquareSize * longest + 6.0f,
             half, half, g.map.WorldW() - half, g.map.WorldH() - half);
+        if (!ships.empty()) slots = ShipPathfinder::SpreadOnWater(g.map, slots, kSquareSize * longest);
         std::vector<Waypoint> positions;
         positions.reserve(selectedUnits.size());
         for (const Unit* u : selectedUnits) positions.push_back({ u->x, u->y });
         const std::vector<int> slotOf = AssignSlotsByDistance(positions, slots);
-        if (static_cast<int>(selectedUnits.size()) >= kGroupSearchMinUnits) {
+        if (ships.empty() && static_cast<int>(selectedUnits.size()) >= kGroupSearchMinUnits) {
             IssueGroupMove(g, selectedUnits, slots, slotOf, targetWorldX, targetWorldY);
         }
         else {
@@ -160,14 +170,7 @@ namespace {
 void IssueSmartOrder(GameState& g, float wx, float wy) {
     std::vector<EntityId> workers, others;
     SplitSelection(g, workers, others);
-    if (workers.empty() && others.empty()) {
-        const ResourceNode* mine = FindResourceAt(g, wx, wy);
-        for (auto& b : g.buildings) {
-            if (!b.selected || b.team != Team::Player || !b.complete || !b.producesUnits) continue;
-            SetRallyPoint(b, wx, wy, mine ? mine->id : kNoEntity);
-        }
-        return;
-    }
+    if (workers.empty() && others.empty()) return;
     g.moveMarkerX = wx; g.moveMarkerY = wy;
     g.moveMarkerTimer = kMoveMarkerTime;
     if (const Unit* foe = FindEnemyAt(g, wx, wy)) {

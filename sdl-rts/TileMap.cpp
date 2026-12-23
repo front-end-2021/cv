@@ -10,6 +10,10 @@ bool TileMap::IsTerrainWalkable(int row, int col) const {
     const Tile t = data[static_cast<size_t>(row) * static_cast<size_t>(cols) + static_cast<size_t>(col)];
     return t != Tile::Water && t != Tile::Rock;
 }
+bool TileMap::IsWater(int row, int col) const {
+    if (row < 0 || row >= rows || col < 0 || col >= cols) return false;
+    return data[static_cast<size_t>(row) * static_cast<size_t>(cols) + static_cast<size_t>(col)] == Tile::Water;
+}
 bool TileMap::IsOccupied(int row, int col) const {
     if (occupied.empty() || row < 0 || row >= rows || col < 0 || col >= cols) return false;
     const size_t idx = static_cast<size_t>(row) * static_cast<size_t>(cols) + static_cast<size_t>(col);

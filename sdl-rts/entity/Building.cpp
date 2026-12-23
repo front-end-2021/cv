@@ -43,7 +43,6 @@ void Building::Render(SDL_Renderer* r, float camX, float camY, bool debug, Rende
     const bool isEnemy = (team == Team::Enemy);
     const Color body = isEnemy ? colors::building::kEnemyBody : colors::building::kPlayerBody;
     if (lod == RenderLod::Minimal) {
-        // Thu nhỏ hết cỡ: khối màu phe (nhạt nếu đang xây), viền trắng nếu đang chọn.
         SetDrawColor(r, complete ? body : body.WithAlpha(colors::building::kMinimalFoundationAlpha));
         SDL_RenderFillRect(r, &bodyRect);
         SetDrawColor(r, selected ? colors::kSelectOutline : body.Halved());
@@ -80,7 +79,7 @@ void Building::Render(SDL_Renderer* r, float camX, float camY, bool debug, Rende
         SetDrawColor(r, colors::building::kBuildProgress);
         SDL_RenderFillRect(r, &fill);
     }
-    if (!simple) { // chữ 8px bị thu quá nhỏ để đọc khi zoom nhỏ
+    if (!simple) {
         SetDrawColor(r, colors::building::kLabel);
         SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(label.size()) * 8.0f) * 0.5f, box.y + 8.0f, label.c_str());
     }

@@ -8,6 +8,7 @@
 #include <sstream>
 #include "DataParse.h"
 namespace {
+    using dataparse::ParseBool;
     using dataparse::ParseFloat;
     using dataparse::ParseInt;
     using dataparse::Trim;
@@ -47,6 +48,13 @@ namespace {
         if (key == "aggro")    return setFloat(t.aggroRange, 0.0f, false);
         if (key == "vision")   return setFloat(t.vision, 0.0f, false);
         if (key == "hitbox")   return setFloat(t.hitSize, 0.0f, true, kSquareSize);
+        if (key == "length")   return setFloat(t.length, 1.0f, false, 3.0f);
+        if (key == "naval") {
+            bool b = false;
+            if (!ParseBool(value, b)) return "gia tri cua 'naval' phai la 1/0 (hoac true/false)";
+            t.naval = b;
+            return "";
+        }
         if (key == "cost")       return setInt(t.cost, 0);
         if (key == "woodcost")   return setInt(t.woodCost, 0);
         if (key == "foodcost")   return setInt(t.foodCost, 0);
@@ -218,6 +226,23 @@ void UnitTypeTable::LoadBuiltInDefaults() {
     archer.woodCost = 30;
     archer.trainTime = 14.0f;
     types_.push_back(archer);
+    UnitType ship;
+    ship.name = "Warship";
+    ship.hpMax = 120;
+    ship.armor = 1;
+    ship.damage = 9;
+    ship.cooldown = 1.4f;
+    ship.range = archer.range - 32.0f;
+    ship.moveSpeed = 130.0f;
+    ship.aggroRange = 224.0f;
+    ship.vision = 352.0f;
+    ship.projectileSpeed = 510.0f;
+    ship.hitSize = kSquareSize;
+    ship.naval = true;
+    ship.length = 2.0f;
+    ship.woodCost = 100;
+    ship.trainTime = 20.0f;
+    types_.push_back(ship);
     auto animal = [](const char* name, int hp, int armor, int damage, float cooldown, float speed, float aggro,
         int food, Temper temper, std::uint8_t r, std::uint8_t g, std::uint8_t b) {
             UnitType t;

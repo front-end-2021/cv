@@ -1,7 +1,6 @@
 #include "game/Movement.h"
 #include <algorithm>
 #include <cmath>
-#include "Pathfinder.h"
 #include "game/PathService.h"
 namespace {
     constexpr float kStuckWindow = 0.5f;
@@ -29,11 +28,11 @@ namespace {
     constexpr float kTouchSlop = 0.25f;
     enum class StepResult { Full, Partial, None };
     StepResult StepTo(const TileMap& map, Unit& u, float nx, float ny) {
-        if (!map.CanBoxStandAt(u.x, u.y, kSquareSize)) { u.x = nx; u.y = ny; return StepResult::Full; }
-        if (map.CanBoxStandAt(nx, ny, kSquareSize)) { u.x = nx; u.y = ny; return StepResult::Full; }
+        if (!CanStandAt(map, u.naval, u.x, u.y)) { u.x = nx; u.y = ny; return StepResult::Full; }
+        if (CanStandAt(map, u.naval, nx, ny)) { u.x = nx; u.y = ny; return StepResult::Full; }
         bool moved = false;
-        if (nx != u.x && map.CanBoxStandAt(nx, u.y, kSquareSize)) { u.x = nx; moved = true; }
-        if (ny != u.y && map.CanBoxStandAt(u.x, ny, kSquareSize)) { u.y = ny; moved = true; }
+        if (nx != u.x && CanStandAt(map, u.naval, nx, u.y)) { u.x = nx; moved = true; }
+        if (ny != u.y && CanStandAt(map, u.naval, u.x, ny)) { u.y = ny; moved = true; }
         return moved ? StepResult::Partial : StepResult::None;
     }
     float UnitClearFraction(const GameState& g, const Unit& u, float dx, float dy, const Unit*& blocker) {
@@ -43,10 +42,12 @@ namespace {
         const float cx = u.HitCenterX(), cy = u.HitCenterY();
         float best = 1.0f;
         for (const Unit& o : g.units) {
-            if (&o == &u || !o.IsAlive()) continue;
+            if (&o == &u || !o.IsAlive() || o.naval != u.naval) continue;
             const float minDist = (u.hitSize + o.hitSize) * 0.5f;
-            const float px = cx - o.HitCenterX();
-            const float py = cy - o.HitCenterY();
+            const float hx = u.hullX + o.hullX, hy = u.hullY + o.hullY;
+            const float rx = cx - o.HitCenterX(), ry = cy - o.HitCenterY();
+            const float px = rx - std::clamp(rx, -hx, hx);
+            const float py = ry - std::clamp(ry, -hy, hy);
             if (std::abs(px) > minDist + std::abs(dx) + 1.0f || std::abs(py) > minDist + std::abs(dy) + 1.0f) continue;
             const float b = px * dx + py * dy;
             if (b >= 0.0f) continue;
@@ -66,12 +67,14 @@ namespace {
         const float cx = u.HitCenterX(), cy = u.HitCenterY();
         const float shiftX = u.x - ox, shiftY = u.y - oy;
         for (const Unit& o : g.units) {
-            if (&o == &u || !o.IsAlive()) continue;
+            if (&o == &u || !o.IsAlive() || o.naval != u.naval) continue;
             const float minDist = (u.hitSize + o.hitSize) * 0.5f;
             const float qx = o.HitCenterX(), qy = o.HitCenterY();
-            const float nowD = std::hypot(cx - qx, cy - qy);
+            const float hx = u.hullX + o.hullX, hy = u.hullY + o.hullY;
+            auto gap = [&](float dx, float dy) { return std::hypot(std::max(0.0f, std::abs(dx) - hx), std::max(0.0f, std::abs(dy) - hy)); };
+            const float nowD = gap(cx - qx, cy - qy);
             if (nowD >= minDist - kTouchSlop) continue;
-            const float beforeD = std::hypot(cx - shiftX - qx, cy - shiftY - qy);
+            const float beforeD = gap(cx - shiftX - qx, cy - shiftY - qy);
             if (nowD < beforeD - 1e-3f) return &o;
         }
         return nullptr;
@@ -287,7 +290,7 @@ void MoveUnitAlongPath(GameState& g, Unit& u, float dt) {
             if (u.path.size() > 1 && dist > budget && dist <= kWaypointReach) {
                 const Waypoint& next = *(u.path.begin() + 1);
                 const Unit* shortcutBlocker = nullptr;
-                if (Pathfinder::HasLineOfSight(g.map, u.x, u.y, next.x, next.y) &&
+                if (HasClearLine(g.map, u.naval, u.x, u.y, next.x, next.y) &&
                     (u.ghostTimer > 0.0f || UnitClearFraction(g, u, next.x - u.x, next.y - u.y, shortcutBlocker) >= 1.0f)) {
                     u.path.pop_front();
                     continue;

@@ -34,7 +34,7 @@ namespace {
         }
         return true;
     }
-    bool FindNearestStandable(const TileMap& map, float x, float y, Waypoint& out) {
+    bool FindNearestStandable(const TileMap& map, bool naval, float x, float y, Waypoint& out) {
         const float maxR = static_cast<float>(kEvictMaxRingTiles) * map.tileSize;
         float best = 1e30f;
         bool found = false;
@@ -42,7 +42,7 @@ namespace {
             for (float dx = -maxR; dx <= maxR; dx += kEvictStep) {
                 const float d2 = dx * dx + dy * dy;
                 if (d2 >= best || d2 > maxR * maxR) continue;
-                if (!map.CanBoxStandAt(x + dx, y + dy, kSquareSize)) continue;
+                if (!CanStandAt(map, naval, x + dx, y + dy)) continue;
                 best = d2;
                 out = { x + dx, y + dy };
                 found = true;
@@ -50,9 +50,29 @@ namespace {
         }
         return found;
     }
+    bool TouchesWaterAndLand(const TileMap& map, const BuildingType& type, int row, int col) {
+        bool water = false, land = false;
+        for (int r = row; r < row + type.height; ++r) {
+            for (int c = col; c < col + type.width; ++c) (map.IsWater(r, c) ? water : land) = true;
+        }
+        return water && land;
+    }
+    bool HasWalkableNeighbor(const TileMap& map, const BuildingType& type, int row, int col) {
+        for (int r = row - 1; r <= row + type.height; ++r) {
+            for (int c = col - 1; c <= col + type.width; ++c) {
+                const bool inside = r >= row && r < row + type.height && c >= col && c < col + type.width;
+                if (!inside && map.IsWalkableTile(r, c)) return true;
+            }
+        }
+        return false;
+    }
 }
 bool IsTileBuildable(const GameState& g, int row, int col) {
     return g.map.IsTerrainWalkable(row, col) && !g.map.IsOccupied(row, col);
+}
+bool IsTileBuildableFor(const GameState& g, const BuildingType& type, int row, int col) {
+    if (!type.shore) return IsTileBuildable(g, row, col);
+    return row >= 0 && col >= 0 && row < g.map.rows && col < g.map.cols && !g.map.IsOccupied(row, col);
 }
 PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, Team team, bool respectFog) {
     if (typeIndex < 0 || typeIndex >= g.buildingTypes.Count()) return PlaceResult::UnknownType;
@@ -69,11 +89,13 @@ PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, 
     bool occupied = false;
     for (int r = row; r < row + type.height; ++r) {
         for (int c = col; c < col + type.width; ++c) {
-            if (!g.map.IsTerrainWalkable(r, c)) return PlaceResult::BadTerrain;
+            if (!type.shore && !g.map.IsTerrainWalkable(r, c)) return PlaceResult::BadTerrain;
             if (g.map.IsOccupied(r, c)) occupied = true;
         }
     }
+    if (type.shore && !TouchesWaterAndLand(g.map, type, row, col)) return PlaceResult::NotOnShore;
     if (occupied) return PlaceResult::Occupied;
+    if (type.shore && !HasWalkableNeighbor(g.map, type, row, col)) return PlaceResult::NoLandAccess;
     const Footprint fp = Footprint::Make(row, col, type.width, type.height, g.map.tileSize);
     for (const auto& u : g.units) {
         if (!u.IsAlive() || u.team == team || !UnitTouchesFootprint(u, fp)) continue;
@@ -162,9 +184,9 @@ bool DestroyBuilding(GameState& g, EntityId buildingId) {
 }
 void EvictTrappedUnits(GameState& g) {
     for (auto& u : g.units) {
-        if (!u.IsAlive() || g.map.CanBoxStandAt(u.x, u.y, kSquareSize)) continue;
+        if (!u.IsAlive() || CanStandAt(g.map, u.naval, u.x, u.y)) continue;
         Waypoint p;
-        if (FindNearestStandable(g.map, u.x, u.y, p)) {
+        if (FindNearestStandable(g.map, u.naval, u.x, u.y, p)) {
             u.x = p.x;
             u.y = p.y;
             u.SnapPrevToCurrent();
@@ -216,6 +238,8 @@ const char* DescribePlaceResult(PlaceResult r) {
     case PlaceResult::NotEnoughWood: return "Not enough wood";
     case PlaceResult::MissingPrerequisite: return "Requires another building first";
     case PlaceResult::NeedsAge: return "Requires a later age";
+    case PlaceResult::NotOnShore: return "Must be built where water meets land";
+    case PlaceResult::NoLandAccess: return "Workers cannot reach this spot";
     }
     return "";
 }

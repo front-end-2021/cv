@@ -7,16 +7,17 @@
 #include "game/Construction.h"
 #include "game/Economy.h"
 #include "game/Fog.h"
+#include "game/PathService.h"
 #include "game/Wildlife.h"
 namespace {
-    bool IsSpotFree(const GameState& g, const Waypoint& p, const std::vector<Waypoint>& taken) {
-        if (!g.map.CanBoxStandAt(p.x, p.y, kSquareSize)) return false;
+    bool IsSpotFree(const GameState& g, bool naval, const Waypoint& p, const std::vector<Waypoint>& taken) {
+        if (!CanStandAt(g.map, naval, p.x, p.y)) return false;
         for (const auto& t : taken) {
             if (std::hypot(t.x - p.x, t.y - p.y) < kSquareSize) return false;
         }
         return true;
     }
-    bool FindNearestFreeSpot(const GameState& g, float wx, float wy,
+    bool FindNearestFreeSpot(const GameState& g, bool naval, float wx, float wy,
         const std::vector<Waypoint>& taken, Waypoint& out) {
         float best = 1e18f;
         bool found = false;
@@ -24,7 +25,7 @@ namespace {
             for (int col = 0; col < g.map.cols; ++col) {
                 const Waypoint c{ (static_cast<float>(col) + 0.5f) * g.map.tileSize,
                                   (static_cast<float>(row) + 0.5f) * g.map.tileSize };
-                if (!IsSpotFree(g, c, taken)) continue;
+                if (!IsSpotFree(g, naval, c, taken)) continue;
                 const float d = (c.x - wx) * (c.x - wx) + (c.y - wy) * (c.y - wy);
                 if (d < best) { best = d; out = c; found = true; }
             }
@@ -42,7 +43,7 @@ namespace {
 }
 void InitializeWorld(GameState& g) {
     if (g.unitTypes.Empty()) g.unitTypes.LoadBuiltInDefaults();
-    g.camera.zoom = 1.0f; // ván mới luôn bắt đầu ở 100%
+    g.camera.zoom = 1.0f;
     g.camera.x = 0.0f;
     g.camera.y = 0.0f - g.camera.topInset;
     g.selection = SelectionBox{};
@@ -116,11 +117,13 @@ void InitializeWorld(GameState& g) {
     std::vector<Waypoint> placed;
     auto spawnUnit = [&](const SpawnPoint& sp, Team team) {
         Waypoint pos = sp.pos;
-        if (!IsSpotFree(g, pos, placed) && !FindNearestFreeSpot(g, sp.pos.x, sp.pos.y, placed, pos)) {
+        const int typeIndex = ResolveTypeIndex(g, sp.unitType, team);
+        const bool naval = g.unitTypes.Get(typeIndex).naval;
+        if (!IsSpotFree(g, naval, pos, placed) && !FindNearestFreeSpot(g, naval, sp.pos.x, sp.pos.y, placed, pos)) {
             SDL_Log("Khong tim duoc cho dat mot don vi.");
         }
         placed.push_back(pos);
-        Unit& u = g.AddUnit(pos.x, pos.y, team, ResolveTypeIndex(g, sp.unitType, team));
+        Unit& u = g.AddUnit(pos.x, pos.y, team, typeIndex);
         if (team != Team::Player && !IsDefenderAnimal(u)) {
             u.hasHome = true;
             u.home = pos;

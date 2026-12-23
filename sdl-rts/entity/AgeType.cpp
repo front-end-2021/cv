@@ -52,7 +52,6 @@ namespace {
         }
         return "khoa khong ro: '" + key + "'";
     }
-    // "[Age2]" -> 2; 0 nếu sai dạng.
     int ParseHeader(const std::string& name) {
         if (name.size() < 4 || name.compare(0, 3, "Age") != 0) return 0;
         int n = 0;

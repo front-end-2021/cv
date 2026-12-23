@@ -3,8 +3,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
+#include "Color.h"
 #include "TileMap.h"
 #include "game/Ai.h"
 #include "game/Alerts.h"
@@ -110,7 +112,7 @@ namespace {
         const double d[2] = { p1[0] - p0[0], p1[1] - p0[1] };
         const double length = std::hypot(d[0], d[1]);
         const int sc = static_cast<int>(std::floor(p0[0])), sr = static_cast<int>(std::floor(p0[1]));
-        if (std::abs(tr - sr) <= 1 && std::abs(tc - sc) <= 1) return 1;  // luôn thấy 1 ô quanh
+        if (std::abs(tr - sr) <= 1 && std::abs(tc - sc) <= 1) return 1;
         int verdict = 1;
         for (const auto& b : blockers) {
             if ((b.row == sr && b.col == sc) || (b.row == tr && b.col == tc)) continue;
@@ -973,6 +975,104 @@ TEST(FogStress, RandomScenariosMatchTheBruteForceOracle) {
             }
         }
     }
+}
+
+TEST(FogRender, CarcassFoodNumberIsOnlyDrawnWhereThePlayerCanSee) {
+    GameState g = MakeGame();
+    const EntityId scout = SpawnAt(g, Center(4, 4), Team::Player);
+    const EntityId carcass = g.AddCarcass(4, 6, 100, 0.0f).id;
+    EnableFog(g);
+    SDL_Surface* surface = SDL_CreateSurface(1280, 720, SDL_PIXELFORMAT_ARGB8888);
+    ASSERT_TRUE(surface != nullptr);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(surface);
+    ASSERT_TRUE(r != nullptr);
+    auto pixels = [&](int amount) {
+        ResourceNode& n = *g.FindResource(carcass);
+        n.amount = n.maxAmount = amount;
+        RenderGame(r, g, 1280, 720);
+        const auto* p = static_cast<const std::uint8_t*>(surface->pixels);
+        return std::vector<std::uint8_t>(p, p + static_cast<size_t>(surface->pitch) * static_cast<size_t>(surface->h));
+    };
+    ASSERT_TRUE(IsTileVisible(g, 4, 6));
+    EXPECT_TRUE(pixels(100) != pixels(57)) << "đang thấy thì phải có số";
+    Teleport(U(g, scout), Center(14, 22));
+    UpdateFog(g);
+    ASSERT_EQ(FogAtTile(g, 4, 6), FogState::Explored);
+    EXPECT_TRUE(pixels(100) == pixels(57)) << "trong sương mù không được lộ số";
+    SDL_DestroyRenderer(r);
+    SDL_DestroySurface(surface);
+}
+
+TEST(FogRender, CarcassFoodNumberKeepsItsSizeAtEveryZoom) {
+    GameState g = MakeGame();
+    SpawnAt(g, Center(4, 4), Team::Player);
+    const EntityId carcass = g.AddCarcass(4, 6, 100, 0.0f).id;
+    EnableFog(g);
+    SDL_Surface* surface = SDL_CreateSurface(1280, 720, SDL_PIXELFORMAT_ARGB8888);
+    ASSERT_TRUE(surface != nullptr);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(surface);
+    ASSERT_TRUE(r != nullptr);
+    auto pixels = [&](int amount) {
+        ResourceNode& n = *g.FindResource(carcass);
+        n.amount = n.maxAmount = amount;
+        RenderGame(r, g, 1280, 720);
+        const auto* p = static_cast<const std::uint8_t*>(surface->pixels);
+        return std::vector<std::uint8_t>(p, p + static_cast<size_t>(surface->pitch) * static_cast<size_t>(surface->h));
+    };
+    for (const float zoom : { Camera::kMinZoom, 0.6f, 1.0f, Camera::kMaxZoom }) {
+        g.camera.zoom = zoom;
+        g.camera.x = 6.0f * kTile - 600.0f / zoom;
+        g.camera.y = 4.0f * kTile - 300.0f / zoom;
+        const auto a = pixels(111), b = pixels(888);
+        int minX = 1280, minY = 720, maxX = -1, maxY = -1;
+        for (int y = 0; y < 720; ++y) {
+            for (int x = 0; x < 1280; ++x) {
+                const size_t i = static_cast<size_t>(y) * static_cast<size_t>(surface->pitch) + static_cast<size_t>(x) * 4u;
+                if (std::equal(a.begin() + static_cast<std::ptrdiff_t>(i), a.begin() + static_cast<std::ptrdiff_t>(i + 4), b.begin() + static_cast<std::ptrdiff_t>(i))) continue;
+                minX = std::min(minX, x); maxX = std::max(maxX, x);
+                minY = std::min(minY, y); maxY = std::max(maxY, y);
+            }
+        }
+        ASSERT_GE(maxX, 0) << "không thấy số ở zoom " << zoom;
+        EXPECT_GT(maxX - minX + 1, 16) << "zoom " << zoom;
+        EXPECT_LE(maxX - minX + 1, 24) << "zoom " << zoom;
+        EXPECT_GE(maxY - minY + 1, 5) << "zoom " << zoom;
+        EXPECT_LE(maxY - minY + 1, 8) << "zoom " << zoom;
+        if (const char* dir = std::getenv("FOG_RENDER_DUMP")) SDL_SaveBMP(surface, (std::string(dir) + "/zoom" + std::to_string(static_cast<int>(zoom * 100.0f)) + ".bmp").c_str());
+    }
+    SDL_DestroyRenderer(r);
+    SDL_DestroySurface(surface);
+}
+
+TEST(ShipRender, DrawsInEveryDirectionAndZoom) {
+    GameState g = MakeGame();
+    for (Tile& t : g.map.data) t = Tile::Water;
+    const int type = g.unitTypes.IndexOf("Warship");
+    const float dx[4] = { 0.0f, 0.0f, -60.0f, 60.0f }, dy[4] = { 60.0f, -60.0f, 0.0f, 0.0f };
+    for (int i = 0; i < 4; ++i) {
+        Unit& u = g.AddUnit(200.0f + 180.0f * static_cast<float>(i), 300.0f, i == 1 ? Team::Enemy : Team::Player, type);
+        u.AggroRange = 0.0f;
+        u.selected = i == 0;
+        OrderMoveTo(g, u, u.x + dx[i], u.y + dy[i]);
+    }
+    for (int i = 0; i < 40; ++i) StepSimulation(g, kTickDt);
+    SDL_Surface* surface = SDL_CreateSurface(1280, 720, SDL_PIXELFORMAT_ARGB8888);
+    ASSERT_TRUE(surface != nullptr);
+    SDL_Renderer* r = SDL_CreateSoftwareRenderer(surface);
+    ASSERT_TRUE(r != nullptr);
+    for (const float zoom : { 0.4f, 0.7f, 1.0f }) {
+        g.camera.zoom = zoom;
+        RenderGame(r, g, 1280, 720);
+        const Unit& u = g.units[0];
+        const Color expected = zoom < kLodMinimalZoom ? colors::unit::kPlayerBody : colors::unit::kShipHull;
+        const float along = zoom < kLodMinimalZoom ? 0.0f : 20.0f;
+        Uint8 red = 0, green = 0, blue = 0, alpha = 0;
+        ASSERT_TRUE(SDL_ReadSurfacePixel(surface, static_cast<int>((u.x - 15.0f) * zoom), static_cast<int>((u.y - along) * zoom), &red, &green, &blue, &alpha));
+        EXPECT_EQ(static_cast<int>(red), static_cast<int>(expected.r)) << zoom;
+        if (const char* dir = std::getenv("FOG_RENDER_DUMP")) SDL_SaveBMP(surface, (std::string(dir) + "/ship" + std::to_string(static_cast<int>(zoom * 100.0f)) + ".bmp").c_str());
+    }
+    SDL_DestroyRenderer(r);
+    SDL_DestroySurface(surface);
 }
 
 TEST(FogStress, SimulationRunsKeepEveryLivingPlayerUnitVisible) {

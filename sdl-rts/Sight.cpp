@@ -14,7 +14,6 @@ namespace sight {
         int row = static_cast<int>(std::floor(ay));
         const int endCol = static_cast<int>(std::floor(bx));
         const int endRow = static_cast<int>(std::floor(by));
-        // Cả ô chéo giữa hai cây, đá chéo sát nhau.
         if (std::abs(endCol - col) <= 1 && std::abs(endRow - row) <= 1) return true;
         const float dx = bx - ax, dy = by - ay;
         const int stepC = dx > 0.0f ? 1 : (dx < 0.0f ? -1 : 0);

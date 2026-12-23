@@ -452,6 +452,7 @@ TEST(BuildingData, ShippedDataFilesAreConsistent) {
         EXPECT_EQ(buildings.Get(idx).supply, b.supply) << b.name;
         EXPECT_EQ(buildings.Get(idx).woodCost, b.woodCost) << b.name;
         EXPECT_EQ(buildings.Get(idx).accepts, b.accepts) << b.name;
+        EXPECT_EQ(buildings.Get(idx).shore, b.shore) << b.name;
         EXPECT_EQ(buildings.Get(idx).prerequisites, b.prerequisites) << b.name;
         EXPECT_EQ(buildings.Get(idx).DisplayName(), b.DisplayName()) << b.name;
         EXPECT_EQ(idx, builtin.IndexOf(b.name)) << "cùng thứ tự để phím tắt khớp: " << b.name;
@@ -662,6 +663,170 @@ TEST(WorldInit, Map03IsPlayable) {
     RunSeconds(g, 60.0f);
     EXPECT_GT(g.Gold(Team::Player), before + 100);
     EXPECT_EQ(UnitsInsideWalls(g), 0);
+}
+
+TEST(Dock, NeedsBothWaterAndLandUnderIt) {
+    GameState g = MakeGame(MakeMap({
+        "....~~~~",
+        "....~~~~",
+        "....~~~~",
+        "....~~~~",
+        "....####" }));
+    const int dock = BuildIdx(g, "Dock");
+    ASSERT_GE(dock, 0);
+    EXPECT_EQ(CheckPlacement(g, dock, 1, 3, Team::Player), PlaceResult::Ok);
+    EXPECT_EQ(CheckPlacement(g, dock, 1, 1, Team::Player), PlaceResult::NotOnShore);
+    EXPECT_EQ(CheckPlacement(g, dock, 1, 2, Team::Player), PlaceResult::NotOnShore);
+    EXPECT_EQ(CheckPlacement(g, dock, 1, 5, Team::Player), PlaceResult::NotOnShore);
+    EXPECT_EQ(CheckPlacement(g, dock, 0, 7, Team::Player), PlaceResult::OutOfMap);
+    EXPECT_EQ(CheckPlacement(g, BuildIdx(g, "StoragePit"), 1, 3, Team::Player), PlaceResult::BadTerrain);
+    Prebuilt(g, "Dock", 1, 3);
+    EXPECT_EQ(CheckPlacement(g, dock, 2, 3, Team::Player), PlaceResult::Occupied);
+    EXPECT_TRUE(OccupancyConsistent(g));
+}
+
+TEST(Dock, MountainCountsAsLandButWorkersMustBeAbleToReachIt) {
+    GameState g = MakeGame(MakeMap({
+        "..##~~~~",
+        "..##~~~~",
+        "...#~~~~",
+        "..######",
+        "..######" }));
+    const int dock = BuildIdx(g, "Dock");
+    EXPECT_EQ(CheckPlacement(g, dock, 1, 3, Team::Player), PlaceResult::Ok);
+    EXPECT_EQ(CheckPlacement(g, dock, 2, 6, Team::Player), PlaceResult::NoLandAccess);
+    EXPECT_EQ(CheckPlacement(g, dock, 3, 4, Team::Player), PlaceResult::NotOnShore);
+}
+
+TEST(Dock, AWorkerBuildsItFromTheLandSideAndDestroyingItRestoresTheTiles) {
+    const std::vector<std::vector<std::string>> maps = {
+        { "......~~~~", "......~~~~", "......~~~~", "......~~~~", "......~~~~" },
+        { ".....#~~~~", ".....#~~~~", ".....#~~~~", ".....#~~~~", ".....#~~~~" } };
+    for (const auto& rows : maps) {
+        GameState g = MakeGame(MakeMap(rows));
+        g.Wood(Team::Player) = 100;
+        Unit& w = AddUnit(g, Team::Player, Center(2, 1), "Worker");
+        w.selected = true;
+        PlaceResult r = PlaceResult::Ok;
+        ASSERT_TRUE(IssueBuildOrder(g, BuildIdx(g, "Dock"), 1, 5, &r)) << DescribePlaceResult(r);
+        EXPECT_EQ(g.Wood(Team::Player), 0);
+        const EntityId id = g.buildings.back().id;
+        EXPECT_GE(RunUntil(g, 60.0f, [&] { return g.FindBuilding(id)->complete; }), 0.0f);
+        EXPECT_EQ(UnitsInsideWalls(g), 0);
+        ASSERT_TRUE(DestroyBuilding(g, id));
+        EXPECT_TRUE(OccupancyConsistent(g));
+        EXPECT_FALSE(g.map.IsWalkableTile(1, 6));
+        EXPECT_EQ(g.map.IsWalkableTile(1, 5), rows[1][5] == '.');
+    }
+}
+
+namespace {
+    bool OnWater(const GameState& g, const Unit& u) {
+        return g.map.IsNavigableTile(static_cast<int>(std::floor(u.y / 64.0f)), static_cast<int>(std::floor(u.x / 64.0f)));
+    }
+}
+
+TEST(Warship, IsOneByTwoAndShootsHalfATileShorterThanTheArcher) {
+    UnitTypeTable builtin, file;
+    builtin.LoadBuiltInDefaults();
+    const std::string path = FindDataFile("Data/units.txt");
+    ASSERT_FALSE(path.empty());
+    std::string err;
+    ASSERT_TRUE(file.LoadFromFile(path, &err)) << err;
+    for (const UnitTypeTable* t : { &builtin, &file }) {
+        ASSERT_GE(t->IndexOf("Warship"), 0);
+        const UnitType& ship = t->Get(t->IndexOf("Warship"));
+        EXPECT_EQ(ship.range, t->Get(t->IndexOf("Archer")).range - 32.0f);
+        EXPECT_TRUE(ship.naval);
+        EXPECT_EQ(ship.length, 2.0f);
+        EXPECT_GT(ship.projectileSpeed, 0.0f);
+        EXPECT_EQ(ship.woodCost, 100);
+    }
+}
+
+TEST(Warship, TheDockTrainsItOntoWater) {
+    GameState g = MakeGame(MakeMap({ "...~~~~~", "...~~~~~", "...~~~~~", "...~~~~~", "...~~~~~" }));
+    Prebuilt(g, "House", 0, 0);
+    Building& dock = Prebuilt(g, "Dock", 1, 2);
+    g.Wood(Team::Player) = 300;
+    dock.selected = true;
+    for (int i = 0; i < 3; ++i) EXPECT_TRUE(HandleTrainHotkey(g, 'a'));
+    EXPECT_EQ(g.Wood(Team::Player), 0);
+    RunSeconds(g, 65.0f);
+    ASSERT_EQ(g.units.size(), 3u);
+    for (const auto& u : g.units) { EXPECT_TRUE(u.naval); EXPECT_TRUE(OnWater(g, u)); }
+}
+
+TEST(Warship, CannotBeOrderedWhenNoWaterIsLeftNextToTheDock) {
+    GameState g = MakeGame(MakeMap({ "......", "..~...", "......", "......" }));
+    Prebuilt(g, "House", 3, 5);
+    const EntityId dock = Prebuilt(g, "Dock", 1, 2).id;
+    g.Wood(Team::Player) = 300;
+    EXPECT_EQ(EnqueueUnit(g, dock, UnitIdx(g, "Warship")), EnqueueResult::NoWater);
+    EXPECT_EQ(g.Wood(Team::Player), 300);
+}
+
+TEST(Warship, SailsAroundLandAndStopsAtTheShore) {
+    GameState g = MakeGame(MakeMap({
+        "~~~~~~~~~~..",
+        "~~~~~~~~~~..",
+        "....####~~..",
+        "....####~~..",
+        "~~~~~~~~~~..",
+        "~~~~~~~~~~.." }));
+    const EntityId id = AddUnit(g, Team::Player, Center(0, 1), "Warship").id;
+    auto sail = [&](Waypoint goal) {
+        OrderMoveTo(g, *g.FindUnit(id), goal.x, goal.y);
+        for (int i = 0; i < 30 * 40; ++i) {
+            StepSimulation(g, kTickDt);
+            ASSERT_TRUE(OnWater(g, *g.FindUnit(id)));
+            if (!g.FindUnit(id)->hasMoveGoal && !g.FindUnit(id)->pathPending) break;
+        }
+    };
+    sail(Center(5, 1));
+    EXPECT_NEAR(g.FindUnit(id)->x, Center(5, 1).x, 6.0f);
+    EXPECT_NEAR(g.FindUnit(id)->y, Center(5, 1).y, 6.0f);
+    sail(Center(4, 11));
+    EXPECT_NEAR(g.FindUnit(id)->x, Center(4, 9).x, 6.0f);
+    EXPECT_NEAR(g.FindUnit(id)->y, Center(4, 9).y, 6.0f);
+}
+
+TEST(Warship, MixedGroupsSplitBetweenLandAndWater) {
+    GameState g = MakeGame(MakeMap(std::vector<std::string>(12, "..........~~~~~~~~~~")));
+    for (int i = 0; i < 5; ++i) {
+        AddUnit(g, Team::Player, Center(1 + i, 2), "Soldier").selected = true;
+        AddUnit(g, Team::Player, Center(1 + 2 * i, 17), "Warship").selected = true;
+    }
+    IssueSmartOrder(g, Center(6, 10).x, Center(6, 10).y);
+    RunSeconds(g, 25.0f);
+    for (const auto& u : g.units) {
+        EXPECT_EQ(OnWater(g, u), u.naval);
+        EXPECT_FALSE(u.hasMoveGoal);
+        EXPECT_LT(std::abs(u.x - Center(6, 10).x), 6.0f * 64.0f);
+        for (const auto& o : g.units) if (o.id < u.id && o.naval && u.naval) EXPECT_GT(u.HitGapTo(o), -8.0f) << u.id << " " << o.id;
+    }
+}
+
+TEST(Warship, HullLengthCountsForRangeSelectionAndHits) {
+    GameState g = MakeGame(MakeMap(std::vector<std::string>(12, ".....~~~~~~~")));
+    Unit& made = AddUnit(g, Team::Player, Center(5, 6), "Warship");
+    const EntityId ship = made.id;
+    EXPECT_EQ(made.BodyRect(0, 0).w, 40.0f);
+    EXPECT_EQ(made.BodyRect(0, 0).h, 80.0f);
+    Unit& foe = AddUnit(g, Team::Enemy, { Center(5, 6).x, Center(5, 6).y + 200.0f }, "Grunt");
+    foe.AggroRange = 0.0f;
+    EXPECT_NEAR(g.FindUnit(ship)->HitGapTo(foe), 200.0f + 8.0f - 20.0f - 20.0f - 12.0f, 0.1f);
+    EXPECT_TRUE(PointHitsEntity(*g.FindUnit(ship), Center(5, 6).x, Center(5, 6).y + 38.0f));
+    EXPECT_FALSE(PointHitsEntity(*g.FindUnit(ship), Center(5, 6).x + 38.0f, Center(5, 6).y));
+    g.units.back().x = Center(5, 3).x;
+    g.units.back().y = Center(5, 3).y;
+    const EntityId foeId = g.units.back().id;
+    g.FindUnit(ship)->OrderAttack(foeId);
+    const int hp = g.units.back().HpValue;
+    RunSeconds(g, 8.0f);
+    const Unit* hit = g.FindUnit(foeId);
+    EXPECT_TRUE(!hit || hit->HpValue < hp);
+    EXPECT_TRUE(OnWater(g, *g.FindUnit(ship)));
 }
 
 TEST(Desert, IsWalkableAndBuildableLikeGrass) {

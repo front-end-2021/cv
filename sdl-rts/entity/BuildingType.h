@@ -15,13 +15,13 @@ struct BuildingType {
     int   woodCost = 0;
     float buildTime = 30.0f;
     int   supply = 0;
-    unsigned accepts = 0; // các loại hàng (kCargo*) nhận ở kho; 0 = không phải kho
+    unsigned accepts = 0;
     std::vector<std::string> produces;
     std::vector<std::string> prerequisites;
-    // Cần thêm khi đã có (kể cả móng) ít nhất một công trình loại này (Townhall thứ hai cần GovernmentCenter)
     std::vector<std::string> extraPrerequisites;
     int   age = 1;
-    bool  ageUp = false;  // lên đời ở nhà chính
+    bool  ageUp = false;
+    bool  shore = false;
     bool IsDropoff() const { return accepts != 0; }
     const std::string& DisplayName() const { return title.empty() ? name : title; }
 };

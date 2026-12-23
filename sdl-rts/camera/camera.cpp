@@ -53,7 +53,6 @@ void Camera::UpdateCamera(const Input& in, float dt, int windowW, int windowH, f
     dx = std::clamp(dx, -step, step);
     dy = std::clamp(dy, -step, step);
     Utils::NormalizeDirection(dx, dy);
-    // Tốc độ tính theo pixel màn hình nên khi thu nhỏ, camera đi được xa hơn trên bản đồ.
     const float speed = std::max(0.0f, scrollSpeed) / zoom;
     ClampCamera(x + dx * speed * dt, y + dy * speed * dt, windowW, windowH, worldW, worldH);
 }

@@ -31,7 +31,9 @@ enum class PlaceResult {
     Unexplored,
     NotEnoughWood,
     MissingPrerequisite,
-    NeedsAge
+    NeedsAge,
+    NotOnShore,
+    NoLandAccess
 };
 struct PlacementMode {
     bool active = false;
@@ -101,7 +103,6 @@ struct GameState {
     bool settingsOpen = false;
     float scrollSpeed = kDefaultScrollSpeed;
     bool scrollSpeedDragging = false;
-    // Đếm FPS trong mỗi kFpsWindow giây (đo bằng thời gian thật, chưa bị chặn kMaxFrameDt).
     float fps = 0.0f;
     float fpsTimer = 0.0f;
     int fpsFrames = 0;

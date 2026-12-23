@@ -13,7 +13,6 @@
 #include "../Color.h"
 
 namespace {
-    // Khung ô đang nằm trong vùng nhìn (viewW/viewH tính theo pixel thế giới, đã chia cho zoom).
     struct TileRange { int firstCol, firstRow, lastCol, lastRow; };
     TileRange VisibleTiles(const GameState& g, float camX, float camY, float viewW, float viewH) {
         const float ts = g.map.tileSize;
@@ -43,8 +42,6 @@ namespace {
             int col = v.firstCol;
             while (col <= v.lastCol) {
                 const Tile t = TileAt(g, row, col);
-                // Gộp các ô liền nhau cùng loại thành một hình chữ nhật (ít lệnh vẽ hơn khi thu nhỏ).
-                // Chế độ debug vẫn vẽ từng ô để có lưới.
                 int end = col + 1;
                 if (!g.debugMode) while (end <= v.lastCol && TileAt(g, row, end) == t) ++end;
                 const SDL_FRect run = {
@@ -112,7 +109,6 @@ namespace {
         drawOrder.reserve(g.units.size());
         for (const auto& p : g.units) {
             if (p.IsGone()) continue;
-            // Bỏ lính nằm ngoài vùng nhìn (chừa thêm chỗ cho thanh máu, vũ khí và chữ debug).
             const float margin = p.squareSize + 32.0f;
             const float px = p.RenderX(alpha), py = p.RenderY(alpha);
             if (px < camX - margin || px > camX + viewW + margin || py < camY - margin || py > camY + viewH + margin) continue;
@@ -127,12 +123,11 @@ namespace {
     void RenderInspectHealthBar(SDL_Renderer* r, const GameState& g, float camX, float camY) {
         const Unit* u = InspectedUnit(g);
         if (!u) return;
-        const float half = u->squareSize * 0.5f;
-        const SDL_FRect rc = { u->RenderX(g.renderAlpha) - half - camX, u->RenderY(g.renderAlpha) - half - camY, u->squareSize, u->squareSize };
+        const SDL_FRect rc = u->BodyRect(u->RenderX(g.renderAlpha) - camX, u->RenderY(g.renderAlpha) - camY);
         u->RenderHealthBar(r, rc, true);
     }
     void RenderProjectiles(SDL_Renderer* r, const GameState& g, float camX, float camY, RenderLod lod) {
-        if (lod == RenderLod::Minimal) return; // mũi tên quá nhỏ để thấy khi thu nhỏ hết cỡ
+        if (lod == RenderLod::Minimal) return;
         const float alpha = g.renderAlpha;
         for (const auto& p : g.projectiles) {
             const float px = p.RenderX(alpha);
@@ -187,7 +182,17 @@ namespace {
             }
         }
     }
-    // Vẽ ở tọa độ MÀN HÌNH (render scale = 1) để vòng loe / mũi tên giữ nguyên cỡ khi zoom.
+    void RenderCarcassAmounts(SDL_Renderer* r, const GameState& g, float camX, float camY, float viewW, float viewH, float zoom, RenderLod lod) {
+        for (const auto& n : g.resources) {
+            if (!n.carcass || n.Depleted() || !FootprintInView(n.fp, camX, camY, viewW, viewH) || !IsFootprintVisible(g, n.fp)) continue;
+            const std::string text = std::to_string(n.amount);
+            const float textW = static_cast<float>(text.size() * SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
+            const float bodyTop = n.fp.top + (lod == RenderLod::Minimal ? 3.0f : (n.fp.bottom - n.fp.top) * 0.41f);
+            SetDrawColor(r, colors::resource::kCarcassText);
+            SDL_RenderDebugText(r, std::round((n.fp.CenterX() - camX) * zoom - textW * 0.5f),
+                std::round((bodyTop - camY) * zoom - SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE - 3.0f), text.c_str());
+        }
+    }
     void RenderAlertMarkers(SDL_Renderer* r, const GameState& g, float camX, float camY, float zoom, int windowW, int windowH) {
         const float viewW = static_cast<float>(windowW);
         const float top = g.camera.topInset;
@@ -225,19 +230,6 @@ namespace {
             }
         }
     }
-    void RenderRallyPoints(SDL_Renderer* r, const GameState& g, float camX, float camY) {
-        for (const auto& b : g.buildings) {
-            if (!b.selected || !b.hasRally) continue;
-            const float fx = b.rally.x - camX;
-            const float fy = b.rally.y - camY;
-            SetDrawColor(r, colors::world::kRallyLine);
-            SDL_RenderLine(r, b.x - camX, b.y - camY, fx, fy);
-            SDL_FRect flag = { fx - 1.0f, fy - 16.0f, 12.0f, 8.0f };
-            SDL_RenderLine(r, fx, fy, fx, fy - 16.0f);
-            SetDrawColor(r, colors::world::kRallyFlag);
-            SDL_RenderFillRect(r, &flag);
-        }
-    }
     void RenderPlacementGhost(SDL_Renderer* r, const GameState& g, float camX, float camY) {
         const PlacementMode& p = g.placement;
         if (!p.active || p.buildingType < 0 || p.buildingType >= g.buildingTypes.Count()) return;
@@ -246,7 +238,7 @@ namespace {
         for (int row = p.row; row < p.row + type.height; ++row) {
             for (int col = p.col; col < p.col + type.width; ++col) {
                 const SDL_FRect cell = { static_cast<float>(col) * ts - camX, static_cast<float>(row) * ts - camY, ts, ts };
-                if (IsTileBuildable(g, row, col) && IsTileExplored(g, row, col)) SetDrawColor(r, colors::world::kPlaceOkCell);
+                if (IsTileBuildableFor(g, type, row, col) && IsTileExplored(g, row, col)) SetDrawColor(r, colors::world::kPlaceOkCell);
                 else                              SetDrawColor(r, colors::world::kPlaceBadCell);
                 SDL_RenderFillRect(r, &cell);
             }
@@ -327,12 +319,10 @@ void RenderGame(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     SDL_RenderClear(r);
     const float zoom = (g.camera.zoom > 0.0f && std::isfinite(g.camera.zoom)) ? g.camera.zoom : 1.0f;
     const RenderLod lod = LodForZoom(zoom);
-    // Làm tròn camera theo pixel MÀN HÌNH để hình không rung khi cuộn ở zoom lẻ.
     const float camX = std::floor(g.camera.x * zoom) / zoom;
     const float camY = std::floor(g.camera.y * zoom) / zoom;
     const float viewW = static_cast<float>(windowW) / zoom;
     const float viewH = static_cast<float>(windowH) / zoom;
-    // Lớp thế giới: vẽ bằng tọa độ thế giới - camera, SDL nhân với zoom.
     SDL_SetRenderScale(r, zoom, zoom);
     RenderTiles(r, g, camX, camY, viewW, viewH);
     RenderResources(r, g, camX, camY, viewW, viewH, lod);
@@ -343,12 +333,11 @@ void RenderGame(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     RenderProjectiles(r, g, camX, camY, lod);
     RenderFog(r, g, camX, camY, viewW, viewH);
     RenderMoveMarker(r, g, camX, camY);
-    RenderRallyPoints(r, g, camX, camY);
     RenderAttackMoveMarkers(r, g, camX, camY);
     RenderPlacementGhost(r, g, camX, camY);
     RenderSelectionBox(r, g, camX, camY);
-    // Lớp màn hình: HUD, con trỏ, cảnh báo luôn giữ cỡ thật.
     SDL_SetRenderScale(r, 1.0f, 1.0f);
+    RenderCarcassAmounts(r, g, camX, camY, viewW, viewH, zoom, lod);
     RenderAlertMarkers(r, g, camX, camY, zoom, windowW, windowH);
     if (g.attackMoveArmed) RenderAttackMoveCursor(r);
     RenderHud(r, g, windowW, windowH);

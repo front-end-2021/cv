@@ -11,6 +11,7 @@ Unit* FindNearestFoe(GameState& g, const Unit& self, float radius, EntityId igno
     for (auto& o : g.units) {
         if (!o.IsAlive() || o.id == ignore || !IsPrey(self, o)) continue;
         if (self.team == Team::Player && !IsUnitVisibleToPlayer(g, o)) continue;
+        if (self.naval != o.naval && !self.IsRanged() && !self.InAttackRange(o)) continue;
         const float d = self.DistanceTo(o);
         if (d > bestDist) continue;
         if (self.team != Team::Player && !sight::HasSightLine(g.map, self.x, self.y, o.x, o.y)) continue;
@@ -40,12 +41,12 @@ namespace {
     }
 }
 namespace {
-    bool StraightLineWalkable(const TileMap& map, float x0, float y0, float x1, float y1) {
+    bool StraightLineWalkable(const TileMap& map, bool naval, float x0, float y0, float x1, float y1) {
         const float len = std::hypot(x1 - x0, y1 - y0);
         const int steps = std::max(1, static_cast<int>(std::ceil(len / 8.0f)));
         for (int i = 1; i <= steps; ++i) {
             const float t = static_cast<float>(i) / static_cast<float>(steps);
-            if (!map.CanBoxStandAt(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, kSquareSize)) return false;
+            if (!CanStandAt(map, naval, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false;
         }
         return true;
     }
@@ -83,7 +84,7 @@ void UpdateKiting(GameState& g, Unit& u, const Unit* target) {
         const float dx = ax * c - ay * s, dy = ax * s + ay * c;
         const float nx = u.x + dx * kKiteStep * f, ny = u.y + dy * kKiteStep * f;
         if (std::hypot(target->HitCenterX() - nx, target->HitCenterY() - (ny + footDy)) > reach) continue;
-        if (!StraightLineWalkable(g.map, u.x, u.y, nx, ny)) continue;
+        if (!StraightLineWalkable(g.map, u.naval, u.x, u.y, nx, ny)) continue;
         u.CancelPathRequest();
         u.path.assign(std::vector<Waypoint>{ { nx, ny } });
         u.ResetProgressMonitor();

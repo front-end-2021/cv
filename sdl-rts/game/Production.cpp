@@ -3,12 +3,20 @@
 #include <cmath>
 #include "game/Economy.h"
 #include "game/PathService.h"
-#include "game/Work.h"
 namespace {
-    bool FindSpawnSpot(const GameState& g, const Building& b, Waypoint& out) {
+    bool TouchesWater(const TileMap& map, const Footprint& fp) {
+        for (int r = fp.row - 1; r <= fp.row + fp.h; ++r) {
+            for (int c = fp.col - 1; c <= fp.col + fp.w; ++c) {
+                const bool inside = r >= fp.row && r < fp.row + fp.h && c >= fp.col && c < fp.col + fp.w;
+                if (!inside && map.IsWater(r, c)) return true;
+            }
+        }
+        return false;
+    }
+    bool FindSpawnSpot(const GameState& g, const Building& b, const UnitType& type, Waypoint& out) {
+        const float hull = (type.length - 1.0f) * kSquareSize * 0.5f;
         const float ts = g.map.tileSize;
-        Waypoint prefer = { b.fp.CenterX(), b.fp.bottom + 2.0f * ts };
-        if (b.hasRally) prefer = b.rally;
+        const Waypoint prefer = { b.fp.CenterX(), b.fp.bottom + 2.0f * ts };
         float best = 1e30f;
         bool found = false;
         for (int r = b.fp.row - 1; r <= b.fp.row + b.fp.h; ++r) {
@@ -16,10 +24,10 @@ namespace {
                 const bool border = (r == b.fp.row - 1 || r == b.fp.row + b.fp.h || c == b.fp.col - 1 || c == b.fp.col + b.fp.w);
                 if (!border) continue;
                 const Waypoint p = { (static_cast<float>(c) + 0.5f) * ts, (static_cast<float>(r) + 0.5f) * ts };
-                if (!g.map.CanBoxStandAt(p.x, p.y, kSquareSize)) continue;
+                if (!CanStandAt(g.map, type.naval, p.x, p.y)) continue;
                 bool crowded = false;
                 for (const auto& u : g.units) {
-                    if (u.IsAlive() && std::hypot(u.x - p.x, u.y - p.y) < kSquareSize * 0.9f) { crowded = true; break; }
+                    if (u.IsAlive() && std::hypot(std::max(0.0f, std::abs(u.x - p.x) - u.hullX), std::max(0.0f, std::abs(u.y - p.y) - u.hullY - hull)) < kSquareSize * 0.9f) { crowded = true; break; }
                 }
                 if (crowded) continue;
                 const float d = std::hypot(p.x - prefer.x, p.y - prefer.y);
@@ -33,13 +41,6 @@ namespace {
         if (b.team == Team::Enemy) {
             u.hasHome = true;
             u.home = spot;
-        }
-        if (!b.hasRally) return;
-        if (u.IsWorker() && g.FindResource(b.rallyResourceId)) {
-            OrderGather(u, b.rallyResourceId);
-        }
-        else {
-            OrderMoveTo(g, u, b.rally.x, b.rally.y);
         }
     }
 }
@@ -57,6 +58,7 @@ EnqueueResult EnqueueUnit(GameState& g, EntityId buildingId, int unitTypeIndex) 
     if (!b->complete) return EnqueueResult::NotComplete;
     if (b->agingUp) return EnqueueResult::Busy;
     if (!CanProduce(g, *b, unitTypeIndex)) return EnqueueResult::CannotProduce;
+    if (g.unitTypes.Get(unitTypeIndex).naval && !TouchesWater(g.map, b->fp)) return EnqueueResult::NoWater;
     if (static_cast<int>(b->queue.size()) >= kMaxQueueLength) return EnqueueResult::QueueFull;
     const UnitType& type = g.unitTypes.Get(unitTypeIndex);
     if (SupplyUsed(g, b->team) + type.supply > SupplyCap(g, b->team)) return EnqueueResult::NotEnoughSupply;
@@ -83,11 +85,6 @@ bool CancelQueuedUnit(GameState& g, EntityId buildingId, int index) {
     b->queue.erase(b->queue.begin() + index);
     return true;
 }
-void SetRallyPoint(Building& b, float x, float y, EntityId resourceId) {
-    b.hasRally = true;
-    b.rally = { x, y };
-    b.rallyResourceId = resourceId;
-}
 void UpdateProduction(GameState& g, float dt) {
     for (auto& b : g.buildings) {
         if (!b.complete || b.agingUp || b.queue.empty()) continue;
@@ -95,7 +92,7 @@ void UpdateProduction(GameState& g, float dt) {
         if (q.timeLeft > 0.0f) q.timeLeft -= dt;
         if (q.timeLeft > 0.0f) continue;
         Waypoint spot;
-        if (!FindSpawnSpot(g, b, spot)) continue;
+        if (!FindSpawnSpot(g, b, g.unitTypes.Get(q.unitType), spot)) continue;
         const int unitType = q.unitType;
         b.queue.erase(b.queue.begin());
         SpawnTrainedUnit(g, b, unitType, spot);
@@ -113,6 +110,7 @@ const char* DescribeEnqueueResult(EnqueueResult r) {
     case EnqueueResult::NotEnoughFood: return "Not enough food";
     case EnqueueResult::NotEnoughSupply: return "Not enough supply: build a House";
     case EnqueueResult::Busy: return "Busy advancing to the next age";
+    case EnqueueResult::NoWater: return "No water next to this building";
     }
     return "";
 }

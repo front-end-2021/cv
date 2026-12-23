@@ -14,6 +14,8 @@
 #             tam danh (range), dan trung nguoi, linh can nhau (khong day nhau). O ve chi de ve, chon bang chuot va va cham voi
 #             tuong / cong trinh / mo; dao mo / chat cay / xay / nop kho (tho) do bang O VA CHAM nay (sat mep la duoc, xem game/Work.cpp).
 #             Hit box cang nho thi linh cang phai dung sat nhau.
+#   naval     1 = thuyen: chi di tren nuoc (tim duong rieng, xem ShipPathfinder), dong o cong trinh ven nuoc (Dock)
+#   length    chieu dai than so voi mot linh thuong (1..3, mac dinh 1); than nam doc theo huong di. 2 = co 1x2
 #   cost      vang tra khi dua vao hang doi san xuat   (so nguyen >= 0)
 #   woodcost  go tra khi dua vao hang doi san xuat     (so nguyen >= 0, mac dinh 0)
 #   foodcost  thuc an tra khi dua vao hang doi san xuat (so nguyen >= 0, mac dinh 0; khac khoa 'food' = thuc an trong xac)
@@ -146,6 +148,25 @@ attack.fps = 10
 attack.hit = 3
 dead.frames = 4
 dead.fps = 6
+
+# Thuyen chien: danh XA, chi di tren nuoc, co 1x2. Tam ban = tam Archer tru nua o (32px). Dong o Dock.
+[Warship]
+hp = 120
+armor = 1
+damage = 9
+cooldown = 1.4
+range = 128
+speed = 130
+aggro = 224
+vision = 352
+projectile = 510
+hitbox = 40
+naval = 1
+length = 2
+cost = 0
+woodcost = 100
+supply = 1
+traintime = 20
 
 # ===== Thu hoang (phe trung lap, dat bang @animal trong file map) =====
 # Linh khong TU danh thu hien (Deer, Elephant); muon san thi chuot phai len con thu. Su tu thi tu tan cong moi phe.

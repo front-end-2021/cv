@@ -28,19 +28,18 @@ namespace {
         return m;
     }
     bool IsInspectableUnit(const GameState& g, const Unit& u) {
-        return u.IsAnimal() && u.IsAlive() && !u.IsGone() && IsUnitVisibleToPlayer(g, u);
+        return u.team != Team::Player && u.IsAlive() && !u.IsGone() && IsUnitVisibleToPlayer(g, u);
     }
     bool IsInspectableResource(const GameState& g, const ResourceNode& n) {
         return !n.Depleted() && (!FogActive(g) || IsFootprintExplored(g, n.fp));
     }
     EntityId FindInspectTarget(const GameState& g, const SDL_FRect& probe) {
         const float px = probe.x + probe.w * 0.5f, py = probe.y + probe.h * 0.5f;
-        const float half = kSquareSize * 0.5f;
         const Unit* bestUnit = nullptr;
         float bestDist = 0.0f;
         for (const auto& u : g.units) {
             if (!IsInspectableUnit(g, u)) continue;
-            const SDL_FRect rect = { u.x - half, u.y - half, kSquareSize, kSquareSize };
+            const SDL_FRect rect = u.BodyRect(u.x, u.y);
             if (!SDL_HasRectIntersectionFloat(&probe, &rect)) continue;
             const float d = (u.x - px) * (u.x - px) + (u.y - py) * (u.y - py);
             if (!bestUnit || d < bestDist) { bestUnit = &u; bestDist = d; }
@@ -67,10 +66,9 @@ namespace {
             if (click) return hit ? !wasSelected : wasSelected;
             return hit || wasSelected;
         };
-        const float half = kSquareSize * 0.5f;
         bool anyUnit = false;
         for (auto& u : g.units) {
-            SDL_FRect unitRect = { u.x - half, u.y - half, kSquareSize, kSquareSize };
+            SDL_FRect unitRect = u.BodyRect(u.x, u.y);
             const bool hit = SDL_HasRectIntersectionFloat(&rect, &unitRect);
             u.selected = IsSelectableUnit(u) && decide(hit, InSortedIds(g.selection.baseUnits, u.id));
             anyUnit = anyUnit || u.selected;
@@ -154,8 +152,7 @@ int SelectSameTypeOnScreen(GameState& g, float screenX, float screenY, int windo
     const SDL_FRect probe = { g.camera.ToWorldX(screenX), g.camera.ToWorldY(screenY), 3.0f, 3.0f };
     const float probeX = probe.x + probe.w * 0.5f;
     const float probeY = probe.y + probe.h * 0.5f;
-    const float half = kSquareSize * 0.5f;
-    auto unitRect = [&](const Unit& u) { return SDL_FRect{ u.x - half, u.y - half, kSquareSize, kSquareSize }; };
+    auto unitRect = [](const Unit& u) { return u.BodyRect(u.x, u.y); };
     auto buildingRect = [](const Building& b) { return SDL_FRect{ b.fp.left, b.fp.top, b.fp.right - b.fp.left, b.fp.bottom - b.fp.top }; };
     const SDL_FRect view = { g.camera.x, g.camera.ToWorldY(g.camera.topInset), g.camera.ViewW(windowW), g.camera.ViewH(windowH) };
     const Unit* pickedUnit = nullptr;

@@ -48,9 +48,10 @@ void UpdateProjectiles(GameState& g, float dt) {
         const float dx = p.aimX - p.x;
         const float dy = p.aimY - p.y;
         const float dist = std::hypot(dx, dy);
+        const float hullDist = targetAlive ? std::hypot(std::max(0.0f, std::abs(dx) - target->hullX), std::max(0.0f, std::abs(dy) - target->hullY)) : dist;
         const float step = p.speed * dt;
         const float reach = targetAlive ? target->hitSize * 0.5f : 0.0f;
-        if (dist <= step + reach) {
+        if (hullDist <= step + reach) {
             p.x = p.aimX;
             p.y = p.aimY;
             p.done = true;

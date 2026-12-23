@@ -869,7 +869,7 @@ TEST(ControlGroupBuildingKeys, ABuildingGroupDoesNotBlockTheTrainKeyAndTheNumber
     HandleNumberKey(g, 1);    EXPECT_EQ(SelectedBuildingCount(g), 2);
     EXPECT_EQ(static_cast<int>(g.FindBuilding(TownhallId(g))->queue.size()), 1);}
 
-TEST(BuildingHotkeys, HotkeysMapToTheEightTypesInOrder) {
+TEST(BuildingHotkeys, HotkeysMapToTheNineTypesInOrder) {
     GameState g = MakeGame(500);
     ASSERT_GE(g.buildingTypes.Count(), 4);
     EXPECT_EQ(BuildingHotkeyLabel(0), 'N');
@@ -880,7 +880,8 @@ TEST(BuildingHotkeys, HotkeysMapToTheEightTypesInOrder) {
     EXPECT_EQ(BuildingHotkeyLabel(5), 'G');    EXPECT_EQ(g.buildingTypes.Get(5).name, "Granary");
     EXPECT_EQ(BuildingHotkeyLabel(6), 'L');    EXPECT_EQ(g.buildingTypes.Get(6).name, "Stable");
     EXPECT_EQ(BuildingHotkeyLabel(7), 'C');    EXPECT_EQ(g.buildingTypes.Get(7).name, "GovernmentCenter");
-    EXPECT_EQ(BuildingHotkeyLabel(8), 0);    EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
+    EXPECT_EQ(BuildingHotkeyLabel(8), 'K');    EXPECT_EQ(g.buildingTypes.Get(8).name, "Dock");
+    EXPECT_EQ(BuildingHotkeyLabel(9), 0);    EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
 }
 
 TEST(BuildingHotkeys, NEBAndAChooseTheTypeWhilePlacing) {
@@ -1527,6 +1528,11 @@ TEST(HudLayout, PlacementModeListsEveryBuildingTypeAndACancelButton) {
     const HudLayout L = BuildHudLayout(g, kW, kH);
     EXPECT_EQ(CountButtons(L, HudAction::ChooseBuilding), g.buildingTypes.Count());
     EXPECT_TRUE(FindButton(L, HudAction::CancelPlacement) != nullptr);
+    for (size_t i = 0; i < L.buttons.size(); ++i) {
+        if (L.buttons[i].kind != HudButtonKind::Command) continue;
+        EXPECT_TRUE(InsideRect(L.card, L.buttons[i].rect)) << L.buttons[i].label;
+        for (size_t j = i + 1; j < L.buttons.size(); ++j) EXPECT_FALSE(Overlaps(L.buttons[i].rect, L.buttons[j].rect)) << L.buttons[i].label;
+    }
     EXPECT_EQ(CountButtons(L, HudAction::AttackMove), 0);    for (int i = 0; i < g.buildingTypes.Count(); ++i) {
         const HudButton* b = FindButton(L, HudAction::ChooseBuilding, i);
         ASSERT_TRUE(b != nullptr);
@@ -2603,15 +2609,21 @@ TEST(MinimapMouse, RightClickOnAnEnemyDotAttacksIt) {
     EXPECT_EQ(U(g, s).attackTargetId, foe);
 }
 
-TEST(MinimapMouse, RightClickSetsTheRallyPointOfASelectedBarracks) {
+TEST(MinimapMouse, RightClickWithOnlyABuildingSelectedDoesNothingAndTrainedUnitsStayPut) {
     GameState g = ViewGame(500);
     const EntityId bar = Prebuilt(g, "Barracks", 8, 8).id;
     SelectOnlyBuilding(g, bar);
     const SDL_FPoint p = OnMinimap(MinimapOf(g), 1200, 300);
     EXPECT_TRUE(HandleHudRightClick(g, kW, kH, p.x, p.y));
-    EXPECT_TRUE(g.FindBuilding(bar)->hasRally);
-    EXPECT_NEAR(g.FindBuilding(bar)->rally.x, 1200.0f, 12.0f);
-    EXPECT_NEAR(g.FindBuilding(bar)->rally.y, 300.0f, 12.0f);
+    EXPECT_LE(g.moveMarkerTimer, 0.0f);
+    QueuedUnit q;
+    q.unitType = g.unitTypes.IndexOf("Soldier");
+    ASSERT_GE(q.unitType, 0);
+    g.FindBuilding(bar)->queue.push_back(q);
+    const size_t before = g.units.size();
+    UpdateProduction(g, 0.1f);
+    ASSERT_EQ(g.units.size(), before + 1);
+    EXPECT_FALSE(g.units.back().hasMoveGoal);
 }
 
 TEST(MinimapMouse, RightClickElsewhereOnTheHudIsSwallowedAndOnTheWorldIsNot) {
@@ -3692,15 +3704,55 @@ TEST(Inspect, PlayerSelectionWinsAndClearsInspection) {
     EXPECT_EQ(g.inspectedId, kNoEntity);
 }
 
-TEST(Inspect, DragBoxAndEnemyUnitsDoNotInspect) {
+TEST(Inspect, DragBoxDoesNotInspectButClickingAnEnemyDoes) {
     GameState g = MakeGame();
     const ResourceNode& n = g.AddResource(4, 4, 300, ResourceKind::Wood);
     Drag(g, n.fp.left - 40.0f, n.fp.top - 40.0f, n.fp.right + 40.0f, n.fp.bottom + 40.0f, false);
     EXPECT_EQ(g.inspectedId, kNoEntity);
     const Waypoint p = Center(8, 12);
-    Spawn(g, Team::Enemy, p);
-    Click(g, p.x, p.y, false);
+    const EntityId foe = Spawn(g, Team::Enemy, p);
+    Drag(g, p.x - 60.0f, p.y - 60.0f, p.x + 60.0f, p.y + 60.0f, false);
     EXPECT_EQ(g.inspectedId, kNoEntity);
+    Click(g, p.x, p.y, false);
+    ASSERT_TRUE(InspectedUnit(g) != nullptr);
+    EXPECT_EQ(InspectedUnit(g)->id, foe);
+    EXPECT_FALSE(U(g, foe).selected);
+    RenderGame(nullptr, g, kW, kH);
+    SetFogEnabled(g, true);
+    ResetFog(g);
+    EXPECT_TRUE(InspectedUnit(g) == nullptr);
+}
+
+TEST(Inspect, EnemyHealthBarShowsOnlyAfterClickingIt) {
+    for (const float zoom : { 0.4f, 0.7f, 1.0f }) {
+        GameState g = MakeGame();
+        const Waypoint p = Center(4, 6);
+        const EntityId foe = Spawn(g, Team::Enemy, p);
+        const Waypoint q = Center(4, 9);
+        const EntityId mine = Spawn(g, Team::Player, q);
+        U(g, foe).HpValue = U(g, foe).HpMax * 9 / 10;
+        U(g, mine).HpValue = U(g, mine).HpMax * 9 / 10;
+        SDL_Surface* surface = SDL_CreateSurface(kW, kH, SDL_PIXELFORMAT_ARGB8888);
+        ASSERT_TRUE(surface != nullptr);
+        SDL_Renderer* r = SDL_CreateSoftwareRenderer(surface);
+        ASSERT_TRUE(r != nullptr);
+        auto hasBar = [&](const Waypoint& at) {
+            g.camera.zoom = zoom;
+            RenderGame(r, g, kW, kH);
+            Uint8 red = 0, green = 0, blue = 0, alpha = 0;
+            SDL_ReadSurfacePixel(surface, static_cast<int>((at.x - 10.0f - g.camera.x) * zoom), static_cast<int>((at.y - 29.5f - g.camera.y) * zoom), &red, &green, &blue, &alpha);
+            g.camera.zoom = 1.0f;
+            return red == 70 && green == 210 && blue == 80;
+        };
+        EXPECT_FALSE(hasBar(p)) << zoom;
+        if (zoom >= kLodMinimalZoom) EXPECT_TRUE(hasBar(q)) << zoom;
+        U(g, foe).TakeDamage(3, mine);
+        EXPECT_FALSE(hasBar(p)) << zoom;
+        Click(g, p.x, p.y, false);
+        EXPECT_TRUE(hasBar(p)) << zoom;
+        SDL_DestroyRenderer(r);
+        SDL_DestroySurface(surface);
+    }
 }
 
 TEST(Inspect, DepletedOrDeadTargetsDropOut) {
@@ -3860,7 +3912,7 @@ TEST(TabKey, WithoutABuildingSelectedItStillJumpsToTheLastAttack) {
 namespace {
     GameState MakeBigGame() {
         GameState g = MakeGame();
-        g.map = MakeOpenMap(64, 96); // 6144 x 4096 px: đủ lớn để thu nhỏ tới kMinZoom
+        g.map = MakeOpenMap(64, 96);
         g.camera.topInset = kHudHeaderHeight;
         g.camera.bottomInset = kHudPanelHeight;
         return g;
@@ -3907,7 +3959,7 @@ TEST(CameraZoom, ZoomIsClampedBetweenMinAndMax) {
 }
 
 TEST(CameraZoom, CannotZoomOutPastTheWholeMap) {
-    GameState g = MakeGame(); // 1536 x 1024 px
+    GameState g = MakeGame();
     g.camera.topInset = kHudHeaderHeight;
     g.camera.bottomInset = kHudPanelHeight;
     for (int i = 0; i < 30; ++i) HandleZoomKey(g, -1, kW, kH);
@@ -3956,7 +4008,6 @@ TEST(CameraZoom, BoxSelectionUsesZoomedCoordinates) {
     g.camera.x = 800.0f;
     g.camera.y = 600.0f;
     g.camera.zoom = 2.0f;
-    // (1000, 800) nằm ở màn hình (400, 400); (1600, 800) ở (1600, 400): ngoài khung.
     BeginSelection(g, 350.0f, 350.0f, false);
     UpdateSelection(g, 450.0f, 450.0f);
     EndSelection(g);

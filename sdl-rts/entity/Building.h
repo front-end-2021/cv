@@ -28,10 +28,6 @@ public:
     bool producesUnits = false;
     int supplyProvided = 0;
     std::vector<QueuedUnit> queue;
-    bool hasRally = false;
-    Waypoint rally{ 0.0f, 0.0f };
-    EntityId rallyResourceId = kNoEntity;
-    // Đang lên đời, huấn luyện bị khoá tới khi xong hoặc huỷ
     bool agingUp = false;
     int ageTarget = 0;
     float ageTimeLeft = 0.0f;

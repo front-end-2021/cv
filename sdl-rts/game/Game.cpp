@@ -38,7 +38,6 @@ void UpdateGameFrame(GameState& g, const Input& in, float frameDt, int windowW, 
         IsOverHeaderControls(g, windowW, windowH, in.mouseX, in.mouseY)) {
         cameraInput.mouseInWindow = false;
     }
-    // Cửa sổ đổi kích thước có thể làm zoom hiện tại nhỏ hơn mức tối thiểu mới.
     const float minZoom = g.camera.MinZoomFor(windowW, windowH, g.map.WorldW(), g.map.WorldH());
     if (g.camera.zoom < minZoom) HandleZoomKey(g, 1, windowW, windowH);
     g.camera.UpdateCamera(cameraInput, std::min(frameDt, 0.1f), windowW, windowH, g.map.WorldW(), g.map.WorldH());

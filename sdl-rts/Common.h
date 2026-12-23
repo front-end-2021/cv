@@ -58,11 +58,9 @@ constexpr float kPathClearance = kSquareSize * 1.1f;
 constexpr int kMaxPathRequestsPerTick = 16;
 constexpr int kPathNodeBudgetPerTick = 3000;
 constexpr int kGroupSearchMinUnits = 10;
-// Mức chi tiết khi vẽ (LOD) theo độ zoom của camera.
-// Full: vẽ đủ. Simple: bỏ bóng đổ, chữ, chi tiết vũ khí. Minimal: chỉ còn khối màu.
 enum class RenderLod : std::uint8_t { Full, Simple, Minimal };
-constexpr float kLodSimpleZoom = 0.8f;   // zoom nhỏ hơn mức này thì vẽ Simple
-constexpr float kLodMinimalZoom = 0.5f;  // zoom nhỏ hơn mức này thì vẽ Minimal
+constexpr float kLodSimpleZoom = 0.8f;
+constexpr float kLodMinimalZoom = 0.5f;
 constexpr RenderLod LodForZoom(float zoom) {
     return zoom < kLodMinimalZoom ? RenderLod::Minimal : (zoom < kLodSimpleZoom ? RenderLod::Simple : RenderLod::Full);
 }

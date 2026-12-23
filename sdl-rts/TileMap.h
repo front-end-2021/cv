@@ -48,6 +48,7 @@ struct TileMap {
     float WorldW() const { return static_cast<float>(cols) * tileSize; }
     float WorldH() const { return static_cast<float>(rows) * tileSize; }
     bool IsTerrainWalkable(int row, int col) const;
+    bool IsWater(int row, int col) const;
     bool IsOccupied(int row, int col) const;
     void SetOccupied(int row, int col, bool value);
     void SetFootprintOccupied(int row, int col, int w, int h, bool value);
@@ -55,6 +56,7 @@ struct TileMap {
     bool BlocksSight(int row, int col) const;
     void SetFootprintBlocksSight(int row, int col, int w, int h, bool value);
     bool IsWalkableTile(int row, int col) const;
+    bool IsNavigableTile(int row, int col) const { return IsWater(row, col) && !IsOccupied(row, col); }
     bool IsWalkableWorld(float worldX, float worldY) const;
     bool CanBoxStandAt(float worldX, float worldY, float boxSize) const;
 };

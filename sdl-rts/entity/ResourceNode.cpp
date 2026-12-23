@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 ResourceNode::ResourceNode(int row, int col, int initialAmount, float tileSize, ResourceKind resourceKind)
     : Entity(0.0f, 0.0f, tileSize* static_cast<float>(ResourceTiles(resourceKind))), kind(resourceKind) {
     const int tiles = ResourceTiles(resourceKind);
@@ -119,15 +118,10 @@ void ResourceNode::RenderCarcass(SDL_Renderer* r, const SDL_FRect& box, float ra
     SDL_RenderFillRect(r, &bone);
     SetDrawColor(r, colors::resource::kCarcassOutline);
     SDL_RenderRect(r, &meat);
-    char text[24];
-    std::snprintf(text, sizeof(text), "%d", amount);
-    SetDrawColor(r, colors::resource::kCarcassText);
-    SDL_RenderDebugText(r, box.x + (box.w - static_cast<float>(std::strlen(text)) * 8.0f) * 0.5f, meat.y - 12.0f, text);
 }
 void ResourceNode::Render(SDL_Renderer* r, float camX, float camY, bool debug, RenderLod lod) const {
     const SDL_FRect box = { fp.left - camX, fp.top - camY, fp.right - fp.left, fp.bottom - fp.top };
     if (lod == RenderLod::Minimal) {
-        // Thu nhỏ hết cỡ: một khối màu đặc trưng cho từng loại, không chữ, không chi tiết.
         const SDL_FRect body = { box.x + 3.0f, box.y + 3.0f, box.w - 6.0f, box.h - 6.0f };
         if (carcass)                          SetDrawColor(r, colors::resource::kCarcassMeat);
         else if (kind == ResourceKind::Wood)  SetDrawColor(r, colors::resource::kTreeLeaves);

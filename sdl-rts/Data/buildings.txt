@@ -16,10 +16,11 @@
 #             (Townhall: cai dau tien / xay lai khi mat het thi khong can, cai thu hai tro di can GovernmentCenter)
 #   age       doi toi thieu de xay (1..5, mac dinh 1); dieu kien len doi o Data/ages.txt
 #   ageup     1 = len doi o cong trinh nay (nha chinh, phim U)
+#   shore     1 = nha ven bo (Dock): nen phai co it nhat mot o nuoc va mot o dat lien hoac nui, duoc de len nuoc va nui
 #   produces  cac loai don vi huan luyen duoc (ten trong Data/units.txt), cach nhau bang dau cach hoac dau phay
 #
 # Thu tu cac loai trong file quyet dinh phim tat khi chon cong trinh (game/Commands.h, kBuildingHotkeys):
-#   Townhall N, House E, Barracks B, Archery A, StoragePit S, Granary G, Stable L, GovernmentCenter C.
+#   Townhall N, House E, Barracks B, Archery A, StoragePit S, Granary G, Stable L, GovernmentCenter C, Dock K.
 #
 # Trong file map: "@building <Loai> <cot> <hang> [player|enemy]" dat san mot cong trinh da xay xong
 # (cot, hang la o GOC TREN-TRAI cua cong trinh, so nguyen).
@@ -114,3 +115,15 @@ cost = 0
 wood = 200
 buildtime = 40
 age = 2
+
+# Ben cang, xay o cho nuoc giap dat lien hoac nui. Dong thuyen chien (Warship).
+[Dock]
+width = 2
+height = 2
+hp = 350
+armor = 1
+cost = 0
+wood = 100
+buildtime = 30
+shore = 1
+produces = Warship

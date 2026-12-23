@@ -23,6 +23,8 @@ struct UnitType {
     float aggroRange = 192.0f;
     float vision = 320.0f;
     float hitSize = kHitBoxSize;
+    bool  naval = false;
+    float length = 1.0f;
     float projectileSpeed = 0.0f;
     float huntRange = 0.0f;
     float huntProjectile = 0.0f;

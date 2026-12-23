@@ -21,6 +21,7 @@ set(MINIRTS_CORE_SOURCES
     TileMap.h TileMap.cpp
     MapGen.h MapGen.cpp
     Pathfinder.h Pathfinder.cpp
+    ShipPathfinder.h ShipPathfinder.cpp
     FlowField.h FlowField.cpp
     Sight.h Sight.cpp
     Utils.h Utils.cpp

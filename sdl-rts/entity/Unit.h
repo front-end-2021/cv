@@ -6,6 +6,7 @@
 #include "Entity.h"
 #include "Animation.h"
 #include "UnitType.h"
+struct Color;
 enum class JobKind : std::uint8_t {
 	None, Gather, Build
 };
@@ -61,6 +62,8 @@ public:
 	float ghostTimer = 0.0f;
 	float squeezeTimer = 0.0f;
 	int typeId = -1;
+	bool naval = false;
+	float hullLength = 1.0f;
 	int foodYield = 0;
 	float foodDecay = 0.0f;
 	Temper temper = Temper::Normal;
@@ -129,5 +132,8 @@ public:
 	bool UpdateState(float dt, const Entity* target, bool targetInRange);
 	void Render(SDL_Renderer* r, float camX, float camY, float alpha, bool debug, const Entity* attackTarget, RenderLod lod = RenderLod::Full) const;
 private:
+	void SetFacing(float dx, float dy);
+	void UpdateHull();
+	void RenderShip(SDL_Renderer* r, const SDL_FRect& rect, const Color& teamColor, bool simple) const;
 	void EnterState(UnitState s);
 };

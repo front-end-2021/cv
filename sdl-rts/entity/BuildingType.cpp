@@ -43,6 +43,12 @@ namespace {
             t.ageUp = b;
             return "";
         }
+        if (key == "shore") {
+            bool b = false;
+            if (!ParseBool(value, b)) return "gia tri cua 'shore' phai la 1/0 (hoac true/false)";
+            t.shore = b;
+            return "";
+        }
         if (key == "title") {
             t.title = value;
             return "";
@@ -242,6 +248,18 @@ void BuildingTypeTable::LoadBuiltInDefaults() {
     government.buildTime = 40.0f;
     government.age = 2;
     types_.push_back(government);
+    BuildingType dock;
+    dock.name = "Dock";
+    dock.width = 2;
+    dock.height = 2;
+    dock.hpMax = 350;
+    dock.armor = 1;
+    dock.cost = 0;
+    dock.woodCost = 100;
+    dock.buildTime = 30.0f;
+    dock.shore = true;
+    dock.produces = { "Warship" };
+    types_.push_back(dock);
 }
 bool BuildingTypeTable::Validate(const UnitTypeTable& units, std::string* error) const {
     for (const auto& t : types_) {

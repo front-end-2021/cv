@@ -547,7 +547,6 @@ MapGenParams MakeMapGenParams(MapSize size, MapTheme theme, std::uint32_t seed) 
     case MapSize::Medium:
     default:                p.rows = 48;  p.cols = 72;  break;
     }
-    // Số mỏ / mỏ đá / cây quả tỉ lệ với diện tích, mốc là bản đồ 32x48 (giữ nguyên mật độ tài nguyên).
     const float area = static_cast<float>(p.rows * p.cols) / static_cast<float>(32 * 48);
     auto scaled = [&](int medium) { return std::max(1, static_cast<int>(static_cast<float>(medium) * area + 0.5f)); };
     p.mines = scaled(5);

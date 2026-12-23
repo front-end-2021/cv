@@ -24,7 +24,7 @@ Phần logic game được tách khỏi SDL nên kiểm thử tự động đư�
 - **Tìm đường**: A* trên lưới có tính kích thước thật của lính, FlowField cho cả nhóm đi chung, xếp đội hình tối ưu quãng đường.
 - **Chiến đấu**: tấn công, Attack-move, Stop, Hold position. Kẻ địch do AI điều khiển: tự phát hiện, đuổi theo và quay về chỗ cũ.
 - **Kinh tế**: ba loại tài nguyên (vàng từ mỏ, gỗ từ cây, thức ăn từ cây quả), thợ khai thác rồi nộp về kho, giới hạn số quân (supply).
-- **Xây dựng và sản xuất**: đặt móng, thợ xây dần, hàng đợi huấn luyện, điểm tập kết.
+- **Xây dựng và sản xuất**: đặt móng, thợ xây dần, hàng đợi huấn luyện.
 - **Giao diện**: thanh tài nguyên, bảng thông tin và thẻ lệnh, minimap, nhóm điều khiển 1-9, chọn cùng loại bằng bấm đúp.
 - **Sương mù chiến trường** (chỉ ảnh hưởng phe bạn) và **cảnh báo bị tấn công**.
 - **Chỉ số đơn vị và công trình** sửa được trong `Data/*.txt`, không cần biên dịch lại.
@@ -93,7 +93,7 @@ Mục **Random map (new every time)** nằm cuối danh sách: mỗi lần bấm
 | --- | --- |
 | Chuột trái, kéo khung | Chọn lính (giữ `Shift` để cộng thêm) |
 | Chuột trái, bấm đúp lên lính / công trình | Chọn mọi thứ cùng loại đang hiện trên màn hình |
-| Chuột phải | Lệnh thông minh theo thứ dưới con trỏ: đi, tấn công, đào / chặt / hái, xây, nộp hàng, đặt điểm tập kết |
+| Chuột phải | Lệnh thông minh theo thứ dưới con trỏ: đi, tấn công, đào / chặt / hái, xây, nộp hàng |
 | Chuột phải trên minimap | Ra lệnh tới điểm tương ứng của bản đồ |
 
 **Bàn phím**
@@ -101,7 +101,7 @@ Mục **Random map (new every time)** nằm cuối danh sách: mỗi lần bấm
 | Phím | Tác dụng |
 | --- | --- |
 | `B` | Vào chế độ đặt nhà (cần đang chọn ít nhất một thợ) |
-| `N` / `E` / `B` / `A` / `S` / `G` / `L` / `C` khi đang đặt nhà | Chọn Townhall / House / Barracks / Archery / Storage Pit / Granary / Stable / Government Center |
+| `N` / `E` / `B` / `A` / `S` / `G` / `L` / `C` / `K` khi đang đặt nhà | Chọn Townhall / House / Barracks / Archery / Storage Pit / Granary / Stable / Government Center / Dock |
 | `U` khi chọn Townhall | Lên đời tiếp theo (huỷ bằng `Backspace`, hoàn đủ) |
 | Chuột trái khi đặt nhà | Đặt móng tại bóng mờ (xanh: đặt được, đỏ: không) |
 | `S` | Stop: bỏ mọi lệnh và đứng lại |
@@ -127,7 +127,8 @@ Các nút trên HUD làm đúng việc của phím tắt tương ứng.
   - Mỏ vàng (2×2 ô) và cây (1×1 ô) chặn đường như công trình. Cạn thì biến mất và trả ô lại cho bản đồ, nên chặt hết một cây là mở được lối đi.
 - **Xây dựng**: đặt móng tốn vàng ngay, thợ tới xây dần (nhiều thợ thì nhanh hơn). Công trình xây xong mới tăng slot quân và mới huấn luyện được.
 - **Đời**: mỗi phe bắt đầu ở đời 1 (đời tối đa là 5), lên đời ở Townhall. Điều kiện từng đời nằm trong `Data/ages.txt`, đời tối thiểu để xây từng nhà là khoá `age` trong `Data/buildings.txt`.
-  - Đời 1 xây được Townhall, House, Storage Pit, Barracks, Granary.
+  - Đời 1 xây được Townhall, House, Storage Pit, Barracks, Granary, Dock.
+  - Dock (bến cảng, 100 gỗ) xây ở chỗ nước giáp đất liền hoặc núi. Chọn Dock rồi bấm `A` để đóng Warship (100 gỗ): thuyền bắn xa cỡ 1×2, chỉ đi trên nước.
   - Lên đời 2: 500 thực, 2 trong 3 loại Storage Pit / Barracks / Granary đã xây xong, chờ 60 giây. Trong lúc chờ, Townhall không huấn luyện.
   - Đời 2 mở thêm Archery, Stable (150 gỗ) và Government Center (200 gỗ).
   - Đời 3-5 chưa có điều kiện nên đang khoá.
@@ -323,6 +324,7 @@ Common.h, Tile.h       Hằng số chung, enum địa hình
 TileMap.*              Bản đồ ô, đọc file map, lớp "ô bị chiếm"
 MapGen.*               Bộ sinh bản đồ ngẫu nhiên, kiểm tra liên thông
 Pathfinder.*, PathGrid.h   A* trên lưới
+ShipPathfinder.*       A* riêng cho thuyền, chỉ đi trên ô nước
 FlowField.*            Tìm đường chung cho cả nhóm
 DataParse.h, Utils.*   Đọc số, đường dẫn tài nguyên
 

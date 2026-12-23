@@ -85,7 +85,7 @@ Ngoài phạm vi: chơi mạng, lưu / tải ván, âm thanh, sprite đồ hoạ
 - Tìm đường A* có tính kích thước unit, FlowField cho nhóm, xếp đội hình.
 - Chiến đấu gần và xa (tên bắn, phi lao), giáp và khiên, AI tự tìm mục tiêu.
 - Kinh tế bốn loại tài nguyên (vàng, gỗ, thức ăn, đá) với kho nhận theo loại hàng.
-- Xây dựng có điều kiện tiên quyết, hàng đợi huấn luyện, điểm tập kết.
+- Xây dựng có điều kiện tiên quyết, hàng đợi huấn luyện.
 - Thú hoang ba tính cách: nai (chạy trốn), sư tử (săn mồi), voi (phản đòn).
 - Sương mù chiến trường cho phe người chơi, cảnh báo bị tấn công.
 - HUD: thanh tài nguyên, đồng hồ, bảng Stats, bảng Settings, minimap, thẻ lệnh.
@@ -138,7 +138,7 @@ game/                 Logic ván chơi và hiển thị
   Wildlife            Hành vi thú, xác thú
   Economy, Work       Chi phí, supply, việc của thợ (khai thác / nộp / xây)
   Construction        Kiểm tra đặt móng, điều kiện xây, huỷ, hoàn tiền
-  Production          Hàng đợi huấn luyện, điểm tập kết
+  Production          Hàng đợi huấn luyện
   Projectile          Đạn bay (tên, phi lao)
   Fog, Alerts         Sương mù, cảnh báo bị tấn công
   Hud, Minimap, Render  Bố cục và vẽ giao diện
@@ -157,7 +157,7 @@ Mỗi khung hình (`SDL_AppIterate`), khi đang trong ván:
 2. Cộng dồn vào `tickAccumulator`; chạy `StepSimulation(kTickDt)` cho tới khi hết dư hoặc đủ `kMaxTicksPerFrame = 5` tick.
 3. `renderAlpha` = phần dư / `kTickDt`, dùng nội suy vị trí khi vẽ.
 4. Cập nhật camera (phím mũi tên, chuột ở mép; kéo zoom về mức tối thiểu nếu cửa sổ vừa đổi cỡ), kéo minimap, khung chọn, bóng mờ đặt nhà; giữ `Space` thì camera bám nhóm đang chọn. Lăn chuột và phím zoom được xử lý ngay trong `SDL_AppEvent`.
-5. `RenderGame` vẽ toàn bộ: lớp thế giới với `SDL_SetRenderScale(zoom)` và LOD theo zoom, rồi trả scale về 1 để vẽ cảnh báo, con trỏ Attack-move, HUD và overlay debug ở cỡ thật.
+5. `RenderGame` vẽ toàn bộ: lớp thế giới với `SDL_SetRenderScale(zoom)` và LOD theo zoom, rồi trả scale về 1 để vẽ số thức ăn trên xác thú, cảnh báo, con trỏ Attack-move, HUD và overlay debug ở cỡ thật.
 
 ### 3.4 Thứ tự xử lý trong một tick (`StepSimulation`)
 
@@ -265,7 +265,7 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | Mã | Yêu cầu |
 | --- | --- |
 | FR-CMD-01 | **Chuột phải (lệnh thông minh)**, xét theo thứ tự thứ nằm dưới con trỏ: kẻ địch / thú → tấn công; nguồn tài nguyên → thợ khai thác, lính đi tới; móng của mình → thợ xây tiếp; kho của mình → thợ đang mang hàng mà kho nhận được thì nộp; chỗ trống → đi theo đội hình. Hiện dấu đánh dấu điểm đến 0.8 giây. |
-| FR-CMD-02 | Chỉ chọn công trình huấn luyện được mà chuột phải → đặt điểm tập kết (nếu là nguồn tài nguyên thì thợ mới ra sẽ khai thác nó). |
+| FR-CMD-02 | Chỉ chọn công trình mà chuột phải → không có tác dụng. |
 | FR-CMD-03 | **Stop** (`S`): bỏ mọi lệnh, việc, chế độ chiến đấu và đứng lại. |
 | FR-CMD-04 | **Hold** (`D`): đứng yên, chỉ đánh kẻ trong tầm đánh, không đuổi. |
 | FR-CMD-05 | **Attack-move** (`A` rồi chuột trái): đi tới điểm, gặp kẻ địch thì đánh, đánh xong đi tiếp. `Esc` / chuột phải huỷ chế độ chờ. |
@@ -354,6 +354,7 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | FR-BLD-06 | Chỉ công trình đã xây xong mới cấp supply, mới huấn luyện, mới làm kho, mới tính là điều kiện tiên quyết. |
 | FR-BLD-07 | Huỷ móng khi tiến độ ≤ 9%: hoàn 75% cả vàng lẫn gỗ (làm tròn xuống); quá 9% thì không hoàn. Thông báo ghi rõ ví dụ "(90 wood refunded)". |
 | FR-BLD-08 | Bóng mờ khi đặt nhà: ô xanh đặt được, đỏ không; khung và dòng chữ đỏ ghi lý do. Thẻ lệnh làm mờ loại nhà chưa đủ điều kiện hoặc tài nguyên, ghi giá dạng `120w [S]`. |
+| FR-BLD-09 | **Dock** (`K`, `shore = 1`): nền phải có ít nhất một ô nước **và** ít nhất một ô đất liền hoặc núi; được đè lên nước và núi. Sai thì báo "Must be built where water meets land". Quanh nền phải có ít nhất một ô đi được để thợ tới xây, không thì báo "Workers cannot reach this spot". Phá Dock thì địa hình trở lại như cũ. Huấn luyện Warship. |
 
 ### 4.13 Huấn luyện (PROD)
 
@@ -362,7 +363,9 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | FR-PROD-01 | Công trình đã xây xong huấn luyện các loại trong `produces`. Hàng đợi tối đa 5. |
 | FR-PROD-02 | Vào hàng đợi là trừ vàng / gỗ / thức ăn và giữ slot supply ngay. Lỗi trả về: chưa xong, không sản xuất được, hàng đầy, thiếu vàng / gỗ / thức ăn, thiếu supply. |
 | FR-PROD-03 | Mỗi lần chỉ huấn luyện đơn vị đầu hàng, mất `traintime` giây. |
-| FR-PROD-04 | Đơn vị ra ở ô viền quanh công trình, ô trống gần điểm tập kết nhất (mặc định 2 ô dưới công trình). Có điểm tập kết thì đi tới đó; điểm tập kết là nguồn tài nguyên thì thợ khai thác luôn. Unit địch huấn luyện ra nhớ chỗ ra làm nhà. |
+| FR-PROD-04 | Đơn vị ra ở ô viền quanh công trình, ô trống gần điểm nằm 2 ô dưới công trình nhất, rồi đứng yên tại đó chờ lệnh. Unit địch huấn luyện ra nhớ chỗ ra làm nhà. |
+| FR-PROD-06 | **Warship** (`naval = 1`, `length = 2`): thuyền bắn xa, 120 HP, giáp 1, sát thương 9, tầm 128 px (kém Archer 0.5 ô = 32 px), 100 gỗ, đóng 20 giây ở Dock bằng phím `A`. Thân rộng 1, dài 2 lần một lính thường, nằm dọc theo hướng đi; không xoay khi bắn. Tầm đánh, va chạm, chọn bằng chuột và trúng đạn đều tính theo thân thuyền. Ra ở ô nước cạnh Dock; cạnh Dock không có nước thì báo "No water next to this building". |
+| FR-PROD-07 | Thuyền chỉ đi trên ô nước không bị chiếm và dùng bộ tìm đường riêng `ShipPathfinder` (A* 8 hướng); lệnh tới đất liền thì tới ô nước gần nhất đi được. Nhóm lẫn lính và thuyền được chia thành hai đội hình. Thuyền và lính bộ không cản nhau. |
 | FR-PROD-05 | Huỷ đơn vị trong hàng đợi hoàn đủ tiền; công trình bị phá thì hoàn tiền mọi đơn vị trong hàng đợi. |
 
 ### 4.14 Tầm nhìn và sương mù (FOG)
@@ -376,6 +379,7 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | FR-FOG-05 | **Luôn thấy 1 ô quanh mình**: 8 ô kề ô đang đứng luôn có đường nhìn, kể cả ô chéo nằm sau khe giữa hai cây / đá đứng chéo sát nhau. |
 | FR-FOG-06 | Unit địch chỉ hiện khi ô của nó đang thấy; công trình địch hiện khi đã từng thấy ít nhất một ô của nó. |
 | FR-FOG-07 | **Trận kết thúc thì bỏ sương mù**: toàn bộ bản đồ hiện ra; chơi lại thì sương mù tự bật lại. |
+| FR-FOG-08 | Số lượng thức ăn trên xác thú chỉ hiện khi ô của xác đang thấy; trong sương mù vẫn vẽ xác nhưng không có số. Cỡ chữ cố định theo pixel màn hình và hiện ở mọi mức zoom, kể cả nhỏ nhất. |
 
 ### 4.15 Cảnh báo bị tấn công (ALR)
 
@@ -565,6 +569,7 @@ Bảng dựng sẵn trong code (`UnitTypeTable::LoadBuiltInDefaults`) chỉ dùn
 | `dropoff = 1` | Kho nhận mọi loại hàng |
 | `accepts` | Kho nhận một số loại: `gold`, `wood`, `stone`, `fruit`, `meat`, `food` (= fruit + meat), `all` |
 | `requires` | Danh sách công trình phải có sẵn (đã xây xong) |
+| `shore = 1` | Nhà ven bờ: theo luật đặt FR-BLD-09 |
 | `produces` | Danh sách loại đơn vị huấn luyện được |
 
 **Chỉ số hiện hành**:
@@ -577,6 +582,7 @@ Bảng dựng sẵn trong code (`UnitTypeTable::LoadBuiltInDefaults`) chỉ dùn
 | Archery | 3×3 | 450 | 3 | 150 vàng | 30 | | | Storage Pit | Archer | A |
 | Storage Pit | 2×2 | 350 | 1 | 120 gỗ | 25 | | vàng, gỗ, thịt | | | S |
 | Granary | 2×2 | 350 | 1 | 120 gỗ | 25 | | quả | | | G |
+| Dock | 2×2 | 350 | 1 | 100 gỗ | 30 | | | | Warship | K |
 
 Thứ tự các loại trong file quyết định phím tắt (`kBuildingHotkeys` trong `game/Commands.h`). Test đảm bảo file và bảng dựng sẵn khớp nhau về giá, kho, điều kiện, tên hiển thị và thứ tự.
 
@@ -633,7 +639,7 @@ Mọi thứ vẽ bằng hình chữ nhật và đường thẳng:
 - Unit: thân màu phe (thú có màu riêng và viền), "mắt" chỉ hướng; Walk nhún, Idle thở, Attack lao tới (đánh gần, có vệt chém) hoặc giật lùi (đánh xa). Archer có cung; thợ ném phi lao có cây lao giơ trên tay trước khi ném. Đang mang hàng thì có ô vàng nhỏ; Hold có dấu xanh.
 - Công trình: khối màu phe, kho có dấu vàng ở góc, móng mờ kèm thanh tiến độ, thanh hàng đợi huấn luyện.
 - Nguồn tài nguyên: mỏ vàng, mỏ đá, cây gỗ, cây quả, xác thú; nhỏ dần theo lượng còn.
-- Thanh máu hiện khi bị thương hoặc đang chọn.
+- Thanh máu hiện khi bị thương hoặc đang chọn. Riêng unit địch không tự hiện thanh máu, kể cả khi bị thương; bấm vào nó (khi không chọn gì của phe mình) thì hiện thanh máu và bảng thông tin.
 
 **Mức chi tiết theo zoom (LOD, `LodForZoom` trong `Common.h`):**
 
@@ -643,7 +649,7 @@ Mọi thứ vẽ bằng hình chữ nhật và đường thẳng:
 | Simple | 50% đến dưới 80% | Bỏ bóng đổ, tên công trình, chữ debug trên thực thể, phi lao giơ trên tay. |
 | Minimal | < 50% | Unit, công trình, tài nguyên là khối màu phẳng (màu phe hoặc màu loại tài nguyên); vật đang chọn có viền trắng và thanh máu; ẩn tên đang bay. |
 
-Ở mọi mức: chỉ vẽ unit, công trình, tài nguyên nằm trong vùng nhìn; ô địa hình liền nhau cùng loại vẽ thành một hình chữ nhật (trừ chế độ debug, để còn lưới ô). Vòng loe / mũi tên cảnh báo, HUD và con trỏ không co giãn theo zoom; chữ trên bản đồ (bóng mờ đặt nhà, chữ debug) thì co giãn theo.
+Ở mọi mức: chỉ vẽ unit, công trình, tài nguyên nằm trong vùng nhìn; ô địa hình liền nhau cùng loại vẽ thành một hình chữ nhật (trừ chế độ debug, để còn lưới ô). Vòng loe / mũi tên cảnh báo, số thức ăn trên xác thú, HUD và con trỏ không co giãn theo zoom; chữ trên bản đồ (bóng mờ đặt nhà, chữ debug) thì co giãn theo.
 
 ---
 

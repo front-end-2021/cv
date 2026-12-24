@@ -78,6 +78,7 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
     std::vector<MineSpawn> loadedMines;
     std::vector<PlantSpawn> loadedPlants;
     std::vector<BuildingSpawn> loadedBuildings;
+    std::string loadedNation;
     int loadedGold = 0, loadedFood = 0, loadedWood = 0, loadedStone = 0;
     std::string line;
     int rows = 0, cols = 0;
@@ -112,6 +113,10 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
                 int amount = 0;
                 if (args.size() != 1 || !dataparse::ParseInt(args[0], amount) || amount < 0) return bad("can mot so nguyen >= 0");
                 (name == "gold" ? loadedGold : (name == "food" ? loadedFood : (name == "stone" ? loadedStone : loadedWood))) = amount;
+            }
+            else if (name == "nation") {
+                if (args.size() != 1) return bad("can <Nuoc>, la ten file trong Data/ai");
+                loadedNation = args[0];
             }
             else if (name == "mine" || name == "quarry") {
                 MineSpawn m;
@@ -204,6 +209,7 @@ bool LoadTileMap(const std::string& filePath, TileMap& out) {
     out.enemySpawns = std::move(enemies);
     out.animalSpawns = std::move(animals);
     auto insideMap = [&](int r, int c) { return r >= 0 && c >= 0 && r < rows && c < cols; };
+    out.enemyNation = std::move(loadedNation);
     out.mines.clear();
     for (const auto& m : loadedMines) {
         if (!insideMap(m.row, m.col)) { SDL_Log("@%s (%d, %d) nam ngoai map, bo qua.", m.kind == ResourceKind::Stone ? "quarry" : "mine", m.col, m.row); continue; }

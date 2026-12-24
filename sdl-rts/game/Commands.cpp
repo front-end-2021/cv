@@ -23,9 +23,16 @@ std::vector<int> TrainableUnitTypes(const GameState& g) {
     return types;
 }
 bool BeginPlacement(GameState& g, int buildingType) {
-    if (buildingType < 0) buildingType = 0;
+    if (buildingType < 0) {
+        buildingType = 0;
+        while (buildingType < g.buildingTypes.Count() && !IsBuildingUnlocked(g, buildingType, Team::Player)) ++buildingType;
+    }
     if (buildingType >= g.buildingTypes.Count()) {
         g.Notify("No such building type");
+        return false;
+    }
+    if (!IsBuildingUnlocked(g, buildingType, Team::Player)) {
+        g.Notify(DescribePlacement(g, buildingType, Team::Player, PlaceResult::NeedsAge));
         return false;
     }
     if (SelectedWorkerIds(g).empty()) {
@@ -128,7 +135,7 @@ char BuildingHotkeyLabel(int buildingType) {
 }
 void ChooseBuildingType(GameState& g, int buildingType) {
     if (!g.placement.active) return;
-    if (buildingType < 0 || buildingType >= g.buildingTypes.Count()) return;
+    if (!IsBuildingUnlocked(g, buildingType, Team::Player)) return;
     g.placement.buildingType = buildingType;
 }
 bool HandleBuildingHotkey(GameState& g, char key) {

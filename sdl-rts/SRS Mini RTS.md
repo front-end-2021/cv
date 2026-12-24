@@ -36,7 +36,7 @@ Mô tả đầy đủ hành vi của game chiến thuật thời gian thực **M
 
 Một ván chơi một người với một phe AI, trên bản đồ ô vuông 2D nhìn từ trên xuống. Người chơi chỉ huy thợ và lính: khai thác tài nguyên, săn thú, xây công trình, huấn luyện quân và tiêu diệt quân địch.
 
-Ngoài phạm vi: chơi mạng, lưu / tải ván, âm thanh, sprite đồ hoạ (mọi thứ vẽ bằng hình khối), AI địch xây dựng hay huấn luyện quân.
+Ngoài phạm vi: chơi mạng, lưu / tải ván, âm thanh, sprite đồ hoạ (mọi thứ vẽ bằng hình khối).
 
 ### 1.3 Thuật ngữ
 
@@ -162,12 +162,12 @@ Mỗi khung hình (`SDL_AppIterate`), khi đang trong ván:
 ### 3.4 Thứ tự xử lý trong một tick (`StepSimulation`)
 
 1. Lưu vị trí cũ của mọi unit (phục vụ nội suy).
-2. `ProcessPathRequests`: phục vụ hàng đợi tìm đường.
+2. `UpdateAiPlayer` (phe địch chơi theo kịch bản nước), rồi `ProcessPathRequests`: phục vụ hàng đợi tìm đường.
 3. Với từng unit: `AutoAcquireTarget` (AI) → `UpdateWorkerJob` (việc thợ) → `UpdateUnit` (đuổi, di chuyển, hoạt ảnh, ra đòn).
-4. `UpdateProjectiles`.
+4. `UpdateProjectiles`, rồi `RemoveDestroyedBuildings` (xoá công trình hết máu).
 5. `SpawnCarcasses`, `UpdateCarcassDecay`.
 6. Kẹp unit trong biên bản đồ.
-7. `UpdateProduction`.
+7. `UpdateProduction`, `UpdateAges`.
 8. Xoá nguồn tài nguyên cạn và unit đã chết hết hoạt ảnh.
 9. `UpdateFog`, `UpdateAlerts`, `UpdateMatchResult`.
 10. Tăng `tickCount`; ghi `matchEndTick` khi trận vừa kết thúc.
@@ -220,7 +220,7 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | FR-MAP-03 | Lớp **chặn tầm nhìn**: đá, công trình, cây gỗ, cây quả chặn. Mỏ vàng, mỏ đá, xác thú không chặn. |
 | FR-MAP-04 | Đọc file map gồm lệnh `@...` và lưới mã địa hình (định dạng ở mục 6.3). Lệnh sai cú pháp làm cả file bị từ chối; lệnh không rõ tên chỉ ghi log. |
 | FR-MAP-05 | Vật thể đặt sai chỗ (ngoài map, đè nước / đá, đè vật khác) bị bỏ qua và ghi log. Unit có điểm xuất phát không đứng được thì dời sang ô trống gần nhất. |
-| FR-MAP-06 | Bộ sinh map ngẫu nhiên tạo đủ năm loại địa hình, một Townhall + 4 thợ + 4 Soldier của người chơi ở một góc, quân địch (Grunt, cứ 3 con có 1 Archer) ở góc đối diện, mỏ vàng, mỏ đá, rừng, cây quả, thú hoang. |
+| FR-MAP-06 | Bộ sinh map ngẫu nhiên tạo đủ năm loại địa hình, một Townhall + 3 thợ của người chơi ở một góc, căn cứ địch (Townhall + 3 thợ + 2 Soldier, có mỏ vàng, cây quả và nai riêng) ở góc đối diện, mỏ vàng, mỏ đá, rừng, cây quả, thú hoang. |
 | FR-MAP-07 | Map sinh ra **luôn liên thông**: hai ô đi được bất kỳ có đường tới nhau. Vùng nhỏ hơn 10 ô bị lấp; vùng lớn được nối bằng lối 1 ô đục qua nước / đá; mỗi vật thể chỉ được đặt khi không làm đứt liên thông. |
 | FR-MAP-08 | Cùng seed và tham số thì sinh cùng bản đồ (chỉ dùng phép tính số nguyên). |
 | FR-MAP-09 | **Bộ sinh map ngẫu nhiên** (`GenerateRandomMap`) chỉ nhận kích thước mỗi chiều từ 16 đến 256 ô, tính cả hai đầu (`kMinMapGenSide` / `kMaxMapGenSide` trong `MapGen.h`); ngoài khoảng thì từ chối, không sinh map. Tỉ lệ địa hình bị cắt về giới hạn. Map đọc từ file `.txt` (`LoadTileMap`) **không bị giới hạn kích thước**: chỉ bị từ chối khi rỗng hoặc các hàng dài khác nhau. |
@@ -264,12 +264,12 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 
 | Mã | Yêu cầu |
 | --- | --- |
-| FR-CMD-01 | **Chuột phải (lệnh thông minh)**, xét theo thứ tự thứ nằm dưới con trỏ: kẻ địch / thú → tấn công; nguồn tài nguyên → thợ khai thác, lính đi tới; móng của mình → thợ xây tiếp; kho của mình → thợ đang mang hàng mà kho nhận được thì nộp; chỗ trống → đi theo đội hình. Hiện dấu đánh dấu điểm đến 0.8 giây. |
+| FR-CMD-01 | **Chuột phải (lệnh thông minh)**, xét theo thứ tự thứ nằm dưới con trỏ: kẻ địch / thú → tấn công; công trình địch đã thấy → tấn công (FR-AI-14); nguồn tài nguyên → thợ khai thác, lính đi tới; móng của mình → thợ xây tiếp; kho của mình → thợ đang mang hàng mà kho nhận được thì nộp; chỗ trống → đi theo đội hình. Hiện dấu đánh dấu điểm đến 0.8 giây. |
 | FR-CMD-02 | Chỉ chọn công trình mà chuột phải → không có tác dụng. |
 | FR-CMD-03 | **Stop** (`S`): bỏ mọi lệnh, việc, chế độ chiến đấu và đứng lại. |
 | FR-CMD-04 | **Hold** (`D`): đứng yên, chỉ đánh kẻ trong tầm đánh, không đuổi. |
-| FR-CMD-05 | **Attack-move** (`A` rồi chuột trái): đi tới điểm, gặp kẻ địch thì đánh, đánh xong đi tiếp. `Esc` / chuột phải huỷ chế độ chờ. |
-| FR-CMD-06 | **Build** (`B`, cần chọn ít nhất một thợ): vào chế độ đặt nhà; phím `N/E/B/A/S/G` chọn loại; chuột trái đặt; chuột phải / `Esc` huỷ. |
+| FR-CMD-05 | **Attack-move** (`A` rồi chuột trái): đi tới điểm, gặp kẻ địch thì đánh, hết lính thì phá công trình địch quanh đó, đánh xong đi tiếp. `Esc` / chuột phải huỷ chế độ chờ. |
+| FR-CMD-06 | **Build** (`B`, cần chọn ít nhất một thợ): vào chế độ đặt nhà; phím `N/E/B/A/S/G/L/C/D` chọn loại; chuột trái đặt; chuột phải / `Esc` huỷ. |
 | FR-CMD-07 | **Huấn luyện**: khi chọn công trình, `C` = Worker, `B` = đơn vị đánh gần, `A` = đơn vị đánh xa; lệnh vào hàng đợi của công trình được chọn có hàng đợi ngắn nhất. Không huấn luyện được thì báo lý do. |
 | FR-CMD-08 | **Backspace**: huỷ móng đang chọn (hoàn tiền theo FR-BLD-07), nếu không có thì huỷ đơn vị cuối hàng đợi (hoàn đủ). |
 | FR-CMD-09 | **Delete**: tiêu diệt ngay unit phe mình đang chọn; phá công trình đang chọn (công trình xong: hoàn tiền các đơn vị trong hàng đợi; móng: hoàn tiền như huỷ). |
@@ -292,9 +292,9 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 
 | Mã | Yêu cầu |
 | --- | --- |
-| FR-CBT-01 | Unit vào tầm đánh khi **khoảng hở giữa hai hit box** ≤ tầm đánh. Chưa tới thì đuổi theo, tìm đường lại khi mục tiêu dịch quá nửa ô (tối đa 4 lần/giây). |
+| FR-CBT-01 | Unit vào tầm đánh khi **khoảng hở giữa hai hit box** ≤ tầm đánh. Chưa tới thì đuổi theo, tìm đường lại khi mục tiêu dịch quá nửa ô (tối đa 4 lần/giây). Với công trình thì đo từ thân unit tới cạnh công trình; lính đánh gần chia nhau các ô quanh công trình. |
 | FR-CBT-02 | Mỗi đòn: vào trạng thái Attack, chờ tới khung trúng đòn (`attack.hit`) mới gây sát thương, hồi chiêu `cooldown` giây. |
-| FR-CBT-03 | Đánh gần: sát thương áp ngay ở khung trúng đòn nếu mục tiêu còn trong tầm + 24 px (cho phép né khi mục tiêu chạy ra). |
+| FR-CBT-03 | Đánh gần: sát thương áp ngay ở khung trúng đòn nếu mục tiêu còn trong tầm + 24 px (cho phép né khi mục tiêu chạy ra). Công trình thì phải còn đúng trong tầm. |
 | FR-CBT-04 | Đánh xa (`projectile > 0`, ví dụ Archer): bắn đạn bay đuổi theo mục tiêu; sát thương khi đạn chạm hit box mục tiêu; đạn sống tối đa 4 giây. |
 | FR-CBT-05 | **Phi lao của thợ**: thợ có `huntrange` và `huntprojectile` > 0 thì khi mục tiêu là thú hoang sẽ dừng ở tầm `max(range, huntrange)` (128 px) và ném phi lao bay 420 px/giây. Mục tiêu không phải thú (vd. Grunt) thì vẫn đánh gần. |
 | FR-CBT-06 | Công thức sát thương: khiên hấp thụ trước; phần còn lại trừ giáp, **tối thiểu 1** máu mỗi đòn. HP về 0 thì chết, chạy hoạt ảnh chết rồi bị xoá. |
@@ -315,6 +315,11 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | FR-AI-07 | Quân địch / thú hết mục tiêu và đang xa "nhà" quá 40 px thì đi về nhà. Unit người chơi không bao giờ tự về. |
 | FR-AI-08 | Hold: chỉ nhắm kẻ đã trong tầm đánh; mục tiêu ra ngoài tầm (khi không đang ra đòn) thì bỏ. |
 | FR-AI-09 | Lệnh tấn công do người chơi ra (không phải tự chọn) không bị leash cắt. |
+| FR-AI-10 | **Kịch bản nước**: phe địch có Townhall lúc bắt đầu thì chơi theo `Data/ai/<Nước>.txt`, với vốn, giá, slot quân, đời và các loại đơn vị / công trình như người chơi. Nước lấy từ `@nation` trong map, không có thì bốc ngẫu nhiên. |
+| FR-AI-11 | Mỗi giây AI xét các nhiệm vụ đã tới giờ, dòng trên ưu tiên trước: `gather` (tỉ lệ chia thợ), `train`, `build` (tổng số cần có), `ageup`, `attack`. Thiếu tiền cho dòng trên thì để dành, dòng dưới chỉ tiêu phần còn dư. |
+| FR-AI-12 | `attack N`: tới giờ và đủ N lính (ngoài `defenders`) thì kéo quân tới unit hoặc công trình gần nhất của đối thủ; chờ quá 2 phút thì một nửa cũng đi. Đợt còn từ 1/4 quân trở xuống thì rút. Hết kịch bản thì đánh lại mỗi `attackrepeat`. |
+| FR-AI-13 | Đối thủ tới gần công trình địch dưới 9 ô thì lính đang ở nhà ra đánh. Móng đứng yên 45 giây thì bị huỷ và không đặt lại chỗ đó. |
+| FR-AI-14 | **Đánh công trình**: chuột phải (hoặc `A` + chuột trái) lên công trình địch đã thấy thì unit đang chọn tới phá. Khi Attack-move, hết lính trong `aggro` thì tự đánh công trình trong `aggro`, thấy lính thì quay sang đánh lính. Đứng yên thì không tự đánh công trình. Tầm đánh đo tới cạnh công trình. Hết máu thì công trình biến mất, hàng đợi được hoàn tiền. |
 
 ### 4.10 Thú hoang (WILD)
 
@@ -346,15 +351,15 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 
 | Mã | Yêu cầu |
 | --- | --- |
-| FR-BLD-01 | Sáu loại công trình (chỉ số ở mục 6.2). Phím chọn khi đặt: Townhall `N`, House `E`, Barracks `B`, Archery `A`, Storage Pit `S`, Granary `G` (theo thứ tự trong `Data/buildings.txt`). |
+| FR-BLD-01 | Chín loại công trình (chỉ số ở mục 6.2). Phím chọn khi đặt: Townhall `N`, House `E`, Barracks `B`, Archery `A`, Storage Pit `S`, Granary `G`, Stable `L`, Government Center `C`, Dock `D` (theo thứ tự trong `Data/buildings.txt`). |
 | FR-BLD-02 | Kiểm tra đặt móng theo thứ tự: loại hợp lệ → trong bản đồ → (nếu có sương mù) mọi ô đã khám phá → địa hình đi được → không bị chiếm → không có unit phe khác (đang thấy được) đứng đè → **điều kiện tiên quyết** → **đủ tài nguyên**. |
 | FR-BLD-03 | Điều kiện tiên quyết (`requires`): phe phải có sẵn công trình đó **đã xây xong**. Barracks và Archery cần Storage Pit. Thiếu thì báo "Requires a Storage Pit". Công trình đặt sẵn trong file map bỏ qua điều kiện này. |
 | FR-BLD-04 | Chi phí trả bằng vàng (`cost`) và gỗ (`wood`), trừ ngay khi đặt móng. Thiếu thì báo "Not enough gold" / "Not enough wood" và không trừ gì. |
 | FR-BLD-05 | Móng bắt đầu với 10% HP; thợ tới cạnh móng và xây: tiến độ mỗi tick += `dt × buildspeed/100 / buildtime`. Nhiều thợ cộng dồn. Xong thì đủ HP. |
 | FR-BLD-06 | Chỉ công trình đã xây xong mới cấp supply, mới huấn luyện, mới làm kho, mới tính là điều kiện tiên quyết. |
 | FR-BLD-07 | Huỷ móng khi tiến độ ≤ 9%: hoàn 75% cả vàng lẫn gỗ (làm tròn xuống); quá 9% thì không hoàn. Thông báo ghi rõ ví dụ "(90 wood refunded)". |
-| FR-BLD-08 | Bóng mờ khi đặt nhà: ô xanh đặt được, đỏ không; khung và dòng chữ đỏ ghi lý do. Thẻ lệnh làm mờ loại nhà chưa đủ điều kiện hoặc tài nguyên, ghi giá dạng `120w [S]`. |
-| FR-BLD-09 | **Dock** (`K`, `shore = 1`): nền phải có ít nhất một ô nước **và** ít nhất một ô đất liền hoặc núi; được đè lên nước và núi. Sai thì báo "Must be built where water meets land". Quanh nền phải có ít nhất một ô đi được để thợ tới xây, không thì báo "Workers cannot reach this spot". Phá Dock thì địa hình trở lại như cũ. Huấn luyện Warship. |
+| FR-BLD-08 | Bóng mờ khi đặt nhà: ô xanh đặt được, đỏ không; khung và dòng chữ đỏ ghi lý do. Thẻ lệnh làm mờ loại nhà chưa đủ điều kiện hoặc tài nguyên, ghi giá dạng `120w [S]`. Nhà của đời sau không hiện trong thẻ lệnh và phím của nó không có tác dụng cho tới khi lên đời. |
+| FR-BLD-09 | **Dock** (`D`, `shore = 1`): nền phải có ít nhất một ô nước **và** ít nhất một ô đất liền hoặc núi; được đè lên nước và núi. Sai thì báo "Must be built where water meets land". Quanh nền phải có ít nhất một ô đi được để thợ tới xây, không thì báo "Workers cannot reach this spot". Phá Dock thì địa hình trở lại như cũ. Huấn luyện Warship. |
 
 ### 4.13 Huấn luyện (PROD)
 
@@ -393,7 +398,7 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 
 | Mã | Yêu cầu |
 | --- | --- |
-| FR-END-01 | **Thắng**: phe địch có unit lúc bắt đầu và giờ không còn unit sống nào. |
+| FR-END-01 | **Thắng**: phe địch có unit lúc bắt đầu và giờ không còn unit sống nào, cũng không còn công trình đã xây xong huấn luyện được quân. |
 | FR-END-02 | **Thua**: phe mình không còn unit sống và không còn công trình đã xây xong huấn luyện được quân. |
 | FR-END-03 | **Đầu hàng**: nút "Accept defeat" trong Settings kết thúc trận với kết quả thua ngay, dừng đồng hồ, đóng Settings. Trận đã xong thì nút xám, bấm không có tác dụng. |
 | FR-END-04 | Kết thúc trận: hiện màn kết quả, đồng hồ dừng ở `matchEndTick`, bỏ sương mù, `R` để chơi lại. |
@@ -454,12 +459,12 @@ Thứ tự trong mỗi tick cho một unit:
 1. Xử lý cờ gọi trợ giúp (quân địch).
 2. Unit chạy trốn (nai): bị đánh thì chạy; không thì xử lý giật mình (FR-WILD-02).
 3. Sư tử: hẹn giờ nhìn quanh (FR-WILD-03); đang săn thì dừng ở đây.
-4. Kiểm tra mục tiêu hiện tại: chết → bỏ; tự chọn và ra ngoài leash → bỏ; Hold và ngoài tầm → bỏ.
+4. Kiểm tra mục tiêu hiện tại (unit hoặc công trình): chết / bị phá → bỏ; tự chọn và ra ngoài leash → bỏ; Hold và ngoài tầm → bỏ.
 5. Voi: cập nhật điểm trở về (FR-WILD-04).
-6. Còn mục tiêu → xong. Đang Attack-move xong một trận → đi tiếp tới đích.
+6. Còn mục tiêu → xong; riêng khi đang tự phá công trình mà có lính đối phương trong aggro thì chuyển sang đánh lính. Đang Attack-move xong một trận → đi tiếp tới đích.
 7. Unit người chơi đang có lệnh đi / việc → không tự chọn.
 8. Có kẻ vừa đánh mình và còn trong leash → đánh trả.
-9. Hết hẹn quét (0.2 giây) → quét kẻ gần nhất trong aggro (Hold: chỉ trong tầm đánh).
+9. Hết hẹn quét (0.2 giây) → quét kẻ gần nhất trong aggro (Hold: chỉ trong tầm đánh). Không có ai mà đang Attack-move → công trình đối phương gần nhất trong aggro.
 10. Không có ai, là AI, có nhà, đang xa nhà > 40 px → về nhà.
 
 Hàm `IsPrey(hunter, o)`: thú tính "normal" săn được thú tính "flee"; ngoài ra phải khác phe và `o` không phải thú hiền.
@@ -582,7 +587,7 @@ Bảng dựng sẵn trong code (`UnitTypeTable::LoadBuiltInDefaults`) chỉ dùn
 | Archery | 3×3 | 450 | 3 | 150 vàng | 30 | | | Storage Pit | Archer | A |
 | Storage Pit | 2×2 | 350 | 1 | 120 gỗ | 25 | | vàng, gỗ, thịt | | | S |
 | Granary | 2×2 | 350 | 1 | 120 gỗ | 25 | | quả | | | G |
-| Dock | 2×2 | 350 | 1 | 100 gỗ | 30 | | | | Warship | K |
+| Dock | 2×2 | 350 | 1 | 100 gỗ | 30 | | | | Warship | D |
 
 Thứ tự các loại trong file quyết định phím tắt (`kBuildingHotkeys` trong `game/Commands.h`). Test đảm bảo file và bảng dựng sẵn khớp nhau về giá, kho, điều kiện, tên hiển thị và thứ tự.
 
@@ -591,6 +596,7 @@ Thứ tự các loại trong file quyết định phím tắt (`kBuildingHotkeys
 | Lệnh | Ý nghĩa |
 | --- | --- |
 | `@spawn <cột> <hàng> [Loại]` | Unit phe mình (mặc định Soldier) |
+| `@nation <Nước>` | Nước của phe địch (tên file trong `Data/ai/`) |
 | `@enemy <cột> <hàng> [Loại]` | Unit địch (mặc định Grunt) |
 | `@animal <cột> <hàng> <Loại>` | Thú hoang (Deer / Lion / Elephant) |
 | `@gold`, `@food`, `@wood`, `@stone <số>` | Tài nguyên ban đầu của phe mình |
@@ -601,7 +607,7 @@ Thứ tự các loại trong file quyết định phím tắt (`kBuildingHotkeys
 
 Toạ độ unit là số thực theo ô (`2.5` = giữa ô 2); toạ độ khối ô là số nguyên. Sau các lệnh là lưới mã địa hình, mỗi hàng một dòng, các mã cách nhau bằng dấu cách.
 
-Map có sẵn: `Default` (24×18), `Map01` (24×15), `Map02` (28×18, thử tìm đường), `Map03` (32×23, kinh tế), `Map04` (36×24, rừng, vườn quả, sa mạc). Map03 và Map04 cho 300 vàng, 200 thức ăn, 200 gỗ.
+Map có sẵn: `Default` (24×18), `Map01` (24×15), `Map02` (28×18, thử tìm đường), `Map03` (32×23, kinh tế), `Map04` (36×24, rừng, vườn quả, sa mạc, có căn cứ địch nước Greek). Map03 và Map04 cho 300 vàng, 200 thức ăn, 200 gỗ.
 
 ---
 
@@ -673,28 +679,30 @@ GoogleTest, mỗi file `tests/*.cpp` là một chương trình. Chạy từ thư
 
 | Bộ test | Số test | Phạm vi |
 | --- | --- | --- |
+| `AiPlayerTests` | 14 | Đọc kịch bản nước, phe địch phát triển / lên đời / tấn công, xây lại Townhall, thắng thua |
 | `AiTests` | 110 | Tự chọn mục tiêu, leash, Hold, Attack-move, gọi trợ giúp, về nhà |
 | `AlertTests` | 41 | Cảnh báo: gộp, hết hạn, mũi tên mép màn hình, `Tab` |
 | `AnimationTests` | 17 | Thời điểm trúng đòn, kết thúc hoạt ảnh |
 | `CombatTests` | 112 | Lệnh chiến đấu, hit box, kite, tránh nhau, gọi trợ giúp |
-| `EconomyTests` | 84 | Dữ liệu, map, thợ, kho theo loại hàng, chi phí gỗ, điều kiện xây, huấn luyện |
-| `FogTests` | 53 | Sương mù, đặt móng dưới sương, so với oracle brute-force |
+| `EconomyTests` | 93 | Dữ liệu, map, thợ, kho theo loại hàng, chi phí gỗ, điều kiện xây, huấn luyện |
+| `FogTests` | 56 | Sương mù, đặt móng dưới sương, so với oracle brute-force |
 | `MapGenTests` | 24 | Liên thông, xác định theo seed, unit đi thật trên map sinh ra |
 | `MenuTests` | 6 | Menu, hộp thoại tuỳ chọn map |
 | `PathingTests` | 24 | A*, FlowField, đi qua khe hẹp, về nhà |
+| `SiegeTests` | 10 | Đánh công trình: chuột phải, Attack-move, sương mù, cảnh báo, thuyền, luật thắng |
 | `SightTests` | 25 | Đường nhìn, khe chéo, đối xứng |
-| `UiTests` | 284 | HUD, Stats, Settings, đầu hàng, phím tắt, chọn, nhóm, minimap, zoom camera và LOD (`CameraZoom.*`) |
+| `UiTests` | 286 | HUD, Stats, Settings, đầu hàng, phím tắt, chọn, nhóm, minimap, zoom camera và LOD (`CameraZoom.*`) |
 | `WildlifeTests` | 41 | Nai, sư tử, voi, xác thú, phi lao |
-| `StressTest` | | Mô phỏng nhiều ván ngẫu nhiên (`StressTest [số_ván] [seed]`) |
+| `StressTest` | 1 | Mô phỏng nhiều ván ngẫu nhiên (`StressTest [số_ván] [seed]`) |
 
-Tổng: **822 test**; **6 test đang hỏng** từ trước đợt zoom / LOD (hỏng cả ở commit `9844f90`): `PathingTest.FightRegression`, `BuildingData.ShippedDataFilesAreConsistent`, `WorldInit.EveryShippedMapHasTwoEnemyArchersAtTheirOwnSpots`, `WorldInit.Map03IsPlayable`, `MapGen.HasAllTerrainTypesAndTheRequestedObjects`, `WildlifeData.ShippedFileHasTheThreeAnimalsLikeTheBuiltIns`. Đã chạy thật bằng MSVC 2022 + Ninja + `ctest`. Các bộ stress chỉnh số kịch bản bằng biến môi trường: `FOG_STRESS_SCENARIOS`, `COMBAT_STRESS_SCENARIOS`, `UI_STRESS_SCENARIOS`, `ALERT_STRESS_SCENARIOS`, `ECONOMY_STRESS_SCENARIOS`, `MAPGEN_SEEDS`.
+Tổng: **860 test**; **6 test đang hỏng** từ trước đợt zoom / LOD (hỏng cả ở commit `9844f90`): `PathingTest.FightRegression`, `BuildingData.ShippedDataFilesAreConsistent`, `WorldInit.EveryShippedMapHasTwoEnemyArchersAtTheirOwnSpots`, `WorldInit.Map03IsPlayable`, `MapGen.HasAllTerrainTypesAndTheRequestedObjects`, `WildlifeData.ShippedFileHasTheThreeAnimalsLikeTheBuiltIns`. Đã chạy thật bằng MSVC 2022 + Ninja + `ctest`. Các bộ stress chỉnh số kịch bản bằng biến môi trường: `FOG_STRESS_SCENARIOS`, `COMBAT_STRESS_SCENARIOS`, `UI_STRESS_SCENARIOS`, `ALERT_STRESS_SCENARIOS`, `ECONOMY_STRESS_SCENARIOS`, `MAPGEN_SEEDS`.
 
 ---
 
 ## 10. Giới hạn hiện tại
 
-- AI địch không khai thác, không xây, không huấn luyện; quân địch chỉ đứng gác, đuổi và về.
-- Công trình chưa bị tấn công được; thắng thua chỉ tính unit.
+- Phe địch chỉ phát triển trên map có Townhall địch (map ngẫu nhiên, Map04); map khác quân địch chỉ đứng gác, đuổi và về. AI không khai thác đá, không mở căn cứ thứ hai, không săn voi / sư tử.
+- Công trình bị hỏng chưa sửa chữa được. Công trình địch trong sương mù vẽ theo trạng thái hiện tại nên bị phá lúc khuất thì biến mất ngay.
 - Đá khai thác được và hiện trên HUD nhưng chưa dùng để trả giá thứ gì.
 - Sa mạc đi lại và xây như cỏ, chưa làm chậm.
 - Phím tắt chọn nhà gắn theo thứ tự loại trong file dữ liệu.
@@ -719,7 +727,7 @@ Tổng: **822 test**; **6 test đang hỏng** từ trước đợt zoom / LOD (h
 | `H` | Chọn Townhall kế tiếp |
 | `A` | Attack-move (khi chọn unit); huấn luyện đơn vị đánh xa (khi chọn công trình); chọn Archery (khi đặt nhà) |
 | `S` | Stop; chọn Storage Pit (khi đặt nhà) |
-| `D` | Hold position |
+| `D` | Hold position; chọn Dock (khi đặt nhà) |
 | `B` | Vào / thoát chế độ đặt nhà; huấn luyện đơn vị đánh gần (khi chọn công trình); chọn Barracks (khi đặt nhà) |
 | `C` | Huấn luyện Worker (khi chọn công trình) |
 | `N` / `E` / `G` | Chọn Townhall / House / Granary (khi đặt nhà) |
@@ -746,7 +754,7 @@ Thứ tự ưu tiên khi bấm phím: phím chọn nhà (khi đang đặt) → p
 | CMD | `game/Commands.cpp`, `game/Orders.cpp`, `main.cpp` |
 | MOVE | `Pathfinder.cpp`, `FlowField.cpp`, `game/PathService.cpp`, `game/Movement.cpp`, `game/Formation.cpp` |
 | CBT | `entity/Unit.cpp`, `game/Simulation.cpp`, `game/Projectile.cpp`, `entity/Entity.cpp` |
-| AI | `game/Ai.cpp` |
+| AI | `game/Ai.cpp` (từng unit), `game/AiPlayer.cpp` (phe địch), `game/AiScript.cpp` (kịch bản nước) |
 | WILD | `game/Wildlife.cpp` |
 | ECO | `game/Economy.cpp`, `game/Work.cpp` |
 | BLD | `game/Construction.cpp`, `entity/BuildingType.cpp` |

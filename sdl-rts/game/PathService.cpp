@@ -83,7 +83,7 @@ namespace {
             }
             break;
         case PathPurpose::Chase: {
-            const Unit* target = g.FindUnit(u.attackTargetId);
+            const Entity* target = g.FindTarget(u.attackTargetId);
             if (!u.HasTarget() || !target || !target->IsAlive()) return;
             if (u.InAttackRange(*target)) return;
             if (pts.empty()) {

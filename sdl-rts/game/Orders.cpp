@@ -26,6 +26,10 @@ Unit* FindEnemyAt(GameState& g, float wx, float wy) {
     }
     return best;
 }
+Building* FindEnemyBuildingAt(GameState& g, float wx, float wy) {
+    Building* b = FindBuildingAt(g, wx, wy, Team::Enemy);
+    return b && b->IsAlive() && IsBuildingVisibleToPlayer(g, *b) ? b : nullptr;
+}
 ResourceNode* FindResourceAt(GameState& g, float wx, float wy) {
     for (auto& n : g.resources) {
         if (!n.Depleted() && n.fp.ContainsPoint(wx, wy) && IsFootprintVisible(g, n.fp)) return &n;
@@ -149,6 +153,10 @@ int IssueAttackMoveOrder(GameState& g, float wx, float wy) {
         IssueAttackOrder(g, foe->id);
         return static_cast<int>(units.size());
     }
+    if (const Building* b = FindEnemyBuildingAt(g, wx, wy)) {
+        IssueAttackOrder(g, b->id);
+        return static_cast<int>(units.size());
+    }
     MoveInFormation(g, units, wx, wy, true);
     return static_cast<int>(units.size());
 }
@@ -175,6 +183,10 @@ void IssueSmartOrder(GameState& g, float wx, float wy) {
     g.moveMarkerTimer = kMoveMarkerTime;
     if (const Unit* foe = FindEnemyAt(g, wx, wy)) {
         IssueAttackOrder(g, foe->id);
+        return;
+    }
+    if (const Building* b = FindEnemyBuildingAt(g, wx, wy)) {
+        IssueAttackOrder(g, b->id);
         return;
     }
     if (const ResourceNode* mine = FindResourceAt(g, wx, wy)) {

@@ -7,8 +7,8 @@ namespace {
     bool LastAlertStillMatters(const GameState& g) {
         if (g.lastAlertUntracked || g.lastAlertVictims.empty()) return true;
         for (EntityId id : g.lastAlertVictims) {
-            const Unit* u = g.FindUnit(id);
-            if (u && u->IsAlive()) return true;
+            const Entity* victim = g.FindTarget(id);
+            if (victim && victim->IsAlive()) return true;
         }
         return false;
     }

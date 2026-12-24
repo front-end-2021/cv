@@ -47,7 +47,7 @@
 #
 # Trong file map: "@spawn <cot> <hang> Soldier" hoac "@enemy <cot> <hang> Grunt".
 # Thu hoang (phe trung lap, khong tinh thang/thua): "@animal <cot> <hang> Deer" (bat buoc ghi loai).
-# Khong ghi ten loai thi dung Soldier cho phe ta, Grunt cho ke dich.
+# Khong ghi ten loai thi dung Soldier cho phe ta, Grunt cho ke dich. Phe dich co Townhall huan luyen dung cac loai nhu nguoi choi (Data/ai).
 
 [Soldier]
 hp = 100

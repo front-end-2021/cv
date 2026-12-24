@@ -6,6 +6,10 @@ Unit* GameState::FindUnit(EntityId id) {
     return (it != units.end() && it->id == id) ? &*it : nullptr;
 }
 const Unit* GameState::FindUnit(EntityId id) const { return const_cast<GameState*>(this)->FindUnit(id); }
+Entity* GameState::FindTarget(EntityId id) {
+    if (Unit* u = FindUnit(id)) return u;
+    return FindBuilding(id);
+}
 Building* GameState::FindBuilding(EntityId id) {
     if (id == kNoEntity) return nullptr;
     auto it = std::lower_bound(buildings.begin(), buildings.end(), id, [](const Building& b, EntityId vl) { return b.id < vl; });

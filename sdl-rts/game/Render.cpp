@@ -117,7 +117,7 @@ namespace {
         std::sort(drawOrder.begin(), drawOrder.end(), [alpha](const Unit* a, const Unit* b) {
             return a->RenderY(alpha) < b->RenderY(alpha); });
         for (const Unit* p : drawOrder) {
-            p->Render(r, camX, camY, alpha, g.debugMode, g.FindUnit(p->attackTargetId), lod);
+            p->Render(r, camX, camY, alpha, g.debugMode, g.FindTarget(p->attackTargetId), lod);
         }
     }
     void RenderInspectHealthBar(SDL_Renderer* r, const GameState& g, float camX, float camY) {

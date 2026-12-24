@@ -126,9 +126,12 @@ int MissingPrerequisite(const GameState& g, int typeIndex, Team team) {
     }
     return -1;
 }
+bool IsBuildingUnlocked(const GameState& g, int typeIndex, Team team) {
+    return typeIndex >= 0 && typeIndex < g.buildingTypes.Count() && g.buildingTypes.Get(typeIndex).age <= g.Age(team);
+}
 PlaceResult CheckBuildRequirements(const GameState& g, int typeIndex, Team team) {
     if (typeIndex < 0 || typeIndex >= g.buildingTypes.Count()) return PlaceResult::UnknownType;
-    if (g.buildingTypes.Get(typeIndex).age > g.Age(team)) return PlaceResult::NeedsAge;
+    if (!IsBuildingUnlocked(g, typeIndex, team)) return PlaceResult::NeedsAge;
     if (MissingPrerequisite(g, typeIndex, team) >= 0) return PlaceResult::MissingPrerequisite;
     ResourceKind missing = ResourceKind::Gold;
     if (FindShortfall(g, team, BuildCost(g.buildingTypes.Get(typeIndex)), &missing)) {

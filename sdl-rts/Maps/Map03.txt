@@ -18,9 +18,9 @@
 @spawn 5.5 6.5 Worker
 @spawn 6.5 6.5 Worker
 @spawn 8.5 6.5 Soldier
-@enemy 26.5 9.5 Grunt
-@enemy 27.5 10.5 Grunt
-@enemy 26.5 11.5 Grunt
+@enemy 26.5 9.5 Soldier
+@enemy 27.5 10.5 Soldier
+@enemy 26.5 11.5 Soldier
 @enemy 29.5 9.5 Archer
 @enemy 29.5 11.5 Archer
 # Thu hoang: @animal <cot> <hang> <Loai> (Deer / Lion / Elephant), chet de lai xac la nguon thuc an.

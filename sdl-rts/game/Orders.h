@@ -3,6 +3,7 @@
 #include "game/GameState.h"
 bool PointHitsEntity(const Entity& e, float wx, float wy);
 Unit* FindEnemyAt(GameState& g, float wx, float wy);
+Building* FindEnemyBuildingAt(GameState& g, float wx, float wy);
 ResourceNode* FindResourceAt(GameState& g, float wx, float wy);
 Building* FindBuildingAt(GameState& g, float wx, float wy, Team team);
 void IssueFormationMoveOrder(GameState& g, float targetWorldX, float targetWorldY);

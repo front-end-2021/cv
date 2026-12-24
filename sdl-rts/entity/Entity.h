@@ -30,6 +30,7 @@ public:
 	Entity(Entity&&) = default;
 	Entity& operator=(Entity&&) = default;
 	virtual ~Entity() = default;
+	virtual bool IsStructure() const { return false; }
 	float HitCenterX() const { return x; }
 	float HitCenterY() const { return y + (squareSize - hitSize) * 0.5f; }
 	HitBox GetHitBox() const {
@@ -51,6 +52,13 @@ public:
 		const float dy = std::max({ top - b.bottom, 0.0f, b.top - bottom });
 		return std::sqrt(dx * dx + dy * dy);
 	}
+	// Khoang cach tu than minh toi canh mot cong trinh (hullX, hullY = nua be rong / be cao cua no).
+	float GapToStructure(const Entity& s) const {
+		const float half = kSquareSize * kBoxHalfRatio;
+		return std::hypot(std::max(0.0f, std::abs(s.x - x) - s.hullX - hullX - half), std::max(0.0f, std::abs(s.y - y) - s.hullY - hullY - half));
+	}
+	// Dung cho tam phat hien va day xich: toi tam voi unit, toi canh voi cong trinh.
+	float ReachDistanceTo(const Entity& t) const { return t.IsStructure() ? GapToStructure(t) : DistanceTo(t); }
 	float RenderX(float alpha) const { return prevX + (x - prevX) * alpha; }
 	float RenderY(float alpha) const { return prevY + (y - prevY) * alpha; }
 	void SnapPrevToCurrent() { prevX = x; prevY = y; }

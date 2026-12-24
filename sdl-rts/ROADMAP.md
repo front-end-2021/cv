@@ -36,8 +36,8 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 
 ## Bước 6 — AI, luật chơi & đóng gói 🟡
 
-- [ ] AI địch: build order đơn giản — _hạ tầng đã sẵn sàng và dùng chung hai phe: vàng/slot quân theo `Team`, `PlaceBuilding`, `EnqueueUnit`, `OrderGather` đều nhận phe, không gắn với người chơi_
-- [ ] AI địch: đợt tấn công theo timer
+- [x] AI địch: build order theo kịch bản từng nước (`Data/ai/*.txt`, `game/AiScript.*`, `game/AiPlayer.*`) — _hạ tầng đã sẵn sàng và dùng chung hai phe: vàng/slot quân theo `Team`, `PlaceBuilding`, `EnqueueUnit`, `OrderGather` đều nhận phe, không gắn với người chơi_
+- [x] AI địch: đợt tấn công theo timer — _nhiệm vụ `attack` và `attackrepeat` trong kịch bản_
 - [ ] Tạm dừng
 - [ ] Chọn tốc độ game — _nay làm được bằng cách nhân `frameDt` trước khi dồn vào bộ tích lũy tick_
 - [ ] Save/load
@@ -63,7 +63,7 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 10. **Mốc trung gian được bỏ qua sớm** (trong 1 hitbox, nếu nhìn thấy mốc kế tiếp) và lính kẹt gần đích thì dừng tại chỗ: vị trí cuối có thể lệch tới ~2 ô so với vị trí đội hình khi đám đông chen chúc. Các hằng số (`kWaypointReach`, `kArriveSlack`, `kStuckWindow`...) nằm đầu `game/Movement.cpp`.
 11. **Hàng đợi tìm đường chưa gộp yêu cầu giống nhau** (nhiều lính đuổi cùng một mục tiêu vẫn mỗi lính một lần A\*) và chưa ưu tiên (lệnh của người chơi vẫn xếp cùng hàng với đuổi theo của AI). Ngân sách `kMaxPathRequestsPerTick` / `kPathNodeBudgetPerTick` đặt ở `Common.h`.
 12. Cân bằng: 6 lính đánh 3 địch thắng không mất ai (~9 giây); chỉnh trong `Data/units.txt` hoặc thêm dòng `@enemy`.
-13. **Công trình chưa bị tấn công được.** Lính không nhắm / đánh công trình hay mỏ, nên công trình của hai phe là bất tử và điều kiện thắng chỉ tính lính địch (công trình địch còn đứng vẫn thắng). `Building` đã có máu/giáp (`TakeDamage` của `Entity`) nên khi làm thì chủ yếu là mở rộng `FindEnemyAt`/`FindNearestFoe`/`UpdateUnit` sang `Building`, rồi gọi `DestroyBuilding` (đã có, hoàn tiền hàng đợi) khi máu về 0.
+13. **Công trình đã bị tấn công được** (`GameState::FindTarget`, `Entity::GapToStructure`, `tests/SiegeTests.cpp`). Còn thiếu: sửa chữa, công trình phòng thủ, ảnh chụp công trình địch trong sương mù (mục 24c).
 14. **Lệnh xây/huấn luyện/đặt nhà áp dụng ngay khi nhận sự kiện** (như mục 1), chưa xếp hàng theo tick. Đặt móng còn đẩy lính đi tức thời (dịch tối đa ~5 ô, không có hoạt ảnh tránh ra).
 15. **Tài nguyên**: đã có 4 loại (vàng, gỗ, thức ăn, đá). Còn lại: số thợ đào cùng một mỏ không bị giới hạn; `ResourceCost` chỉ có vàng / gỗ / thức ăn nên đá đào được nhưng chưa có gì tốn đá.
 16. **Hủy công trình xây dở**: tiến độ từ 9% trở xuống hoàn 75% vàng, trên 9% không hoàn (`kCancelRefundRatio`, `kCancelRefundMaxPercent` ở `game/Economy.h`; HUD và thông báo theo đúng luật này). Hủy công trình đã xong chưa có (chỉ `DestroyBuilding` dành cho code, dùng khi công trình bị phá). Người chơi chưa thể phá công trình của mình.
@@ -114,7 +114,7 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 
 ## Đề xuất thứ tự tiếp theo
 
-1. **Cho lính tấn công công trình** (mục 13): cần để công trình địch có ý nghĩa và để người chơi mất được căn cứ. Rẻ vì `DestroyBuilding`, máu và giáp của công trình đã có. Khi làm nhớ gọi `RegisterAttackAlert(..., true)` (mục 23) và lưu ảnh chụp công trình địch trong sương mù (mục 24c).
+1. ~~**Cho lính tấn công công trình**~~ (đã làm, mục 13): cần để công trình địch có ý nghĩa và để người chơi mất được căn cứ. Rẻ vì `DestroyBuilding`, máu và giáp của công trình đã có. Khi làm nhớ gọi `RegisterAttackAlert(..., true)` (mục 23) và lưu ảnh chụp công trình địch trong sương mù (mục 24c).
 2. **Bước 1 (sprite thật)** khi đã có art và chốt layout sprite sheet; nên đưa luôn clip animation vào `Data/units.txt`.
 3. **Phần còn lại của bước 5 và tạm dừng**: tileset thật + autotile (cần art); tạm dừng (bước 6) là việc rẻ và cải thiện trải nghiệm nhiều. HUD, Ctrl+số (kể cả nhóm nhà), số rồi Space tới nhóm, phím H về nhà chính, Shift+click, double-click chọn cùng loại, minimap, thông báo bị tấn công, fog of war, đường nhìn bị che, luật đặt nhà xét sương mù, kẻ địch gọi đồng bọn, zoom camera và LOD đã xong (xem mục 21–27 về giới hạn). Nên sửa 6 test đang hỏng (mục 27h) trước khi làm tiếp.
 4. Sau đó **AI kinh tế (bước 6)**: AI dùng lại `PlaceBuilding`, `EnqueueUnit`, `OrderGather`, `IssueBuildOrder` đã dùng chung hai phe.

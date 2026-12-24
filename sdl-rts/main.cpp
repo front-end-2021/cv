@@ -9,6 +9,8 @@
 #include "MapGen.h"
 #include "Utils.h"
 #include "camera/camera.h"
+#include "game/AiPlayer.h"
+#include "game/AiScript.h"
 #include "game/Alerts.h"
 #include "game/Commands.h"
 #include "game/Fog.h"
@@ -54,7 +56,10 @@ static bool StartSelectedMap(App& app) {
         menu.message = "Map khong hop le: " + selected.name;
         return false;
     }
+    if (!app.game.aiScripts.empty()) app.game.aiNation = app.game.aiScripts[std::random_device{}() % app.game.aiScripts.size()].name;
     InitializeWorld(app.game);
+    const std::string nation = EnemyNationTitle(app.game);
+    if (!nation.empty()) randomNotice += (randomNotice.empty() ? "Enemy: " : " - Enemy: ") + nation;
     if (!randomNotice.empty()) app.game.Notify(randomNotice);
     app.lastTicks = SDL_GetTicks();
     app.screen = AppScreen::Game;
@@ -87,6 +92,18 @@ static void LoadAgeTable(App& app) {
     app.game.ages.LoadBuiltInDefaults();
     if (app.menu.message.empty()) app.menu.message = "Data/ages.txt loi: " + error + " (dung chi so mac dinh)";
 }
+static void LoadNations(App& app) {
+    const std::filesystem::path dir = std::filesystem::path(Utils::AssetPath("Data")) / "ai";
+    std::vector<std::string> errors;
+    app.game.aiScripts = LoadAiScripts(dir.string(), app.game.unitTypes, app.game.buildingTypes, &errors);
+    for (const auto& e : errors) {
+        SDL_Log("Bo qua kich ban Data/ai/%s", e.c_str());
+        if (app.menu.message.empty()) app.menu.message = "Data/ai/" + e + " (bo qua nuoc nay)";
+    }
+    if (!app.game.aiScripts.empty()) return;
+    SDL_Log("Khong co kich ban nao trong %s -> dung kich ban mac dinh.", dir.string().c_str());
+    app.game.aiScripts.push_back(BuiltInAiScript());
+}
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     (void)argc;
     (void)argv;
@@ -113,6 +130,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     LoadUnitTypes(*app);
     LoadBuildingTypes(*app);
     LoadAgeTable(*app);
+    LoadNations(*app);
     return SDL_APP_CONTINUE;
 }
 SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include "game/AiPlayer.h"
 #include "game/Alerts.h"
 #include "game/Construction.h"
 #include "game/Economy.h"
@@ -140,11 +141,21 @@ void InitializeWorld(GameState& g) {
     }
     g.startCount[static_cast<int>(Team::Player)] = g.CountUnits(Team::Player, false);
     g.startCount[static_cast<int>(Team::Enemy)] = g.CountUnits(Team::Enemy, false);
+    ResetAiPlayer(g);
     ResetFog(g);
 }
 void RemoveGoneUnits(GameState& g) {
     g.units.erase(std::remove_if(g.units.begin(), g.units.end(),
         [](const Unit& u) { return u.IsGone(); }), g.units.end());
+}
+void RemoveDestroyedBuildings(GameState& g) {
+    for (size_t i = g.buildings.size(); i-- > 0;) {
+        const Building& b = g.buildings[i];
+        if (b.IsAlive()) continue;
+        SDL_Log("Cong trinh %s cua %s bi pha huy.", b.label.c_str(), b.team == Team::Enemy ? "dich" : "phe ta");
+        if (b.team == Team::Player) g.Notify(b.label + " destroyed");
+        DestroyBuilding(g, b.id);
+    }
 }
 void RemoveDepletedResources(GameState& g) {
     for (size_t i = g.resources.size(); i-- > 0;) {
@@ -164,7 +175,7 @@ void UpdateMatchResult(GameState& g) {
         g.result = MatchResult::Defeat;
         SDL_Log("DEFEATED.");
     }
-    else if (g.StartCount(Team::Enemy) > 0 && g.CountUnits(Team::Enemy, true) == 0) {
+    else if (g.StartCount(Team::Enemy) > 0 && g.CountUnits(Team::Enemy, true) == 0 && !HasProductionBuilding(g, Team::Enemy)) {
         g.result = MatchResult::Victory;
         SDL_Log("VICTORY!");
     }

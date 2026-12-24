@@ -9,9 +9,9 @@
 @spawn 2.5 3.5 Soldier
 @enemy 15.5 7.5 Archer
 @enemy 15.5 9.5 Archer
-@enemy 48.5 14.5 Grunt
-@enemy 51.5 16.5 Grunt
-@enemy 50.5 17.5 Grunt
+@enemy 48.5 14.5 Soldier
+@enemy 51.5 16.5 Soldier
+@enemy 50.5 17.5 Soldier
 3 3 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 3 0 0 0 0 0 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 0 0 0 0 0 0 0 1 2 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0

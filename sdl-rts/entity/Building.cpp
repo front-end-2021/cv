@@ -10,6 +10,9 @@ Building::Building(const BuildingType& type, int typeIndex, int row, int col, fl
     fp = Footprint::Make(row, col, type.width, type.height, tileSize);
     x = fp.CenterX();
     y = fp.CenterY();
+    squareSize = hitSize = 0.0f;
+    hullX = (fp.right - fp.left) * 0.5f;
+    hullY = (fp.bottom - fp.top) * 0.5f;
     SnapPrevToCurrent();
     team = teamOwner;
     buildTime = type.buildTime;
@@ -26,16 +29,17 @@ Building::Building(const BuildingType& type, int typeIndex, int row, int col, fl
     HpValue = isComplete ? HpMax : std::max(1, HpMax / 10);
 }
 bool Building::AdvanceConstruction(float fraction) {
-    if (complete || fraction <= 0.0f) return false;
+    if (complete || fraction <= 0.0f || !IsAlive()) return false;
+    // Chi cong phan mau xay them, de mau da mat vi bi danh khong tu hoi lai.
+    auto expected = [&] {
+        if (progress >= 1.0f) return HpMax;
+        return progress <= 0.0f ? std::max(1, HpMax / 10) : std::clamp(static_cast<int>(static_cast<float>(HpMax) * (0.1f + 0.9f * progress)), 1, HpMax);
+    };
+    const int before = expected();
     progress = std::min(1.0f, progress + fraction);
-    if (progress >= 1.0f) {
-        complete = true;
-        HpValue = HpMax;
-        return true;
-    }
-    const float hp = static_cast<float>(HpMax) * (0.1f + 0.9f * progress);
-    HpValue = std::clamp(static_cast<int>(hp), 1, HpMax);
-    return false;
+    HpValue = std::clamp(HpValue + expected() - before, 1, HpMax);
+    complete = progress >= 1.0f;
+    return complete;
 }
 void Building::Render(SDL_Renderer* r, float camX, float camY, bool debug, RenderLod lod) const {
     const SDL_FRect box = { fp.left - camX, fp.top - camY, fp.right - fp.left, fp.bottom - fp.top };

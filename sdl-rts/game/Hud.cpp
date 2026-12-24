@@ -140,15 +140,21 @@ namespace {
     }
     void BuildCommandCard(const GameState& g, const Picked& p, HudLayout& L) {
         if (g.placement.active) {
-            const bool compact = g.buildingTypes.Count() >= kCardCols * kCardRows;
+            std::vector<int> unlocked;
+            for (int i = 0; i < g.buildingTypes.Count(); ++i) {
+                if (IsBuildingUnlocked(g, i, Team::Player)) unlocked.push_back(i);
+            }
+            const int count = static_cast<int>(unlocked.size());
+            const bool compact = count >= kCardCols * kCardRows;
             const int slots = kCardCols * (compact ? kCompactCardRows : kCardRows);
             const float height = compact ? kCompactBtnH : kBtnH;
-            const int n = std::min(g.buildingTypes.Count(), slots - 1);
-            for (int i = 0; i < n; ++i) {
+            const int n = std::min(count, slots - 1);
+            for (int slot = 0; slot < n; ++slot) {
+                const int i = unlocked[static_cast<size_t>(slot)];
                 const BuildingType& t = g.buildingTypes.Get(i);
                 std::string sub = FormatCost(BuildCost(t));
                 if (const char hotkey = BuildingHotkeyLabel(i)) sub += std::string(" [") + hotkey + "]";
-                AddCommand(L, i, HudAction::ChooseBuilding, i, kNoEntity, t.DisplayName(), sub,
+                AddCommand(L, slot, HudAction::ChooseBuilding, i, kNoEntity, t.DisplayName(), sub,
                     CheckBuildRequirements(g, i, Team::Player) == PlaceResult::Ok, i == g.placement.buildingType, height);
             }
             AddCommand(L, slots - 1, HudAction::CancelPlacement, 0, kNoEntity, "Cancel", "[Esc]", true, false, height);
@@ -670,7 +676,7 @@ namespace {
         }
         std::vector<std::string> names;
         for (const Unit* u : p.units) names.push_back(UnitName(g, *u));
-        std::string header = Num(static_cast<int>(p.units.size())) + " units: " + CountByName(names);
+        std::string header = CountByName(names);
         if (L.hiddenUnits > 0) header += "  (+" + Num(L.hiddenUnits) + " not shown)";
         Text(r, info.x, info.y, header, kTitle, right);
         for (const auto& b : L.buttons) {
@@ -684,7 +690,7 @@ namespace {
         if (p.buildings.size() > 1) {
             std::vector<std::string> names;
             for (const Building* b : p.buildings) names.push_back(b->label);
-            Text(r, info.x, info.y, Num(static_cast<int>(p.buildings.size())) + " buildings: " + CountByName(names), kTitle, right);
+            Text(r, info.x, info.y, CountByName(names), kTitle, right);
             float ty = info.y + kHeaderH;
             for (size_t i = 0; i < p.buildings.size() && i < kMaxBuildingLines; ++i) {
                 const Building& b = *p.buildings[i];

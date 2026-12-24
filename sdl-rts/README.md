@@ -22,8 +22,9 @@ Phần logic game được tách khỏi SDL nên kiểm thử tự động đư�
 
 - **Bản đồ ô vuông** có năm loại địa hình: cỏ, đất, nước, đá, sa mạc. Bản đồ đọc từ file `.txt` hoặc sinh ngẫu nhiên.
 - **Tìm đường**: A* trên lưới có tính kích thước thật của lính, FlowField cho cả nhóm đi chung, xếp đội hình tối ưu quãng đường.
-- **Chiến đấu**: tấn công, Attack-move, Stop, Hold position. Kẻ địch do AI điều khiển: tự phát hiện, đuổi theo và quay về chỗ cũ.
-- **Kinh tế**: ba loại tài nguyên (vàng từ mỏ, gỗ từ cây, thức ăn từ cây quả), thợ khai thác rồi nộp về kho, giới hạn số quân (supply).
+- **Chiến đấu**: tấn công, Attack-move, Stop, Hold position. Lính phá được công trình địch.
+- **Phe địch do AI điều khiển**: xây căn cứ, lên đời và kéo quân đi đánh theo kịch bản của từng nước (Greek, Egyptian, Persian).
+- **Kinh tế**: bốn loại tài nguyên (vàng và đá từ mỏ, gỗ từ cây, thức ăn từ cây quả và thú săn), thợ khai thác rồi nộp về kho, giới hạn số quân (supply).
 - **Xây dựng và sản xuất**: đặt móng, thợ xây dần, hàng đợi huấn luyện.
 - **Giao diện**: thanh tài nguyên, bảng thông tin và thẻ lệnh, minimap, nhóm điều khiển 1-9, chọn cùng loại bằng bấm đúp.
 - **Sương mù chiến trường** (chỉ ảnh hưởng phe bạn) và **cảnh báo bị tấn công**.
@@ -101,7 +102,7 @@ Mục **Random map (new every time)** nằm cuối danh sách: mỗi lần bấm
 | Phím | Tác dụng |
 | --- | --- |
 | `B` | Vào chế độ đặt nhà (cần đang chọn ít nhất một thợ) |
-| `N` / `E` / `B` / `A` / `S` / `G` / `L` / `C` / `K` khi đang đặt nhà | Chọn Townhall / House / Barracks / Archery / Storage Pit / Granary / Stable / Government Center / Dock |
+| `N` / `E` / `B` / `A` / `S` / `G` / `L` / `C` / `D` khi đang đặt nhà | Chọn Townhall / House / Barracks / Archery / Storage Pit / Granary / Stable / Government Center / Dock. Nhà của đời sau không hiện trong danh sách và phím của nó không có tác dụng cho tới khi lên đời |
 | `U` khi chọn Townhall | Lên đời tiếp theo (huỷ bằng `Backspace`, hoàn đủ) |
 | Chuột trái khi đặt nhà | Đặt móng tại bóng mờ (xanh: đặt được, đỏ: không) |
 | `S` | Stop: bỏ mọi lệnh và đứng lại |
@@ -119,12 +120,14 @@ Các nút trên HUD làm đúng việc của phím tắt tương ứng.
 
 ## Luật chơi
 
-- **Thắng** khi diệt hết lính địch. **Thua** khi mất hết lính và không còn công trình nào huấn luyện thêm quân được.
-- **Tài nguyên**: vàng, gỗ, thức ăn. Mỗi thợ mang một loại mỗi chuyến (sức mang `carry` trong `Data/units.txt`) rồi nộp vào công trình có `dropoff = 1` (Townhall có sẵn thuộc loại này).
-  - Chuột phải lên **mỏ vàng** để thợ đào, lên **cây lấy gỗ** để chặt, lên **cây lấy quả** để hái.
+- **Phe địch** có Townhall thì chơi như bạn: cùng vốn, cùng giá, cùng các loại đơn vị và công trình; khai thác, xây, lên đời và kéo quân đi đánh theo kịch bản của nước mình (`Data/ai/`). Không có Townhall thì chỉ đứng gác.
+- **Thắng** khi diệt hết unit địch và phá hết công trình huấn luyện được quân của địch. **Thua** khi mất hết lính và không còn công trình nào huấn luyện thêm quân được.
+- **Tài nguyên**: vàng, gỗ, thức ăn, đá. Mỗi thợ mang một loại mỗi chuyến (sức mang `carry` trong `Data/units.txt`) rồi nộp vào công trình có `dropoff = 1` (Townhall có sẵn thuộc loại này).
+  - Chuột phải lên **mỏ vàng** hoặc **mỏ đá** để thợ đào, lên **cây lấy gỗ** để chặt, lên **cây lấy quả** để hái.
   - Hết nguồn thì thợ tự tìm nguồn **cùng loại** gần đó (bán kính 8 ô), không còn thì nghỉ sau khi nộp nốt hàng đang mang.
   - Tốc độ: vàng 3/giây, gỗ 2/giây, quả 4/giây cho mỗi thợ (tuỳ `buildspeed`). Hằng số nằm ở `game/Economy.h`.
   - Mỏ vàng (2×2 ô) và cây (1×1 ô) chặn đường như công trình. Cạn thì biến mất và trả ô lại cho bản đồ, nên chặt hết một cây là mở được lối đi.
+- **Phá công trình**: chuột phải (hoặc `A` + chuột trái) lên công trình địch. Attack-move thì tự đánh lính trước, hết lính mới phá nhà quanh đó; đứng yên thì không tự phá.
 - **Xây dựng**: đặt móng tốn vàng ngay, thợ tới xây dần (nhiều thợ thì nhanh hơn). Công trình xây xong mới tăng slot quân và mới huấn luyện được.
 - **Đời**: mỗi phe bắt đầu ở đời 1 (đời tối đa là 5), lên đời ở Townhall. Điều kiện từng đời nằm trong `Data/ages.txt`, đời tối thiểu để xây từng nhà là khoá `age` trong `Data/buildings.txt`.
   - Đời 1 xây được Townhall, House, Storage Pit, Barracks, Granary, Dock.
@@ -136,7 +139,7 @@ Các nút trên HUD làm đúng việc của phím tắt tương ứng.
   - Móng chưa xây xong thì chưa có tầm nhìn.
 - **Huấn luyện**: đưa vào hàng đợi là trừ tài nguyên và giữ slot quân ngay (Worker: 3 vàng + 30 thức ăn; Soldier, Archer: 3 vàng + 30 thức ăn + 30 gỗ; khoá `cost` / `foodcost` / `woodcost` trong `Data/units.txt`). Hết slot quân thì không huấn luyện thêm được: phải xây thêm House.
 - **Sương mù**: ô chưa khám phá thì đen, đã khám phá nhưng đang khuất thì mờ và không thấy lính địch. Sương mù chỉ áp dụng cho bạn, AI địch thấy hết.
-- **Cảnh báo**: lính bị đánh sẽ hiện dòng chữ đỏ, chấm đỏ nháy trên minimap, vòng đỏ hoặc mũi tên ở mép màn hình. `Tab` đưa camera tới chỗ đó.
+- **Cảnh báo**: lính hoặc công trình của bạn bị đánh sẽ hiện dòng chữ đỏ, chấm đỏ nháy trên minimap, vòng đỏ hoặc mũi tên ở mép màn hình. `Tab` đưa camera tới chỗ đó.
 
 ## Bản đồ
 
@@ -161,6 +164,7 @@ Dòng bắt đầu bằng `#` là ghi chú. Toạ độ tính theo ô, cột tr�
 | Lệnh | Ý nghĩa |
 | --- | --- |
 | `@spawn <cột> <hàng> [Loại]` | Một lính phe bạn. Không ghi loại thì dùng `Soldier` |
+| `@nation <Nước>` | Nước của phe địch (tên file trong `Data/ai/`). Không ghi thì bốc ngẫu nhiên. Chỉ có tác dụng khi phe địch có Townhall |
 | `@enemy <cột> <hàng> [Loại]` | Một kẻ địch. Không ghi loại thì dùng `Grunt` |
 | `@gold <số>` | Vàng ban đầu |
 | `@food <số>` / `@wood <số>` | Thức ăn / gỗ ban đầu (không ghi thì 0) |
@@ -201,13 +205,13 @@ Ví dụ một map nhỏ:
 | `Map01` | 24×15 | 6 lính của bạn và 3 kẻ địch, không có kinh tế |
 | `Map02` | 28×18 | Thử tìm đường: sông có bãi cạn và cầu hẹp 1 ô, khe đá, bậc thang đá chéo, hồ có đảo tách biệt, khu địch có tường bao |
 | `Map03` | 32×23 | Kinh tế và xây dựng: Townhall, 4 thợ, 3 mỏ vàng, sông có cầu 2 ô. Khu địch chỉ có lính, phải xây Barracks mới huấn luyện được quân |
-| `Map04` | 36×24 | Rừng gỗ, vườn cây quả, sa mạc có ốc đảo. Không có vùng nào bị cô lập |
+| `Map04` | 36×24 | Rừng gỗ, vườn cây quả, sa mạc có ốc đảo. Không có vùng nào bị cô lập. Địch (Greek) có căn cứ và phát triển như bạn |
 
 ## Bản đồ ngẫu nhiên
 
 Chọn mục **Random map (new every time)** ở cuối danh sách. Mỗi lần bấm START game sinh một bản đồ mới (mặc định Medium 48×72; nút SETTINGS chọn Small 36×54, Medium 48×72, Large 72×108, Huge 96×144 hoặc Gigantic 128×192) và hiện seed trên màn hình (và trong log). Bấm `R` trong ván để chơi lại đúng bản đồ đó.
 
-Bản đồ sinh ra gồm đủ năm loại địa hình, một Townhall + 4 thợ + 4 lính của bạn ở một góc, vài kẻ địch ở góc đối diện, mỏ vàng, rừng cây gỗ và cây lấy quả.
+Bản đồ sinh ra gồm đủ năm loại địa hình, một Townhall + 3 thợ của bạn ở một góc, căn cứ địch (Townhall + 3 thợ + 2 lính) ở góc đối diện, mỏ vàng, rừng cây gỗ và cây lấy quả.
 
 ### Đảm bảo không có vùng nào bị cô lập
 
@@ -254,9 +258,9 @@ Giá trị ngoài giới hạn được cắt về giới hạn. Bộ sinh giả
 
 ## Dữ liệu đơn vị và công trình
 
-Chỉ số nằm trong hai file văn bản, mỗi loại bắt đầu bằng `[Tên]` và theo sau là các dòng `khoá = giá trị`. Khoá nào không ghi thì lấy giá trị mặc định. Danh sách đầy đủ nằm ở phần chú thích đầu mỗi file.
+Chỉ số đơn vị và công trình nằm trong hai file văn bản, mỗi loại bắt đầu bằng `[Tên]` và theo sau là các dòng `khoá = giá trị`. Khoá nào không ghi thì lấy giá trị mặc định. Danh sách đầy đủ nằm ở phần chú thích đầu mỗi file.
 
-**`Data/units.txt`** (có sẵn `Soldier`, `Grunt`, `Worker`)
+**`Data/units.txt`** (có sẵn `Soldier`, `Archer`, `Worker`, `Warship`, `Grunt`...)
 
 ```ini
 [Worker]
@@ -288,7 +292,26 @@ produces = Worker
 
 `dropoff = 1` nghĩa là thợ nộp tài nguyên ở đây. `produces` là các loại đơn vị công trình huấn luyện được. `supply` là số slot quân công trình cấp thêm khi xây xong.
 
-Phím tắt chọn nhà khi đặt (`N` / `E` / `B` / `V`) tương ứng với bốn loại đầu tiên trong `Data/buildings.txt`. Muốn đổi phím thì sửa `kBuildingHotkeys` trong `game/Commands.h`.
+Phím tắt chọn nhà khi đặt (`N` / `E` / `B` / `A` / `S` / `G` / `L` / `C` / `D`) theo đúng thứ tự các loại trong `Data/buildings.txt`. Muốn đổi phím thì sửa `kBuildingHotkeys` trong `game/Commands.h`.
+
+**`Data/ai/<Nước>.txt`** (có sẵn `Greek`, `Egyptian`, `Persian`)
+
+Mỗi file là kịch bản chơi của một nước, viết theo dòng thời gian như file AI của Age of Empires 1. Thêm nước mới chỉ cần thêm file (tên file là tên nước). Kịch bản lỗi thì bị bỏ qua và báo trên menu.
+
+```
+title = Greek
+defenders = 2          # số lính giữ nhà
+maxpop = 40
+attackrepeat = 2:30    # hết các đợt bên dưới thì cứ 2:30 đánh lại
+
+0:00 gather food=65 wood=35
+0:00 train Worker 7
+1:40 build Barracks 1
+3:30 ageup 2
+6:30 attack 6
+```
+
+Số trong `train` / `build` là **tổng số** cần có, nên chết bớt thì được huấn luyện bù. Các khoá và nhiệm vụ được giải thích ở đầu `Data/ai/Greek.txt`.
 
 ## Kiểm thử
 
@@ -305,6 +328,8 @@ Các test cần đọc file trong `Maps/` và `Data/` nên chạy từ thư mụ
 | Bộ test | Nội dung | Biến môi trường |
 | --- | --- | --- |
 | `AiTests` | AI tự chọn mục tiêu: tìm kẻ địch gần nhất, tự tấn công, chế độ Hold và Attack-move | |
+| `AiPlayerTests` | Kịch bản nước và phe địch: phát triển, lên đời, tấn công, xây lại căn cứ | |
+| `SiegeTests` | Đánh và phá công trình, luật thắng | |
 | `PathingTests` | Tìm đường (A*, FlowField); cờ `--bench` in số liệu hiệu năng | |
 | `StressTest` | Stress mô phỏng nhiều ván ngẫu nhiên (bản đồ có tường, khe hẹp); chạy `StressTest [số_ván] [seed]`, mặc định 300 ván | |
 | `EconomyTests` | Kinh tế, xây dựng, thợ, cây gỗ / cây quả, sa mạc, đọc map | `ECONOMY_STRESS_SCENARIOS` |
@@ -313,6 +338,7 @@ Các test cần đọc file trong `Maps/` và `Data/` nên chạy từ thư mụ
 | `AlertTests` | Cảnh báo bị tấn công | `ALERT_STRESS_SCENARIOS` (mặc định 60) |
 | `FogTests` | Sương mù chiến trường | `FOG_STRESS_SCENARIOS` (mặc định 40) |
 | `MapGenTests` | Bản đồ ngẫu nhiên: không vùng cô lập, xác định theo seed, lính đi thật | `MAPGEN_SEEDS` (mặc định 25 seed mỗi cấu hình) |
+| `AnimationTests`, `SightTests`, `WildlifeTests`, `MenuTests` | Hoạt ảnh, đường nhìn, thú hoang, menu | |
 
 Ví dụ chạy bộ kiểm tra liên thông với nhiều seed hơn: `MAPGEN_SEEDS=150 ./build/MapGenTests`.
 
@@ -334,6 +360,7 @@ game/                  Logic game và hiển thị
   GameState, World       Trạng thái ván, dựng / chơi lại ván, luật thắng thua
   Simulation, Movement   Mỗi tick mô phỏng: di chuyển, va chạm, chiến đấu
   PathService, Orders    Hàng đợi tìm đường, các lệnh cho lính
+  AiScript, AiPlayer     Kịch bản nước (Data/ai) và phe địch chơi theo kịch bản
   Ai, Formation          AI chọn mục tiêu, đội hình
   Economy, Work          Tài nguyên, thợ đào / chặt / hái / nộp / xây
   Construction, Production   Đặt móng, hàng đợi huấn luyện
@@ -342,7 +369,7 @@ game/                  Logic game và hiển thị
 ui/                    Menu chọn map
 
 Maps/                  File bản đồ (.txt)
-Data/                  Chỉ số đơn vị và công trình
+Data/                  Chỉ số đơn vị, công trình, đời; Data/ai/ là kịch bản của từng nước
 tests/                 Các bộ test GoogleTest
 ```
 
@@ -359,5 +386,5 @@ tests/                 Các bộ test GoogleTest
 
 - Gỗ và thức ăn thu thập được và hiện trên HUD, nhưng chưa dùng để trả giá: chi phí công trình và quân vẫn tính bằng vàng.
 - Sa mạc đi lại và xây dựng như cỏ, chưa làm chậm di chuyển.
-- Công trình chưa bị tấn công được, và điều kiện thắng chỉ tính lính địch.
+- Công trình bị hỏng chưa sửa chữa được.
 - Mục Random map trong menu dùng kích thước và tỉ lệ địa hình mặc định; chưa có giao diện để chỉnh (có thể chỉnh trong code qua `MapGenParams`).

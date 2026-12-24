@@ -20,6 +20,7 @@ struct MapGenParams {
     int startWood = 200;
     int startStone = 0;
     bool river = false;
+    bool enemyBase = false;
 };
 enum class MapSize { Small, Medium, Large, Huge, Gigantic, Count };
 enum class MapTheme { Forest, Desert, Lakes, Count };

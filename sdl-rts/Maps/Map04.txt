@@ -52,9 +52,42 @@
 @fruit 25 12
 @spawn 5.5 5.5 Worker
 @spawn 6.5 5.5 Worker
-@enemy 32.5 10.5 Grunt
-@enemy 33.5 11.5 Grunt
-@enemy 32.5 12.5 Grunt
+# Can cu dich: co Townhall nen choi theo kich ban Data/ai/<Nuoc>.txt (bo dong @nation thi boc ngau nhien).
+@nation Greek
+@building Townhall 37 10 enemy
+@mine 39 5 1500
+@mine 37 18 1000
+@tree 40 8
+@tree 41 8
+@tree 40 9
+@tree 41 9
+@tree 41 10
+@tree 41 15
+@tree 40 16
+@tree 41 16
+@tree 40 17
+@tree 41 17
+@tree 41 18
+@tree 36 2
+@tree 37 1
+@tree 38 2
+@tree 39 1
+@tree 40 2
+@fruit 36 7
+@fruit 37 7
+@fruit 36 15
+@fruit 37 15
+@fruit 38 15
+@fruit 38 22
+@animal 38.5 21.5 Deer
+@animal 39.5 22.5 Deer
+@animal 36.5 24.5 Deer
+@enemy 37.5 13.5 Worker
+@enemy 38.5 13.5 Worker
+@enemy 39.5 13.5 Worker
+@enemy 32.5 10.5 Soldier
+@enemy 33.5 11.5 Soldier
+@enemy 32.5 12.5 Soldier
 @enemy 34.5 10.5 Archer
 @enemy 34.5 12.5 Archer
 @animal 10.5 9.5 Deer

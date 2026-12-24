@@ -3,6 +3,7 @@
 #include "entity/Team.h"
 struct GameState;
 class Unit;
+class Entity;
 struct Projectile {
     Team team = Team::Player;
     EntityId shooterId = kNoEntity;
@@ -18,6 +19,6 @@ struct Projectile {
     float RenderY(float alpha) const { return prevY + (y - prevY) * alpha; }
 };
 constexpr float kProjectileMaxLife = 4.0f;
-void ApplyHit(GameState& g, EntityId attackerId, Team attackerTeam, int damage, Unit& target);
-void FireProjectile(GameState& g, const Unit& shooter, const Unit& target);
+void ApplyHit(GameState& g, EntityId attackerId, Team attackerTeam, int damage, Entity& target);
+void FireProjectile(GameState& g, const Unit& shooter, const Entity& target);
 void UpdateProjectiles(GameState& g, float dt);

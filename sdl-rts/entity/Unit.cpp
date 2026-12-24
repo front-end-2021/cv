@@ -131,7 +131,7 @@ void Unit::OrderAttack(EntityId target, bool automatic) {
     repathTimer = 0.0f;
 }
 bool Unit::IsGone() const { return state == UnitState::Dead && anim.Finished(clips[UnitState::Dead]); }
-bool Unit::InAttackRange(const Entity& t) const { return HitGapTo(t) <= Range; }
+bool Unit::InAttackRange(const Entity& t) const { return t.IsStructure() ? GapToStructure(t) <= Range : HitGapTo(t) <= RangeAgainst(t); }
 bool Unit::InAttackRange(const Unit& t) const { return HitGapTo(t) <= RangeAgainst(t); }
 void Unit::EnterState(UnitState s) { state = s; anim.Restart(); }
 bool Unit::UpdateState(float dt, const Entity* target, bool targetInRange) {

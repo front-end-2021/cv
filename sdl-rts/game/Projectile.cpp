@@ -4,7 +4,13 @@
 #include <cmath>
 #include "game/Alerts.h"
 #include "game/GameState.h"
-void ApplyHit(GameState& g, EntityId attackerId, Team attackerTeam, int damage, Unit& target) {
+void ApplyHit(GameState& g, EntityId attackerId, Team attackerTeam, int damage, Entity& hit) {
+    if (hit.IsStructure()) {
+        if (hit.IsAlive() && damage > 0 && hit.team == Team::Player && attackerTeam != Team::Player) RegisterAttackAlert(g, hit.x, hit.y, true, hit.id);
+        hit.TakeDamage(damage, attackerId);
+        return;
+    }
+    Unit& target = static_cast<Unit&>(hit);
     const bool wasAlive = target.IsAlive();
     target.TakeDamage(damage, attackerId);
     if (wasAlive && damage > 0 && target.team == Team::Player && attackerTeam != Team::Player) {
@@ -19,7 +25,7 @@ void ApplyHit(GameState& g, EntityId attackerId, Team attackerTeam, int damage, 
         SDL_Log("%s bi ha guc.", target.team == Team::Enemy ? "Linh dich" : (target.team == Team::Neutral ? "Thu hoang" : "Linh phe ta"));
     }
 }
-void FireProjectile(GameState& g, const Unit& shooter, const Unit& target) {
+void FireProjectile(GameState& g, const Unit& shooter, const Entity& target) {
     Projectile p;
     p.team = shooter.team;
     p.shooterId = shooter.id;
@@ -42,7 +48,7 @@ void UpdateProjectiles(GameState& g, float dt) {
         p.prevX = p.x;
         p.prevY = p.y;
         p.life += dt;
-        Unit* target = g.FindUnit(p.targetId);
+        Entity* target = g.FindTarget(p.targetId);
         const bool targetAlive = target && target->IsAlive();
         if (targetAlive) { p.aimX = target->HitCenterX(); p.aimY = target->HitCenterY(); }
         const float dx = p.aimX - p.x;

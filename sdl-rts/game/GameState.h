@@ -12,6 +12,8 @@
 #include "entity/ResourceNode.h"
 #include "entity/Unit.h"
 #include "entity/UnitType.h"
+#include "game/AiPlayer.h"
+#include "game/AiScript.h"
 #include "game/Alerts.h"
 #include "game/Fog.h"
 #include "game/PathRequest.h"
@@ -76,6 +78,9 @@ struct GameState {
     int stone[static_cast<int>(Team::Count)] = { 0, 0 };
     int age[static_cast<int>(Team::Count)] = { kFirstAge, kFirstAge, kFirstAge };
     bool economyActive = false;
+    std::vector<AiScript> aiScripts;
+    std::string aiNation;
+    AiPlayer enemyAi;
     PlacementMode placement;
     bool attackMoveArmed = false;
     std::string notice;
@@ -108,6 +113,9 @@ struct GameState {
     int fpsFrames = 0;
     Unit* FindUnit(EntityId id);
     const Unit* FindUnit(EntityId id) const;
+    // Muc tieu tan cong: unit hoac cong trinh.
+    Entity* FindTarget(EntityId id);
+    const Entity* FindTarget(EntityId id) const { return const_cast<GameState*>(this)->FindTarget(id); }
     Building* FindBuilding(EntityId id);
     const Building* FindBuilding(EntityId id) const;
     ResourceNode* FindResource(EntityId id);

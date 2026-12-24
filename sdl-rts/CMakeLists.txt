@@ -45,6 +45,8 @@ set(MINIRTS_CORE_SOURCES
     game/Formation.h game/Formation.cpp
     game/Orders.h game/Orders.cpp
     game/Ai.h game/Ai.cpp
+    game/AiScript.h game/AiScript.cpp
+    game/AiPlayer.h game/AiPlayer.cpp
     game/Economy.h game/Economy.cpp
     game/Construction.h game/Construction.cpp
     game/Production.h game/Production.cpp
@@ -112,6 +114,10 @@ if(MINIRTS_BUILD_TESTS)
     add_minirts_test(AiTests tests/AiTests.cpp GTest::gtest_main)
 
     # 2. Target PathingTests (tự viết main để giữ cờ --bench)
+    add_minirts_test(SiegeTests tests/SiegeTests.cpp GTest::gtest_main)
+
+    add_minirts_test(AiPlayerTests tests/AiPlayerTests.cpp GTest::gtest_main)
+
     add_minirts_test(PathingTests tests/PathingTests.cpp GTest::gtest)
 
     # 3. Target StressTest (tự viết main để giữ cờ --bench)

@@ -9,6 +9,7 @@ PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, 
 const char* DescribePlaceResult(PlaceResult r);
 std::string DescribePlacement(const GameState& g, int typeIndex, Team team, PlaceResult r);
 int MissingPrerequisite(const GameState& g, int typeIndex, Team team);
+bool IsBuildingUnlocked(const GameState& g, int typeIndex, Team team);
 PlaceResult CheckBuildRequirements(const GameState& g, int typeIndex, Team team);
 Building* PlaceBuilding(GameState& g, int typeIndex, int row, int col, Team team, bool prebuilt, PlaceResult* result = nullptr);
 int ConstructionPercent(const Building& b);

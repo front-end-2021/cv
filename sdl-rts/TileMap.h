@@ -38,6 +38,7 @@ struct TileMap {
     std::vector<MineSpawn> mines;
     std::vector<PlantSpawn> plants;
     std::vector<BuildingSpawn> buildings;
+    std::string enemyNation;
     int startGold = 0;
     int startFood = 0;
     int startWood = 0;

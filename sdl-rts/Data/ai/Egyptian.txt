@@ -1,0 +1,31 @@
+# Nuoc Egyptian: lo kinh te truoc (nhieu tho), len doi som, cung thu dong, danh muon nhung manh.
+# Giai thich cac khoa va nhiem vu: xem dau file Greek.txt.
+title = Egyptian
+defenders = 4
+maxpop = 44
+builders = 2
+attackrepeat = 3:30
+attackgrow = 3
+
+0:00 gather food=70 wood=30
+0:00 train Worker 8
+0:25 build House 1
+0:50 build Granary 1
+1:20 build StoragePit 1
+2:00 train Worker 11
+
+2:30 ageup 2
+2:30 gather food=70 wood=25 gold=5
+3:30 build Barracks 1
+4:00 train Soldier 3
+4:30 build Archery 1
+5:00 gather food=45 wood=40 gold=15
+5:00 train Archer 6
+6:30 train Worker 14
+7:00 build Archery 2
+7:30 train Archer 12
+8:00 train Soldier 6
+9:30 attack 12
+10:30 build GovernmentCenter 1
+11:00 train Archer 18
+14:00 attack 18

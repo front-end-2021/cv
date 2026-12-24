@@ -552,6 +552,7 @@ MapGenParams MakeMapGenParams(MapSize size, MapTheme theme, std::uint32_t seed) 
     p.mines = scaled(5);
     p.quarries = scaled(3);
     p.fruitTrees = scaled(8);
+    p.enemyBase = true;
     switch (theme) {
     case MapTheme::Desert:
         p.water = 0.04f; p.rock = 0.08f; p.desert = 0.50f; p.dirt = 0.06f; p.forest = 0.03f;
@@ -595,7 +596,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
 
     Builder b(m, rng);
     b.Reserve(base.pr, base.pc, 3);
-    b.Reserve(base.er, base.ec, 2);
+    b.Reserve(base.er, base.ec, p.enemyBase ? 3 : 2);
 
     TileMap result;
     result.rows = rows; result.cols = cols;
@@ -613,6 +614,16 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
         result.spawns.push_back(MakeSpawn(base.pr + 2, base.pc - 2 + k, m.tileSize, "Worker"));
         usedSpawn[Idx(base.pr + 2, base.pc - 2 + k, cols)] = 1;
     }
+    if (p.enemyBase) {
+        const int hallR = base.er - kBaseTownhallTiles / 2, hallC = base.ec - kBaseTownhallTiles / 2;
+        if (b.Place(kBaseTownhallTiles, kBaseTownhallTiles, hallR, hallC, true)) {
+            result.buildings.push_back({ "Townhall", hallR, hallC, Team::Enemy });
+            for (int k = 0; k < 3; ++k) {
+                result.enemySpawns.push_back(MakeSpawn(base.er + 2, base.ec - 2 + k, m.tileSize, "Worker"));
+                usedSpawn[Idx(base.er + 2, base.ec - 2 + k, cols)] = 1;
+            }
+        }
+    }
     {
         std::vector<std::pair<int, int>> cells;
         for (int r = base.er - 2; r <= base.er + 2; ++r) {
@@ -621,9 +632,9 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
             }
         }
         rng.Shuffle(cells);
-        const std::size_t want = static_cast<std::size_t>(std::clamp(3 + static_cast<int>(total) / 600, 3, 8));
+        const std::size_t want = p.enemyBase ? std::size_t{ 2 } : static_cast<std::size_t>(std::clamp(3 + static_cast<int>(total) / 600, 3, 8));
         for (std::size_t i = 0; i < cells.size() && i < want; ++i) {
-            result.enemySpawns.push_back(MakeSpawn(cells[i].first, cells[i].second, m.tileSize, i % 3 == 2 ? "Archer" : "Grunt"));
+            result.enemySpawns.push_back(MakeSpawn(cells[i].first, cells[i].second, m.tileSize, i % 3 == 2 ? "Archer" : "Soldier"));
         }
     }
     auto landOk = [&](int r, int c) {
@@ -654,6 +665,11 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
             addMine(r, c, kDefaultMineAmount);
         }
     }
+    for (int i = 0; p.enemyBase && i < nearMines; ++i) {
+        int r = 0, c = 0;
+        auto spacedNear = [&](int rr, int cc) { return mineLandOk(rr, cc, 3); };
+        if (b.PlaceNear(kMineTiles, kMineTiles, base.er, base.ec, 4, 9, spacedNear, r, c)) addMine(r, c, kDefaultMineAmount);
+    }
     for (int i = nearMines; i < p.mines; ++i) {
         int r = 0, c = 0;
         auto spacedFar = [&](int rr, int cc) { return mineLandOk(rr, cc, 6); };
@@ -668,6 +684,10 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
     for (int i = 0; i < nearFruit; ++i) {
         int r = 0, c = 0;
         if (b.PlaceNear(1, 1, base.pr, base.pc, 4, 8, landOk, r, c)) addPlant(ResourceKind::Food, r, c);
+    }
+    for (int i = 0; p.enemyBase && i < nearFruit; ++i) {
+        int r = 0, c = 0;
+        if (b.PlaceNear(1, 1, base.er, base.ec, 4, 8, landOk, r, c)) addPlant(ResourceKind::Food, r, c);
     }
     for (int i = nearFruit; i < p.fruitTrees; ++i) {
         int r = 0, c = 0;
@@ -710,11 +730,12 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
     }
     {
         auto farFrom = [](int r, int c, int br, int bc) { return std::max(std::abs(r - br), std::abs(c - bc)); };
-        auto addAnimal = [&](const char* type, int minBase, int maxBase) {
+        auto addAnimal = [&](const char* type, int minBase, int maxBase, bool nearEnemy = false) {
             for (int attempt = 0; attempt < 300; ++attempt) {
                 const int r = rng.Int(0, rows - 1), c = rng.Int(0, cols - 1);
-                const int d = farFrom(r, c, base.pr, base.pc);
-                if (d < minBase || d > maxBase || farFrom(r, c, base.er, base.ec) < 5) continue;
+                int d = farFrom(r, c, base.pr, base.pc), other = farFrom(r, c, base.er, base.ec);
+                if (nearEnemy) std::swap(d, other);
+                if (d < minBase || d > maxBase || other < 5) continue;
                 if (!b.Walk(r, c) || usedSpawn[Idx(r, c, cols)]) continue;
                 usedSpawn[Idx(r, c, cols)] = 1;
                 result.animalSpawns.push_back(MakeSpawn(r, c, m.tileSize, type));
@@ -727,6 +748,7 @@ bool GenerateRandomMap(const MapGenParams& requested, TileMap& out, MapGenStats*
         const int elephants = std::clamp(static_cast<int>(total) / 1500, 1, 2);
         const int wildMin = std::max(6, std::min(rows, cols) / 2);
         for (int i = 0; i < deer; ++i) addAnimal("Deer", 5, 12);
+        for (int i = 0; p.enemyBase && i < deer; ++i) addAnimal("Deer", 5, 12, true);
         for (int i = 0; i < lions; ++i) addAnimal("Lion", wildMin, far);
         for (int i = 0; i < elephants; ++i) addAnimal("Elephant", wildMin, far);
     }

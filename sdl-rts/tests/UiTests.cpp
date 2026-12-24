@@ -880,12 +880,13 @@ TEST(BuildingHotkeys, HotkeysMapToTheNineTypesInOrder) {
     EXPECT_EQ(BuildingHotkeyLabel(5), 'G');    EXPECT_EQ(g.buildingTypes.Get(5).name, "Granary");
     EXPECT_EQ(BuildingHotkeyLabel(6), 'L');    EXPECT_EQ(g.buildingTypes.Get(6).name, "Stable");
     EXPECT_EQ(BuildingHotkeyLabel(7), 'C');    EXPECT_EQ(g.buildingTypes.Get(7).name, "GovernmentCenter");
-    EXPECT_EQ(BuildingHotkeyLabel(8), 'K');    EXPECT_EQ(g.buildingTypes.Get(8).name, "Dock");
+    EXPECT_EQ(BuildingHotkeyLabel(8), 'D');    EXPECT_EQ(g.buildingTypes.Get(8).name, "Dock");
     EXPECT_EQ(BuildingHotkeyLabel(9), 0);    EXPECT_EQ(BuildingHotkeyLabel(-1), 0);
 }
 
 TEST(BuildingHotkeys, NEBAndAChooseTheTypeWhilePlacing) {
     GameState g = MakeGame(500);
+    g.Age(Team::Player) = 2;
     const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
     SelectOnly(g, { w });
     ASSERT_TRUE(BeginPlacement(g, 0));
@@ -900,6 +901,33 @@ TEST(BuildingHotkeys, NEBAndAChooseTheTypeWhilePlacing) {
     EXPECT_TRUE(HandleBuildingHotkey(g, 'n'));
     EXPECT_EQ(g.placement.buildingType, 0);
     EXPECT_TRUE(g.placement.active);}
+
+TEST(BuildingHotkeys, LaterAgeBuildingsAreHiddenAndTheirKeysDoNothing) {
+    GameState g = MakeGame(500);
+    const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
+    SelectOnly(g, { w });
+    EXPECT_FALSE(BeginPlacement(g, BuildIdx(g, "Archery")));
+    EXPECT_FALSE(g.placement.active);
+    ASSERT_TRUE(BeginPlacement(g, 0));
+    for (const char* later : { "Archery", "Stable", "GovernmentCenter" }) {
+        const int idx = BuildIdx(g, later);
+        EXPECT_TRUE(FindButton(BuildHudLayout(g, kW, kH), HudAction::ChooseBuilding, idx) == nullptr) << later;
+        EXPECT_TRUE(HandleBuildingHotkey(g, kBuildingHotkeys[idx])) << later;
+        EXPECT_EQ(g.placement.buildingType, 0) << later;
+        EXPECT_TRUE(g.placement.active);
+    }
+    EXPECT_TRUE(HandleBuildingHotkey(g, 'd'));
+    EXPECT_EQ(g.placement.buildingType, BuildIdx(g, "Dock"));
+    ClickHud(g, HudAction::ChooseBuilding, BuildIdx(g, "Dock"));
+    EXPECT_EQ(g.placement.buildingType, BuildIdx(g, "Dock"));
+    g.Age(Team::Player) = 2;
+    for (const char* later : { "Archery", "Stable", "GovernmentCenter" }) {
+        const int idx = BuildIdx(g, later);
+        EXPECT_TRUE(FindButton(BuildHudLayout(g, kW, kH), HudAction::ChooseBuilding, idx) != nullptr) << later;
+        EXPECT_TRUE(HandleBuildingHotkey(g, kBuildingHotkeys[idx])) << later;
+        EXPECT_EQ(g.placement.buildingType, idx) << later;
+    }
+}
 
 TEST(BuildingHotkeys, UpperCaseWorksToo) {
     GameState g = MakeGame(500);
@@ -1369,14 +1397,15 @@ TEST(Hotkeys, NormalModeKeysAreAllDistinct) {
     EXPECT_EQ(kHoldHotkey, 'd');
 }
 
-TEST(Hotkeys, HomeAndHoldAreNotPlacementHotkeysSoTheyKeepWorkingWhilePlacing) {
+TEST(Hotkeys, WhilePlacingHomeIsNotABuildingKeyAndDPicksTheDockInsteadOfHold) {
     GameState g = MakeGame(500);
     const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
     SelectOnly(g, { w });
     ASSERT_TRUE(BeginPlacement(g, 0));
     EXPECT_FALSE(HandleBuildingHotkey(g, kHomeHotkey));
-    EXPECT_FALSE(HandleBuildingHotkey(g, kHoldHotkey));
     EXPECT_EQ(g.placement.buildingType, 0);
+    EXPECT_TRUE(HandleBuildingHotkey(g, kHoldHotkey));
+    EXPECT_EQ(g.placement.buildingType, BuildIdx(g, "Dock"));
     HandleHoldKey(g);    EXPECT_FALSE(U(g, w).IsHolding());
 }
 
@@ -1522,6 +1551,7 @@ TEST(HudLayout, AFoundationOffersCancelAndNoTraining) {
 
 TEST(HudLayout, PlacementModeListsEveryBuildingTypeAndACancelButton) {
     GameState g = MakeGame(100);
+    g.Age(Team::Player) = 2;
     const EntityId w = SpawnAt(g, 100, 100, Team::Player, "Worker");
     SelectOnly(g, { w });
     ASSERT_TRUE(BeginPlacement(g, 1));
@@ -1537,7 +1567,7 @@ TEST(HudLayout, PlacementModeListsEveryBuildingTypeAndACancelButton) {
         const HudButton* b = FindButton(L, HudAction::ChooseBuilding, i);
         ASSERT_TRUE(b != nullptr);
         EXPECT_EQ(b->active, i == 1);
-        EXPECT_EQ(b->enabled, g.buildingTypes.Get(i).cost <= 100 && g.buildingTypes.Get(i).age <= 1) << g.buildingTypes.Get(i).name;    }
+        EXPECT_EQ(b->enabled, g.buildingTypes.Get(i).cost <= 100 && g.buildingTypes.Get(i).prerequisites.empty()) << g.buildingTypes.Get(i).name;    }
 }
 
 TEST(HudLayout, PlacementButtonsShowTheLetterHotkeysNotNumbers) {

@@ -1,0 +1,55 @@
+# Kich ban choi cua nuoc Greek (ten file = ten nuoc). Loi choi: bo binh dong, danh giua tran, danh ngay cang manh.
+# Them nuoc moi: chep file nay thanh Data/ai/<TenNuoc>.txt roi sua. Map ngau nhien se tu boc trung mot nuoc;
+# trong file map thi ghi "@nation <TenNuoc>" de chon co dinh. Phe dich phai co Townhall thi moi choi theo kich ban.
+#
+# Cau hinh chung (khoa = gia tri), deu co the bo:
+#   title         ten hien thi
+#   defenders     so linh luon giu lai nha khi di danh            (mac dinh 2)
+#   maxpop        so slot quan toi da                             (mac dinh 40)
+#   builders      so tho xay moi cong trinh                       (mac dinh 2)
+#   autohouse     1 = tu xay House khi sap het slot quan          (mac dinh 1)
+#   attackrepeat  het cac dot "attack" ben duoi thi bao lau danh lai mot dot; 0 = khong danh lai (mac dinh 3:00)
+#   attackgrow    moi dot danh lai can them bao nhieu linh        (mac dinh 2)
+#
+# Nhiem vu: "<phut:giay> <nhiem vu> ...", xep theo thoi gian tang dan. Toi gio thi bat dau co gang lam:
+#   gather food=60 wood=30 gold=10 stone=0   chia tho theo ti le, co hieu luc toi dong gather tiep theo
+#   train <Loai> <tong so>    giu du tong so don vi loai nay; chet bot thi huan luyen bu
+#   build <Loai> <tong so>    co du tong so cong trinh loai nay
+#   ageup <doi>               len doi (du dieu kien trong Data/ages.txt)
+#   attack <so linh>          du so linh (chua ke defenders) thi keo het di danh; cho qua 2 phut thi mot nua cung di
+# Dong o tren duoc uu tien tien: thieu tien cho dong tren thi dong duoi chi duoc tieu phan con du.
+
+title = Greek
+defenders = 2
+maxpop = 40
+attackrepeat = 2:30
+attackgrow = 2
+
+# --- Doi 1: lap nghiep ---
+0:00 gather food=65 wood=35
+0:00 train Worker 7
+0:30 build House 1
+0:50 build StoragePit 1
+1:30 gather food=55 wood=35 gold=10
+1:40 build Barracks 1
+2:20 train Soldier 4
+3:00 build Granary 1
+3:00 train Worker 9
+
+# --- Doi 2 ---
+3:30 ageup 2
+3:30 gather food=65 wood=25 gold=10
+5:00 train Soldier 8
+5:30 build Archery 1
+6:00 gather food=45 wood=40 gold=15
+6:30 attack 6
+
+# --- Tong luc ---
+7:00 train Archer 4
+7:30 build Barracks 2
+8:00 train Worker 12
+8:00 train Soldier 18
+9:30 attack 10
+10:00 build GovernmentCenter 1
+11:00 train Archer 10
+13:00 attack 16

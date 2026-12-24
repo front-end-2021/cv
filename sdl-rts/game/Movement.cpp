@@ -187,13 +187,15 @@ namespace {
             RequestPath(g, u, u.moveGoal.x, u.moveGoal.y, PathPurpose::Unstick);
         }
         else if (u.HasTarget()) {
-            const Unit* target = g.FindUnit(u.attackTargetId);
+            const Entity* target = g.FindTarget(u.attackTargetId);
             if (!target || !target->IsAlive()) return;
+            const float gx = target->IsStructure() ? u.chaseGoalX : target->x;
+            const float gy = target->IsStructure() ? u.chaseGoalY : target->y;
             ++u.avoidCount;
             u.avoidCooldown = kAvoidCooldown;
-            RequestPath(g, u, target->x, target->y, PathPurpose::Chase);
-            u.chaseGoalX = target->x;
-            u.chaseGoalY = target->y;
+            RequestPath(g, u, gx, gy, PathPurpose::Chase);
+            u.chaseGoalX = gx;
+            u.chaseGoalY = gy;
             u.repathTimer = 0.25f;
         }
     }

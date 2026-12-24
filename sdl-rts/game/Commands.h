@@ -20,7 +20,7 @@ bool HandleHomeKey(GameState& g);
 void HandleTabKey(GameState& g, int windowW, int windowH);
 bool HandleRestartKey(GameState& g);
 void HandleBuildKey(GameState& g);
-inline constexpr char kBuildingHotkeys[] = { 'n', 'e', 'b', 'a', 's', 'g', 'l', 'c', 'k' };
+inline constexpr char kBuildingHotkeys[] = { 'n', 'e', 'b', 'a', 's', 'g', 'l', 'c', 'd' };
 inline constexpr int kBuildingHotkeyCount = static_cast<int>(sizeof(kBuildingHotkeys));
 char BuildingHotkeyLabel(int buildingType);
 void ChooseBuildingType(GameState& g, int buildingType);

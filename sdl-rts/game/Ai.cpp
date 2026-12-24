@@ -20,6 +20,18 @@ Unit* FindNearestFoe(GameState& g, const Unit& self, float radius, EntityId igno
     }
     return best;
 }
+Building* FindNearestFoeBuilding(GameState& g, const Unit& self, float radius, EntityId ignore) {
+    Building* best = nullptr;
+    float bestDist = radius;
+    if (self.IsAnimal()) return nullptr;
+    for (auto& b : g.buildings) {
+        if (b.team == self.team || !b.IsAlive() || b.id == ignore) continue;
+        if (self.team == Team::Player && !IsBuildingVisibleToPlayer(g, b)) continue;
+        const float d = self.GapToStructure(b);
+        if (d <= bestDist) { bestDist = d; best = &b; }
+    }
+    return best;
+}
 Unit* FindFoeInReach(GameState& g, const Unit& self, EntityId ignore) {
     Unit* best = nullptr;
     float bestDist = 1e18f;
@@ -135,9 +147,9 @@ void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
     }
     if (IsHunterAnimal(u) && UpdateHuntCheck(g, u, dt)) return;
     if (u.HasTarget()) {
-        const Unit* target = g.FindUnit(u.attackTargetId);
+        const Entity* target = g.FindTarget(u.attackTargetId);
         if (!target || !target->IsAlive()) { u.ClearTarget(); }
-        else if (u.autoTarget && u.DistanceTo(*target) > std::max(leash, u.calledToHelp ? kCalledLeash : 0.0f)) {
+        else if (u.autoTarget && u.ReachDistanceTo(*target) > std::max(leash, u.calledToHelp ? kCalledLeash : 0.0f)) {
             u.ClearTarget(); u.lastAttackerId = kNoEntity;
         }
         else if (u.IsHolding() && u.state != UnitState::Attack && !u.InAttackRange(*target)) {
@@ -145,7 +157,15 @@ void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
         }
     }
     if (IsDefenderAnimal(u)) UpdateDefenderHome(g, u, dt);
-    if (u.HasTarget()) return;
+    if (u.HasTarget()) {
+        // Dang tu pha nha ma co linh doi phuong thi quay sang danh linh truoc.
+        if (!u.autoTarget || !g.FindBuilding(u.attackTargetId)) return;
+        u.scanTimer -= dt;
+        if (u.scanTimer > 0.0f) return;
+        u.scanTimer = kScanInterval;
+        if (const Unit* foe = FindNearestFoe(g, u, u.AggroRange, u.unreachableTargetId)) EngageAuto(u, foe->id);
+        return;
+    }
     if (u.IsAttackMoving()) {
         if (u.attackMoveEngaged) {
             if (u.state != UnitState::Attack) OrderAttackMoveTo(g, u, u.attackMoveGoal.x, u.attackMoveGoal.y);
@@ -174,7 +194,13 @@ void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
         EngageAuto(u, foe->id);
         return;
     }
-    if (aiControlled && u.hasHome && u.huntCheckTimer < 0.0f && !u.hasMoveGoal && u.path.empty() && u.state != UnitState::Attack &&
+    if (u.IsAttackMoving() && u.AggroRange > 0.0f) {
+        if (const Building* b = FindNearestFoeBuilding(g, u, u.AggroRange, u.unreachableTargetId)) {
+            EngageAuto(u, b->id);
+            return;
+        }
+    }
+    if (aiControlled && u.hasHome && u.job.kind == JobKind::None && u.huntCheckTimer < 0.0f && !u.hasMoveGoal && u.path.empty() && u.state != UnitState::Attack &&
         std::hypot(u.home.x - u.x, u.home.y - u.y) > kHomeArriveDist) {
         OrderMoveTo(g, u, u.home.x, u.home.y);
     }

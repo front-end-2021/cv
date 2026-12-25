@@ -41,6 +41,11 @@ namespace colors {
     inline constexpr Color kFogExplored { 0, 0, 0, 115 };
     inline constexpr Color kPathLine    { 100, 255, 120, 140 };
 
+    // Mau cua 4 dong minh (linh, cong trinh, minimap, nut trong menu).
+    inline constexpr Color kAllies[4] = { { 70, 200, 215 }, { 175, 105, 225 }, { 240, 140, 50 }, { 240, 135, 190 } };
+    // Dich phu (Enemy2..4): cac sac do khac nhau de van nhan ra ngay la dich.
+    inline constexpr Color kExtraEnemies[3] = { { 150, 30, 55 }, { 240, 105, 95 }, { 115, 35, 30 } };
+
     inline constexpr Color kHealthBack  { 20, 20, 20, 220 };
     inline constexpr Color kHealthHigh  { 70, 210, 80 };
     inline constexpr Color kHealthMid   { 230, 200, 60 };

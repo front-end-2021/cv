@@ -89,6 +89,9 @@ namespace {
         if (key == "attackgrow") return setInt(s.attackGrow, 0, 100);
         if (key == "attackrepeat") return ParseTime(value, s.attackRepeat) ? "" : "'attackrepeat' phai co dang phut:giay hoac so giay";
         if (key == "autohouse") return ParseBool(value, s.autoHouse) ? "" : "'autohouse' phai la 1/0";
+        if (key.rfind("bonus.", 0) == 0) {
+            if (int* field = FindBonusField(s.bonus, key.substr(6))) return setInt(*field, 0, kMaxBonusPercent);
+        }
         return "khoa khong ro: '" + key + "'";
     }
 }

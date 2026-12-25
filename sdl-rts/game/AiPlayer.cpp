@@ -290,7 +290,7 @@ namespace {
                 if (u.team == Team::Neutral && u.IsAlive() && u.temper == Temper::Normal && std::hypot(u.x - x, u.y - y) < 5.0f * g_.map.tileSize) return true;
             }
             for (const auto& b : g_.buildings) {
-                if (b.team != team_ && b.fp.DistanceToPoint(x, y) < 6.0f * g_.map.tileSize) return true;
+                if (!AreAllied(b.team, team_) && b.fp.DistanceToPoint(x, y) < 6.0f * g_.map.tileSize) return true;
             }
             return false;
         }
@@ -409,12 +409,12 @@ namespace {
         bool NearestVictim(float x, float y, bool naval, Waypoint& out) const {
             float bestDist = 1e30f;
             for (const auto& u : g_.units) {
-                if (u.team == team_ || u.team == Team::Neutral || !u.IsAlive() || (u.naval && !naval)) continue;
+                if (AreAllied(u.team, team_) || u.team == Team::Neutral || !u.IsAlive() || (u.naval && !naval)) continue;
                 const float d = std::hypot(u.x - x, u.y - y);
                 if (d < bestDist) { bestDist = d; out = { u.x, u.y }; }
             }
             for (const auto& b : g_.buildings) {
-                if (b.team == team_ || b.team == Team::Neutral) continue;
+                if (AreAllied(b.team, team_) || b.team == Team::Neutral) continue;
                 const float d = b.fp.DistanceToPoint(x, y);
                 if (d < bestDist) { bestDist = d; out = { b.x, b.y }; }
             }
@@ -463,7 +463,7 @@ namespace {
             const Unit* threat = nullptr;
             float bestDist = kAiDefendRadius;
             for (const auto& u : g_.units) {
-                if (u.team == team_ || u.team == Team::Neutral || !u.IsAlive() || u.naval) continue;
+                if (AreAllied(u.team, team_) || u.team == Team::Neutral || !u.IsAlive() || u.naval) continue;
                 for (const auto& b : g_.buildings) {
                     if (b.team != team_) continue;
                     const float d = b.fp.DistanceToPoint(u.x, u.y);
@@ -550,36 +550,91 @@ namespace {
         }
     };
 }
+namespace {
+    int FindScript(const GameState& g, const std::string& name) {
+        for (size_t i = 0; i < g.aiScripts.size(); ++i) if (!name.empty() && g.aiScripts[i].name == name) return static_cast<int>(i);
+        return -1;
+    }
+    // @nation trong map thang nuoc boc san.
+    int EnemyScript(const GameState& g) {
+        const int fromMap = FindScript(g, g.map.enemyNation);
+        return fromMap >= 0 ? fromMap : FindScript(g, g.aiNation);
+    }
+    bool StartAi(GameState& g, AiPlayer& ai, int script) {
+        if (g.aiScripts.empty() || !FindHall(g, ai.team)) return false;
+        ai.script = std::max(0, script);
+        ai.active = true;
+        g.Gold(ai.team) = g.map.startGold;
+        g.Food(ai.team) = g.map.startFood;
+        g.Wood(ai.team) = g.map.startWood;
+        g.Stone(ai.team) = g.map.startStone;
+        for (auto& u : g.units) {
+            if (u.team != ai.team) continue;
+            ai.known.push_back(u.id);
+            if (u.IsWorker()) u.hasHome = false;
+        }
+        return true;
+    }
+    // Phe co can cu do PlaceTeamHalls dat. Khong co nha chinh (map het cho) thi bo qua.
+    void StartExtraAi(GameState& g, std::vector<AiPlayer>& list, Team team, const std::string& nation, int slot) {
+        AiPlayer ai;
+        ai.team = team;
+        // Lech nhip suy nghi de cac phe khong cung tinh trong mot tick.
+        ai.thinkTimer = kAiThinkInterval * static_cast<float>(slot + 1) / static_cast<float>(kMaxAllies + kMaxEnemies);
+        if (!StartAi(g, ai, FindScript(g, nation))) return;
+        // Map khong cho von (vd. Map01) thi van can du tien de lap nghiep.
+        g.Gold(team) = std::max(g.Gold(team), kExtraMinGold);
+        g.Food(team) = std::max(g.Food(team), kExtraMinFood);
+        g.Wood(team) = std::max(g.Wood(team), kExtraMinWood);
+        SDL_Log("%s choi nuoc %s.", IsAllyTeam(team) ? "Mot dong minh" : "Mot phe dich nua", NationTitle(g, nation).c_str());
+        list.push_back(std::move(ai));
+    }
+    void UpdateOne(GameState& g, AiPlayer& ai, float dt) {
+        if (!ai.active) return;
+        ai.thinkTimer -= dt;
+        if (ai.thinkTimer > 0.0f) return;
+        ai.thinkTimer = kAiThinkInterval;
+        const Building* hall = FindBase(g, ai.team);
+        if (!hall) return;
+        Thinker(g, ai, g.aiScripts[static_cast<size_t>(ai.script)], *hall).Run();
+    }
+}
+void AssignNationBonuses(GameState& g) {
+    for (auto& b : g.bonus) b = NationBonus{};
+    if (g.aiScripts.empty()) return;
+    // AI khong tim thay nuoc thi choi kich ban dau tien, nen diem manh cung lay theo do.
+    auto assign = [&](Team team, int script) { g.bonus[static_cast<int>(team)] = g.aiScripts[static_cast<size_t>(std::max(0, script))].bonus; };
+    const int mine = FindScript(g, g.playerNation);
+    if (mine >= 0) assign(Team::Player, mine);
+    for (int i = 0; i < kMaxAllies && i < static_cast<int>(g.allyNations.size()); ++i) assign(AllyTeam(i), FindScript(g, g.allyNations[static_cast<size_t>(i)]));
+    for (int i = 0; i < kMaxEnemies - 1 && i < static_cast<int>(g.extraEnemyNations.size()); ++i) assign(EnemyTeam(i + 1), FindScript(g, g.extraEnemyNations[static_cast<size_t>(i)]));
+    // Phe dich chi dung gac (khong co nha chinh) thi khong thuoc nuoc nao.
+    const bool enemyHall = std::any_of(g.map.buildings.begin(), g.map.buildings.end(), [&](const BuildingSpawn& s) {
+        const int type = g.buildingTypes.IndexOf(s.type);
+        return s.team == Team::Enemy && type >= 0 && g.buildingTypes.Get(type).ageUp;
+    });
+    if (enemyHall) assign(Team::Enemy, EnemyScript(g));
+}
 void ResetAiPlayer(GameState& g) {
     g.enemyAi = AiPlayer{};
-    AiPlayer& ai = g.enemyAi;
-    if (g.aiScripts.empty() || !FindHall(g, ai.team)) return;
-    ai.script = 0;
-    for (const std::string& want : { g.aiNation, g.map.enemyNation }) {
-        for (size_t i = 0; i < g.aiScripts.size(); ++i) if (!want.empty() && g.aiScripts[i].name == want) ai.script = static_cast<int>(i);
+    if (StartAi(g, g.enemyAi, EnemyScript(g))) SDL_Log("Phe dich choi nuoc %s.", EnemyNationTitle(g).c_str());
+    g.allyAis.clear();
+    g.extraEnemyAis.clear();
+    for (int i = 0; i < kMaxAllies && i < static_cast<int>(g.allyNations.size()); ++i) StartExtraAi(g, g.allyAis, AllyTeam(i), g.allyNations[static_cast<size_t>(i)], i);
+    for (int i = 0; i < kMaxEnemies - 1 && i < static_cast<int>(g.extraEnemyNations.size()); ++i) {
+        StartExtraAi(g, g.extraEnemyAis, EnemyTeam(i + 1), g.extraEnemyNations[static_cast<size_t>(i)], kMaxAllies + i);
     }
-    ai.active = true;
-    g.Gold(ai.team) = g.map.startGold;
-    g.Food(ai.team) = g.map.startFood;
-    g.Wood(ai.team) = g.map.startWood;
-    g.Stone(ai.team) = g.map.startStone;
-    for (auto& u : g.units) {
-        if (u.team != ai.team) continue;
-        ai.known.push_back(u.id);
-        if (u.IsWorker()) u.hasHome = false;
-    }
-    SDL_Log("Phe dich choi nuoc %s.", EnemyNationTitle(g).c_str());
 }
 void UpdateAiPlayer(GameState& g, float dt) {
-    AiPlayer& ai = g.enemyAi;
-    if (!ai.active || g.result != MatchResult::Playing) return;
-    ai.thinkTimer -= dt;
-    if (ai.thinkTimer > 0.0f) return;
-    ai.thinkTimer = kAiThinkInterval;
-    const Building* hall = FindBase(g, ai.team);
-    if (!hall) return;
-    Thinker(g, ai, g.aiScripts[static_cast<size_t>(ai.script)], *hall).Run();
+    if (g.result != MatchResult::Playing) return;
+    UpdateOne(g, g.enemyAi, dt);
+    for (auto& ai : g.allyAis) UpdateOne(g, ai, dt);
+    for (auto& ai : g.extraEnemyAis) UpdateOne(g, ai, dt);
 }
 std::string EnemyNationTitle(const GameState& g) {
     return g.enemyAi.active ? g.aiScripts[static_cast<size_t>(g.enemyAi.script)].DisplayName() : std::string();
+}
+std::string NationTitle(const GameState& g, const std::string& name) {
+    const int i = FindScript(g, name);
+    return i >= 0 ? g.aiScripts[static_cast<size_t>(i)].DisplayName() : name;
 }

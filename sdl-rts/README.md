@@ -23,7 +23,8 @@ Phần logic game được tách khỏi SDL nên kiểm thử tự động đư�
 - **Bản đồ ô vuông** có năm loại địa hình: cỏ, đất, nước, đá, sa mạc. Bản đồ đọc từ file `.txt` hoặc sinh ngẫu nhiên.
 - **Tìm đường**: A* trên lưới có tính kích thước thật của lính, FlowField cho cả nhóm đi chung, xếp đội hình tối ưu quãng đường.
 - **Chiến đấu**: tấn công, Attack-move, Stop, Hold position. Lính phá được công trình địch.
-- **Phe địch do AI điều khiển**: xây căn cứ, lên đời và kéo quân đi đánh theo kịch bản của từng nước (Greek, Egyptian, Persian).
+- **Phe địch do AI điều khiển**: xây căn cứ, lên đời và kéo quân đi đánh theo kịch bản của từng nước (có sẵn 8 nước).
+- **Chọn quân trước khi vào ván**: chọn 1 trong 8 nước, tối đa 4 đồng minh và 1-4 phe địch, đều do AI điều khiển.
 - **Kinh tế**: bốn loại tài nguyên (vàng và đá từ mỏ, gỗ từ cây, thức ăn từ cây quả và thú săn), thợ khai thác rồi nộp về kho, giới hạn số quân (supply).
 - **Xây dựng và sản xuất**: đặt móng, thợ xây dần, hàng đợi huấn luyện.
 - **Giao diện**: thanh tài nguyên, bảng thông tin và thẻ lệnh, minimap, nhóm điều khiển 1-9, chọn cùng loại bằng bấm đúp.
@@ -70,12 +71,24 @@ Thiếu `Data/units.txt` hoặc `Data/buildings.txt` (hoặc file bị lỗi) th
 | Thao tác | Tác dụng |
 | --- | --- |
 | `↑` / `↓` | Chọn map trước / sau |
-| `Enter` hoặc bấm nút START | Vào ván |
+| `Enter` hoặc bấm nút NEXT | Sang màn hình chọn quân |
+| Nút SETTINGS | Chọn kích thước và kiểu địa hình cho map ngẫu nhiên |
 | Bấm một dòng | Chọn map đó |
 | `R` | Quét lại thư mục `Maps/` |
 | `Esc` | Thoát game |
 
-Mục **Random map (new every time)** nằm cuối danh sách: mỗi lần bấm START sinh một bản đồ ngẫu nhiên mới (xem [Bản đồ ngẫu nhiên](#bản-đồ-ngẫu-nhiên)).
+Mục **Random map (new every time)** nằm cuối danh sách: mỗi lần vào ván sinh một bản đồ ngẫu nhiên mới (xem [Bản đồ ngẫu nhiên](#bản-đồ-ngẫu-nhiên)).
+
+### Màn hình chọn quân
+
+| Thao tác | Tác dụng |
+| --- | --- |
+| `1`-`8` hoặc bấm nút | Chọn nước của bạn |
+| `Shift` + `1`-`8` hoặc bấm nút | Thêm / bớt đồng minh (tối đa 4, không trùng nước của bạn) |
+| `E` hoặc bấm nút | Chọn 1-4 phe địch |
+| Trỏ chuột vào một nước | Xem điểm mạnh của nước đó |
+| `Enter` hoặc nút START GAME | Vào ván |
+| `Esc` hoặc nút BACK | Về menu chọn map |
 
 ### Trong ván
 
@@ -121,7 +134,22 @@ Các nút trên HUD làm đúng việc của phím tắt tương ứng.
 ## Luật chơi
 
 - **Phe địch** có Townhall thì chơi như bạn: cùng vốn, cùng giá, cùng các loại đơn vị và công trình; khai thác, xây, lên đời và kéo quân đi đánh theo kịch bản của nước mình (`Data/ai/`). Không có Townhall thì chỉ đứng gác.
-- **Thắng** khi diệt hết unit địch và phá hết công trình huấn luyện được quân của địch. **Thua** khi mất hết lính và không còn công trình nào huấn luyện thêm quân được.
+- **Đồng minh** (0-4, chọn ở màn hình sau menu map): mỗi đồng minh có Townhall, 3 thợ, mỏ và cây riêng gần bạn, tự phát triển và đi đánh theo kịch bản nước mình. Phe ta không đánh nhau và dùng chung tầm nhìn; tài nguyên thì riêng. Map hết chỗ thì phe thừa (đồng minh hoặc địch) bị bỏ và có thông báo. 
+- **Điểm mạnh từng nước** (áp dụng cho cả bạn, đồng minh và địch; sửa ở các dòng `bonus.*` trong `Data/ai/<Nước>.txt`):
+
+  | Nước | Điểm mạnh |
+  | --- | --- |
+  | Assyrian | Huấn luyện nhanh hơn 25%, sát thương lính đánh gần +10% |
+  | Babylonian | Xây nhanh hơn 30%, máu công trình +30% |
+  | Egyptian | Khai thác thức ăn +15%, vàng +25% |
+  | Greek | Lính đánh gần: máu +20%, sát thương +10% |
+  | Hittite | Lính đánh xa: sát thương +20%, tầm bắn +10% |
+  | Persian | Lính đi nhanh hơn 15%, khai thác thức ăn +10% |
+  | Phoenician | Chặt gỗ +25%, thợ mang được +30% |
+  | Yamato | Lên đời nhanh hơn 50%, máu lính đánh xa +20% |
+
+- **Số phe địch** (1-4): phe thứ nhất là phe địch có sẵn trong map, các phe thêm có Townhall, 3 thợ, mỏ và cây riêng gần đó. Các phe địch cùng một phía, không đánh nhau.
+- **Thắng** khi mọi phe địch đều hết unit và hết công trình huấn luyện được quân. **Thua** khi mất hết lính và không còn công trình nào huấn luyện thêm quân được.
 - **Tài nguyên**: vàng, gỗ, thức ăn, đá. Mỗi thợ mang một loại mỗi chuyến (sức mang `carry` trong `Data/units.txt`) rồi nộp vào công trình có `dropoff = 1` (Townhall có sẵn thuộc loại này).
   - Chuột phải lên **mỏ vàng** hoặc **mỏ đá** để thợ đào, lên **cây lấy gỗ** để chặt, lên **cây lấy quả** để hái.
   - Hết nguồn thì thợ tự tìm nguồn **cùng loại** gần đó (bán kính 8 ô), không còn thì nghỉ sau khi nộp nốt hàng đang mang.
@@ -209,7 +237,7 @@ Ví dụ một map nhỏ:
 
 ## Bản đồ ngẫu nhiên
 
-Chọn mục **Random map (new every time)** ở cuối danh sách. Mỗi lần bấm START game sinh một bản đồ mới (mặc định Medium 48×72; nút SETTINGS chọn Small 36×54, Medium 48×72, Large 72×108, Huge 96×144 hoặc Gigantic 128×192) và hiện seed trên màn hình (và trong log). Bấm `R` trong ván để chơi lại đúng bản đồ đó.
+Chọn mục **Random map (new every time)** ở cuối danh sách. Mỗi lần vào ván game sinh một bản đồ mới (mặc định Medium 48×72; nút SETTINGS chọn Small 36×54, Medium 48×72, Large 72×108, Huge 96×144 hoặc Gigantic 128×192) và hiện seed trên màn hình (và trong log). Bấm `R` trong ván để chơi lại đúng bản đồ đó.
 
 Bản đồ sinh ra gồm đủ năm loại địa hình, một Townhall + 3 thợ của bạn ở một góc, căn cứ địch (Townhall + 3 thợ + 2 lính) ở góc đối diện, mỏ vàng, rừng cây gỗ và cây lấy quả.
 
@@ -294,12 +322,13 @@ produces = Worker
 
 Phím tắt chọn nhà khi đặt (`N` / `E` / `B` / `A` / `S` / `G` / `L` / `C` / `D`) theo đúng thứ tự các loại trong `Data/buildings.txt`. Muốn đổi phím thì sửa `kBuildingHotkeys` trong `game/Commands.h`.
 
-**`Data/ai/<Nước>.txt`** (có sẵn `Greek`, `Egyptian`, `Persian`)
+**`Data/ai/<Nước>.txt`** (có sẵn `Assyrian`, `Babylonian`, `Egyptian`, `Greek`, `Hittite`, `Persian`, `Phoenician`, `Yamato`)
 
-Mỗi file là kịch bản chơi của một nước, viết theo dòng thời gian như file AI của Age of Empires 1. Thêm nước mới chỉ cần thêm file (tên file là tên nước). Kịch bản lỗi thì bị bỏ qua và báo trên menu.
+Mỗi file là điểm mạnh (`bonus.*`, tính bằng %) và kịch bản chơi của một nước, viết theo dòng thời gian như file AI của Age of Empires 1. Thêm nước mới chỉ cần thêm file (tên file là tên nước). Kịch bản lỗi thì bị bỏ qua và báo trên menu.
 
 ```
 title = Greek
+bonus.meleehp = 20     # điểm mạnh: máu lính đánh gần +20%
 defenders = 2          # số lính giữ nhà
 maxpop = 40
 attackrepeat = 2:30    # hết các đợt bên dưới thì cứ 2:30 đánh lại
@@ -312,6 +341,10 @@ attackrepeat = 2:30    # hết các đợt bên dưới thì cứ 2:30 đánh l�
 ```
 
 Số trong `train` / `build` là **tổng số** cần có, nên chết bớt thì được huấn luyện bù. Các khoá và nhiệm vụ được giải thích ở đầu `Data/ai/Greek.txt`.
+
+Game đọc thư mục `Data/` nằm cạnh file chạy. CMake chép thư mục này ở bước cấu hình, nên sửa bản gốc xong thì chạy lại `cmake -S . -B build`.
+
+Kịch bản 8 nước được chỉnh cho gần ngang sức: khi AI đấu 1 với 1 trên map ngẫu nhiên Medium, tỉ lệ thắng mỗi nước khoảng 45-55% (1.120 trận). Từng cặp vẫn có khắc chế nhau.
 
 ## Kiểm thử
 
@@ -328,7 +361,7 @@ Các test cần đọc file trong `Maps/` và `Data/` nên chạy từ thư mụ
 | Bộ test | Nội dung | Biến môi trường |
 | --- | --- | --- |
 | `AiTests` | AI tự chọn mục tiêu: tìm kẻ địch gần nhất, tự tấn công, chế độ Hold và Attack-move | |
-| `AiPlayerTests` | Kịch bản nước và phe địch: phát triển, lên đời, tấn công, xây lại căn cứ | |
+| `AiPlayerTests` | Kịch bản nước và phe địch: phát triển, lên đời, tấn công, xây lại căn cứ; đồng minh, nhiều phe địch, điểm mạnh từng nước | |
 | `SiegeTests` | Đánh và phá công trình, luật thắng | |
 | `PathingTests` | Tìm đường (A*, FlowField); cờ `--bench` in số liệu hiệu năng | |
 | `StressTest` | Stress mô phỏng nhiều ván ngẫu nhiên (bản đồ có tường, khe hẹp); chạy `StressTest [số_ván] [seed]`, mặc định 300 ván | |
@@ -355,18 +388,19 @@ FlowField.*            Tìm đường chung cho cả nhóm
 DataParse.h, Utils.*   Đọc số, đường dẫn tài nguyên
 
 camera/                Camera tự do, cuộn bằng phím và mép cửa sổ
-entity/                Đơn vị, công trình, nguồn tài nguyên, bảng loại (UnitType, BuildingType)
+entity/                Đơn vị, công trình, nguồn tài nguyên, bảng loại (UnitType, BuildingType), điểm mạnh của nước (NationBonus)
 game/                  Logic game và hiển thị
   GameState, World       Trạng thái ván, dựng / chơi lại ván, luật thắng thua
   Simulation, Movement   Mỗi tick mô phỏng: di chuyển, va chạm, chiến đấu
   PathService, Orders    Hàng đợi tìm đường, các lệnh cho lính
-  AiScript, AiPlayer     Kịch bản nước (Data/ai) và phe địch chơi theo kịch bản
+  AiScript, AiPlayer     Kịch bản nước (Data/ai), phe địch và đồng minh chơi theo kịch bản
+  TeamBases              Đặt căn cứ và tài nguyên khởi đầu cho đồng minh và các phe địch thêm
   Ai, Formation          AI chọn mục tiêu, đội hình
   Economy, Work          Tài nguyên, thợ đào / chặt / hái / nộp / xây
   Construction, Production   Đặt móng, hàng đợi huấn luyện
   Commands, Selection    Lệnh bàn phím, chọn lính, nhóm điều khiển
   Hud, Minimap, Fog, Alerts, Render   Giao diện và vẽ
-ui/                    Menu chọn map
+ui/                    Menu chọn map, màn hình chọn nước, đồng minh và số phe địch
 
 Maps/                  File bản đồ (.txt)
 Data/                  Chỉ số đơn vị, công trình, đời; Data/ai/ là kịch bản của từng nước
@@ -384,7 +418,8 @@ tests/                 Các bộ test GoogleTest
 
 ## Giới hạn hiện tại
 
-- Gỗ và thức ăn thu thập được và hiện trên HUD, nhưng chưa dùng để trả giá: chi phí công trình và quân vẫn tính bằng vàng.
+- Đá khai thác được và hiện trên HUD, nhưng chưa dùng để trả giá thứ gì.
 - Sa mạc đi lại và xây dựng như cỏ, chưa làm chậm di chuyển.
 - Công trình bị hỏng chưa sửa chữa được.
-- Mục Random map trong menu dùng kích thước và tỉ lệ địa hình mặc định; chưa có giao diện để chỉnh (có thể chỉnh trong code qua `MapGenParams`).
+- Menu chỉ chọn được kích thước và kiểu của map ngẫu nhiên; tỉ lệ địa hình chi tiết phải chỉnh trong code qua `MapGenParams`.
+- Đồng minh tự chơi, chưa ra lệnh hay chia tài nguyên được. Map nhỏ có thể không đủ chỗ cho mọi đồng minh và phe địch.

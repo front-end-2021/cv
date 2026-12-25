@@ -1,4 +1,5 @@
 #include "Unit.h"
+#include "entity/TeamColors.h"
 #include "../Color.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -213,9 +214,8 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
     const float rx = RenderX(alpha);
     const float ry = RenderY(alpha);
     const SDL_FRect baseRect = BodyRect(rx - camX, ry - camY);
-    const bool isEnemy = (team == Team::Enemy);
     const Color teamColor = hasBodyColor ? Color{ bodyR, bodyG, bodyB, 255 }
-                                         : (isEnemy ? colors::unit::kEnemyBody : colors::unit::kPlayerBody);
+                                         : TeamUnitColor(team);
     float fx = 0.0f, fy = 1.0f;
     FacingVector(facing, fx, fy);
     const AnimClip& clip = clips[state];
@@ -345,7 +345,7 @@ void Unit::Render(SDL_Renderer* r, float camX, float camY, float alpha, bool deb
         SetDrawColor(r, colors::unit::kHoldOutline);
         SDL_RenderRect(r, &mark);
     }
-    if (team != Team::Enemy) RenderHealthBar(r, baseRect);
+    if (!IsEnemyTeam(team)) RenderHealthBar(r, baseRect);
     if (debug && !simple) {
         static const char* const kNames[] = { "Idle", "Walk", "Attack", "Dead" };
         static const char* const kJobs[] = { "", " G", " B" };

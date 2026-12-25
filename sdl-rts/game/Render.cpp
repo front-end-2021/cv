@@ -268,9 +268,12 @@ namespace {
     }
     void RenderHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
         if (!g.statsOpen && !g.settingsOpen) {
+            int allied = 0;
+            for (const auto& ai : g.allyAis) allied += g.CountUnits(ai.team, true);
             const std::string hud =
                 "Player " + std::to_string(g.CountUnits(Team::Player, true)) + "/" + std::to_string(g.StartCount(Team::Player)) +
-                "   Enemy " + std::to_string(g.CountUnits(Team::Enemy, true)) + "/" + std::to_string(g.StartCount(Team::Enemy));
+                (g.allyAis.empty() ? std::string() : "   Allies " + std::to_string(allied)) +
+                "   Enemy " + std::to_string(g.CountEnemyUnits(true)) + "/" + std::to_string(g.EnemyStartCount());
             SetDrawColor(r, colors::world::kCounterText);
             SDL_RenderDebugText(r, static_cast<float>(windowW) - static_cast<float>(hud.size()) * 8.0f - 12.0f, kHudHeaderHeight + 10.0f, hud.c_str());
         }

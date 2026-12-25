@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include "Common.h"
+#include "entity/NationBonus.h"
 class UnitTypeTable;
 class BuildingTypeTable;
 enum class AiAction { Train, Build, AgeUp, Gather, Attack };
@@ -14,7 +15,7 @@ struct AiTask {
     int share[kResourceKindCount] = {};
     int line = 0;
 };
-// Kich ban choi cua mot nuoc (Data/ai/<Nuoc>.txt).
+// Kich ban choi va diem manh cua mot nuoc (Data/ai/<Nuoc>.txt).
 struct AiScript {
     std::string name;
     std::string title;
@@ -24,6 +25,7 @@ struct AiScript {
     bool autoHouse = true;
     float attackRepeat = 180.0f;
     int attackGrow = 2;
+    NationBonus bonus;
     std::vector<AiTask> tasks;
     const std::string& DisplayName() const { return title.empty() ? name : title; }
     bool LoadFromStream(std::istream& in, std::string* error = nullptr);

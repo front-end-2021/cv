@@ -26,12 +26,13 @@ set(MINIRTS_CORE_SOURCES
     Sight.h Sight.cpp
     Utils.h Utils.cpp
     camera/camera.h camera/camera.cpp
-    entity/Team.h entity/Animation.h
+    entity/Team.h entity/TeamColors.h entity/Animation.h
     entity/Entity.h entity/Entity.cpp
     entity/UnitType.h entity/UnitType.cpp
     entity/BuildingType.h entity/BuildingType.cpp
     entity/AgeType.h entity/AgeType.cpp
     entity/Footprint.h
+    entity/NationBonus.h entity/NationBonus.cpp
     entity/Building.h entity/Building.cpp
     entity/ResourceNode.h entity/ResourceNode.cpp
     entity/Unit.h entity/Unit.cpp
@@ -42,6 +43,7 @@ set(MINIRTS_CORE_SOURCES
     game/Projectile.h game/Projectile.cpp
     game/Wildlife.h game/Wildlife.cpp
     game/World.h game/World.cpp
+    game/TeamBases.h game/TeamBases.cpp
     game/Formation.h game/Formation.cpp
     game/Orders.h game/Orders.cpp
     game/Ai.h game/Ai.cpp

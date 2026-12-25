@@ -38,7 +38,7 @@ namespace {
     }
     void SpawnTrainedUnit(GameState& g, const Building& b, int unitType, const Waypoint& spot) {
         Unit& u = g.AddUnit(spot.x, spot.y, b.team, unitType);
-        if (b.team == Team::Enemy) {
+        if (IsAiTeam(b.team)) {
             u.hasHome = true;
             u.home = spot;
         }
@@ -71,8 +71,7 @@ EnqueueResult EnqueueUnit(GameState& g, EntityId buildingId, int unitTypeIndex) 
     Spend(g, b->team, cost);
     QueuedUnit q;
     q.unitType = unitTypeIndex;
-    q.timeLeft = type.trainTime;
-    q.totalTime = type.trainTime;
+    q.timeLeft = q.totalTime = type.trainTime / BonusFactor(g.Bonus(b->team).trainSpeed);
     b->queue.push_back(q);
     return EnqueueResult::Ok;
 }

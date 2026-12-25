@@ -125,7 +125,7 @@ namespace {
         ResourceNode* mine = g.FindResource(j.target);
         if (!mine) return;
         if (GoTo(g, u, mine->fp, dt)) {
-            u.gatherAccum += GatherRate(mine->kind) * static_cast<float>(u.BuildSpeed) / 100.0f * dt;
+            u.gatherAccum += GatherRate(mine->kind) * BonusFactor(g.Bonus(u.team).gather[static_cast<int>(mine->kind)]) * static_cast<float>(u.BuildSpeed) / 100.0f * dt;
             const int want = static_cast<int>(u.gatherAccum);
             if (want > 0) {
                 const int got = std::min({ want, u.carryCapacity - u.carrying, mine->amount });
@@ -143,7 +143,7 @@ namespace {
             return;
         }
         if (GoTo(g, u, b->fp, dt)) {
-            if (ApplyConstructionWork(*b, u, dt)) {
+            if (ApplyConstructionWork(*b, u, dt * BonusFactor(g.Bonus(u.team).buildSpeed))) {
                 SDL_Log("Cong trinh %s da xay xong.", b->label.c_str());
             }
         }

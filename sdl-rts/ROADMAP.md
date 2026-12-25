@@ -1,6 +1,6 @@
 # MiniRTS — Lộ trình hoàn thiện & tiến độ
 
-_Cập nhật: 22/12/2026. Đối chiếu trực tiếp với code hiện tại (SDL3 + C++17, 2D)._
+_Cập nhật: 25/12/2026. Đối chiếu trực tiếp với code hiện tại (SDL3 + C++17, 2D)._
 
 **Cách đọc:** `[x]` đã xong · `[ ]` chưa làm · ✅ xong hết · 🟡 làm một phần · ⬜ chưa bắt đầu.
 Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh khối lượng công việc** (một mục như "Fog of war" nặng hơn nhiều so với "Pause").
@@ -11,7 +11,7 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 |---|---|:---:|:---:|
 | 1 | Sprite 2D + trạng thái Idle / Walk / Attack | ⬜ | 0/3 |
 | 5 | Giao diện & tầm nhìn | 🟡 | 7/8 |
-| 6 | AI, luật chơi & đóng gói | 🟡 | 4/12 |
+| 6 | AI, luật chơi & đóng gói | 🟡 | 10/16 |
 
 ---
 
@@ -38,6 +38,10 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 
 - [x] AI địch: build order theo kịch bản từng nước (`Data/ai/*.txt`, `game/AiScript.*`, `game/AiPlayer.*`) — _hạ tầng đã sẵn sàng và dùng chung hai phe: vàng/slot quân theo `Team`, `PlaceBuilding`, `EnqueueUnit`, `OrderGather` đều nhận phe, không gắn với người chơi_
 - [x] AI địch: đợt tấn công theo timer — _nhiệm vụ `attack` và `attackrepeat` trong kịch bản_
+- [x] Màn hình chọn quân: 1 trong 8 nước, tối đa 4 đồng minh AI — _`ui/Menu.*`, `game/TeamBases.*`; đồng minh có căn cứ riêng, dùng chung tầm nhìn với người chơi (mục 28)_
+- [x] Chọn 1–4 phe địch — _các phe địch cùng một phía; thắng khi mọi phe địch bị diệt_
+- [x] Điểm mạnh riêng cho từng nước — _các khoá `bonus.*` trong `Data/ai/<Nước>.txt`, `entity/NationBonus.*`; áp dụng như nhau cho người chơi, đồng minh và địch_
+- [x] Cân bằng kịch bản 8 nước — _AI đấu 1 với 1 trên map Medium: tỉ lệ thắng mỗi nước từ 35–84% về 45–55% (1.120 trận)_
 - [ ] Tạm dừng
 - [ ] Chọn tốc độ game — _nay làm được bằng cách nhân `frameDt` trước khi dồn vào bộ tích lũy tick_
 - [ ] Save/load
@@ -58,7 +62,7 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
 3. **Va chạm**: lính không còn đẩy nhau; mỗi bước đi bị cắt lại đúng chỗ hai hit box chạm nhau, bị chặn vài tick thì xin đường vòng, không có đường vòng thì chờ (`kGhostAfter` 5 giây, 0,8 giây khi đang đánh) rồi tạm xuyên qua lính khác (`game/Movement.cpp`). Kiểm tra va chạm trong `UnitClearFraction` vẫn duyệt mọi lính cho mỗi bước đi (O(n²) mỗi tick; cần lưới băm không gian nếu nhiều hơn vài trăm lính).
 5. Chọn quân và bấm chuột dùng **vị trí logic**, lệch tối đa 1 tick (≤ 10px với lính chạy nhanh) so với hình vẽ nội suy.
 6. Dưới khoảng **6 FPS**, game chạy chậm lại thay vì bù tick (chặn 5 tick/khung để tránh "vòng xoáy chết").
-8. **Chưa build thử trên SDL3 thật** (kể cả `CMakeLists.txt` mới có thêm tùy chọn test). Kiểm tra bằng SDL giả + AddressSanitizer/UBSan: 147 kiểm tra trong `tests/` đạt, cộng 2.000 ván stress ngẫu nhiên ngoài bộ test (khoảng 49.000 lính: 0 lần đè tường, 0 lệnh chạy mãi không dừng). Hình vẽ tạm và cảm giác điều khiển cần xem bằng mắt khi chạy thật, đặc biệt là `Map02.txt`. Bước 2 được kiểm theo cách tương tự (SDL giả + GoogleTest rút gọn + ASan/UBSan, vì môi trường làm việc không có cmake/SDL3/GoogleTest): `AiTests` 90, `CombatTests` 79, `EconomyTests` 28, `PathingTests` 22 test và `StressTest` đều đạt; `main.cpp`/`ui/Menu.cpp` chỉ được biên dịch kiểm tra, **`CMakeLists.txt` (target `CombatTests` mới thêm) chưa được chạy thử**.
+8. _(Đã build thật bằng MSVC 2022 + SDL3, xem mục 27h; ghi chú dưới đây là của đợt đầu.)_ **Chưa build thử trên SDL3 thật** (kể cả `CMakeLists.txt` mới có thêm tùy chọn test). Kiểm tra bằng SDL giả + AddressSanitizer/UBSan: 147 kiểm tra trong `tests/` đạt, cộng 2.000 ván stress ngẫu nhiên ngoài bộ test (khoảng 49.000 lính: 0 lần đè tường, 0 lệnh chạy mãi không dừng). Hình vẽ tạm và cảm giác điều khiển cần xem bằng mắt khi chạy thật, đặc biệt là `Map02.txt`. Bước 2 được kiểm theo cách tương tự (SDL giả + GoogleTest rút gọn + ASan/UBSan, vì môi trường làm việc không có cmake/SDL3/GoogleTest): `AiTests` 90, `CombatTests` 79, `EconomyTests` 28, `PathingTests` 22 test và `StressTest` đều đạt; `main.cpp`/`ui/Menu.cpp` chỉ được biên dịch kiểm tra, **`CMakeLists.txt` (target `CombatTests` mới thêm) chưa được chạy thử**.
 9. **Đường đi chỉ tránh lính khác khi đã chạm nhau**: yêu cầu `avoidUnits` tính đường vòng quanh lính chặn đường và lính đứng yên gần đó (tối đa `kAvoidMaxObstacles`, hằng số ở `game/PathService.h`), nhưng A\* ban đầu vẫn chỉ biết địa hình. Chưa có luồng giao thông, chưa có "xếp hàng chờ" có chủ đích; hai đoàn đối đầu trong khe hẹp được gỡ bằng cách tạm xuyên qua nhau.
 10. **Mốc trung gian được bỏ qua sớm** (trong 1 hitbox, nếu nhìn thấy mốc kế tiếp) và lính kẹt gần đích thì dừng tại chỗ: vị trí cuối có thể lệch tới ~2 ô so với vị trí đội hình khi đám đông chen chúc. Các hằng số (`kWaypointReach`, `kArriveSlack`, `kStuckWindow`...) nằm đầu `game/Movement.cpp`.
 11. **Hàng đợi tìm đường chưa gộp yêu cầu giống nhau** (nhiều lính đuổi cùng một mục tiêu vẫn mỗi lính một lần A\*) và chưa ưu tiên (lệnh của người chơi vẫn xếp cùng hàng với đuổi theo của AI). Ngân sách `kMaxPathRequestsPerTick` / `kPathNodeBudgetPerTick` đặt ở `Common.h`.
@@ -112,9 +116,17 @@ Các số "x/y" đếm mục nhỏ trong từng bước, **không phản ánh kh
     7. (g) **Vẽ ở zoom lẻ**: camera được làm tròn theo pixel màn hình để không rung khi cuộn, nhưng đường 1px (`SDL_RenderLine`, viền) và chữ `SDL_RenderDebugText` bị co giãn theo `SDL_SetRenderScale` — chữ bóng mờ đặt nhà và chữ debug sẽ nhỏ khi thu nhỏ. Cảnh báo bị tấn công (vòng loe, mũi tên mép) vẽ sau khi trả scale về 1 nên giữ cỡ thật;
     8. (h) **Kiểm thử**: lần đầu build thật bằng MSVC 2022 + Ninja với SDL3 / GoogleTest tải qua FetchContent. Thêm 12 test `CameraZoom.*` trong `UiTests` (đổi tọa độ, zoom giữ điểm dưới con trỏ, giới hạn zoom, không thu nhỏ quá bản đồ, lăn trên HUD, kẹp camera, căn giữa ở mọi zoom, khung chọn khi zoom, tốc độ cuộn, ngưỡng LOD, `RenderGame` ở mọi zoom, ván mới về 100%). `ctest`: 816/822 đạt; **6 test hỏng có sẵn từ trước** (cũng hỏng ở commit `9844f90` không có thay đổi zoom): `PathingTest.FightRegression`, `BuildingData.ShippedDataFilesAreConsistent`, `WorldInit.EveryShippedMapHasTwoEnemyArchersAtTheirOwnSpots`, `WorldInit.Map03IsPlayable`, `MapGen.HasAllTerrainTypesAndTheRequestedObjects`, `WildlifeData.ShippedFileHasTheThreeAnimalsLikeTheBuiltIns`. Cũng trong lần build này sửa lỗi biên dịch có sẵn ở `Color.h` (`kSelected` khai báo hai lần → bản thứ hai đổi tên `kPathLine`, dùng cho đường đi debug). Hình vẽ khi zoom chưa xem bằng mắt.
 
+28. **Chọn nước, đồng minh, nhiều phe địch (bước 6)** — đã làm nhưng còn các giới hạn:
+    1. (a) Đồng minh tự chơi hoàn toàn: chưa ra lệnh, chưa chia tài nguyên;
+    2. (b) Map nhỏ có thể không đủ chỗ cho đủ 4 đồng minh và 4 phe địch; phe thừa bị bỏ và có thông báo;
+    3. (c) Phe địch thứ nhất chỉ phát triển khi map có Townhall địch; các phe địch thêm luôn có căn cứ;
+    4. (d) Cân bằng mới đo AI đấu 1 với 1 trên map Medium, chưa đo trận nhiều phe, map cỡ khác hoặc có người chơi. Từng cặp vẫn khắc chế nhau;
+    5. (e) Giao diện mới xem bằng ảnh dựng sẵn, chưa bấm thử trên cửa sổ thật;
+    6. (f) Kiểm thử: `ctest` 883/889 đạt; 6 test hỏng là các test đã hỏng từ trước (mục 27h).
+
 ## Đề xuất thứ tự tiếp theo
 
 1. ~~**Cho lính tấn công công trình**~~ (đã làm, mục 13): cần để công trình địch có ý nghĩa và để người chơi mất được căn cứ. Rẻ vì `DestroyBuilding`, máu và giáp của công trình đã có. Khi làm nhớ gọi `RegisterAttackAlert(..., true)` (mục 23) và lưu ảnh chụp công trình địch trong sương mù (mục 24c).
 2. **Bước 1 (sprite thật)** khi đã có art và chốt layout sprite sheet; nên đưa luôn clip animation vào `Data/units.txt`.
 3. **Phần còn lại của bước 5 và tạm dừng**: tileset thật + autotile (cần art); tạm dừng (bước 6) là việc rẻ và cải thiện trải nghiệm nhiều. HUD, Ctrl+số (kể cả nhóm nhà), số rồi Space tới nhóm, phím H về nhà chính, Shift+click, double-click chọn cùng loại, minimap, thông báo bị tấn công, fog of war, đường nhìn bị che, luật đặt nhà xét sương mù, kẻ địch gọi đồng bọn, zoom camera và LOD đã xong (xem mục 21–27 về giới hạn). Nên sửa 6 test đang hỏng (mục 27h) trước khi làm tiếp.
-4. Sau đó **AI kinh tế (bước 6)**: AI dùng lại `PlaceBuilding`, `EnqueueUnit`, `OrderGather`, `IssueBuildOrder` đã dùng chung hai phe.
+4. ~~Sau đó **AI kinh tế (bước 6)**~~ (đã làm, xem bước 6): AI dùng lại `PlaceBuilding`, `EnqueueUnit`, `OrderGather`, `IssueBuildOrder` đã dùng chung hai phe.

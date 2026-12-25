@@ -4,7 +4,7 @@
 >
 > - Phiên bản ứng dụng: `0.5` (`SDL_SetAppMetadata` trong `main.cpp`)
 > - Ngôn ngữ: C++17, thư viện SDL3 `release-3.2.0`, GoogleTest `v1.18.0`
-> - Ngày lập: 11/12/2026, cập nhật 22/12/2026 (zoom camera và LOD)
+> - Ngày lập: 11/12/2026, cập nhật 25/12/2026 (chọn nước, đồng minh, số phe địch, điểm mạnh từng nước)
 
 ## Mục lục
 
@@ -34,7 +34,7 @@ Mô tả đầy đủ hành vi của game chiến thuật thời gian thực **M
 
 ### 1.2 Phạm vi
 
-Một ván chơi một người với một phe AI, trên bản đồ ô vuông 2D nhìn từ trên xuống. Người chơi chỉ huy thợ và lính: khai thác tài nguyên, săn thú, xây công trình, huấn luyện quân và tiêu diệt quân địch.
+Một ván chơi một người, cùng 0-4 đồng minh AI, đấu với 1-4 phe địch AI, trên bản đồ ô vuông 2D nhìn từ trên xuống. Người chơi chỉ huy thợ và lính: khai thác tài nguyên, săn thú, xây công trình, huấn luyện quân và tiêu diệt quân địch.
 
 Ngoài phạm vi: chơi mạng, lưu / tải ván, âm thanh, sprite đồ hoạ (mọi thứ vẽ bằng hình khối).
 
@@ -69,19 +69,21 @@ Ngoài phạm vi: chơi mạng, lưu / tải ván, âm thanh, sprite đồ hoạ
 
 ### 2.1 Bối cảnh sản phẩm
 
-Ứng dụng desktop độc lập, một cửa sổ (mặc định 1280×720, đổi kích thước được). Có hai màn hình:
+Ứng dụng desktop độc lập, một cửa sổ (mặc định 1280×720, đổi kích thước được). Có ba màn hình:
 
 ```text
-┌────────────┐  START / Enter   ┌──────────┐
-│ Menu chọn  │ ───────────────► │ Trong ván│
-│ map        │ ◄─────────────── │          │
-└────────────┘  Esc (khi chuột  └──────────┘
-                đã được thả)
+┌────────────┐  NEXT / Enter  ┌────────────┐  START / Enter  ┌──────────┐
+│ Menu chọn  │ ─────────────► │ Chọn quân  │ ──────────────► │ Trong ván│
+│ map        │ ◄───────────── │            │                 │          │
+└────────────┘   BACK / Esc   └────────────┘                 └──────────┘
+      ▲                                                            │
+      └───────────── Esc (khi chuột đã được thả) ──────────────────┘
 ```
 
 ### 2.2 Chức năng chính
 
 - Đọc bản đồ từ file văn bản hoặc sinh ngẫu nhiên theo kích thước và kiểu địa hình.
+- Chọn 1 trong 8 nước (mỗi nước có điểm mạnh riêng), tối đa 4 đồng minh và 1-4 phe địch.
 - Tìm đường A* có tính kích thước unit, FlowField cho nhóm, xếp đội hình.
 - Chiến đấu gần và xa (tên bắn, phi lao), giáp và khiên, AI tự tìm mục tiêu.
 - Kinh tế bốn loại tài nguyên (vàng, gỗ, thức ăn, đá) với kho nhận theo loại hàng.
@@ -124,7 +126,7 @@ Tuỳ chọn CMake `MINIRTS_BUILD_TESTS` (mặc định `ON`). SDL3 build tĩnh.
 
 ```text
 main.cpp              Vòng đời SDL (SDL_AppInit / Event / Iterate / Quit), đổi sự kiện thành lời gọi game/
-ui/Menu               Màn hình chọn map, hộp thoại tuỳ chọn map ngẫu nhiên
+ui/Menu               Màn hình chọn map, tuỳ chọn map ngẫu nhiên, màn hình chọn quân
 game/                 Logic ván chơi và hiển thị
   GameState           Toàn bộ trạng thái một ván (struct thuần)
   World               Dựng ván từ TileMap, chơi lại, luật thắng thua, đầu hàng
@@ -135,6 +137,8 @@ game/                 Logic ván chơi và hiển thị
   Orders, Commands    Lệnh chuột phải, lệnh bàn phím, đặt móng
   Selection           Chọn bằng khung / bấm đúp / nhóm điều khiển
   Ai                  Tự tìm mục tiêu, leash, gọi trợ giúp, thả diều (kite)
+  AiScript, AiPlayer  Kịch bản nước, phe địch và đồng minh chơi theo kịch bản
+  TeamBases           Căn cứ và tài nguyên khởi đầu cho đồng minh và phe địch thêm
   Wildlife            Hành vi thú, xác thú
   Economy, Work       Chi phí, supply, việc của thợ (khai thác / nộp / xây)
   Construction        Kiểm tra đặt móng, điều kiện xây, huỷ, hoàn tiền
@@ -142,7 +146,7 @@ game/                 Logic ván chơi và hiển thị
   Projectile          Đạn bay (tên, phi lao)
   Fog, Alerts         Sương mù, cảnh báo bị tấn công
   Hud, Minimap, Render  Bố cục và vẽ giao diện
-entity/               Unit, Building, ResourceNode, bảng loại UnitType / BuildingType, Animation
+entity/               Unit, Building, ResourceNode, bảng loại UnitType / BuildingType, NationBonus, Animation
 TileMap, MapGen       Bản đồ ô, đọc file map, sinh map ngẫu nhiên
 Pathfinder, FlowField A* và trường hướng
 Sight                 Đường nhìn qua lưới ô
@@ -162,7 +166,7 @@ Mỗi khung hình (`SDL_AppIterate`), khi đang trong ván:
 ### 3.4 Thứ tự xử lý trong một tick (`StepSimulation`)
 
 1. Lưu vị trí cũ của mọi unit (phục vụ nội suy).
-2. `UpdateAiPlayer` (phe địch chơi theo kịch bản nước), rồi `ProcessPathRequests`: phục vụ hàng đợi tìm đường.
+2. `UpdateAiPlayer` (các phe địch và đồng minh chơi theo kịch bản nước), rồi `ProcessPathRequests`: phục vụ hàng đợi tìm đường.
 3. Với từng unit: `AutoAcquireTarget` (AI) → `UpdateWorkerJob` (việc thợ) → `UpdateUnit` (đuổi, di chuyển, hoạt ảnh, ra đòn).
 4. `UpdateProjectiles`, rồi `RemoveDestroyedBuildings` (xoá công trình hết máu).
 5. `SpawnCarcasses`, `UpdateCarcassDecay`.
@@ -205,11 +209,13 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | --- | --- |
 | FR-MENU-01 | Khi khởi động, nạp `Data/units.txt` và `Data/buildings.txt`. File thiếu hoặc lỗi thì dùng bảng chỉ số dựng sẵn trong code và hiện thông báo lỗi trên menu. `buildings.txt` còn phải qua bước kiểm tra chéo (loại đơn vị trong `produces`, công trình trong `requires` phải tồn tại). |
 | FR-MENU-02 | Liệt kê mọi file `.txt` trong `Maps/` (tên file là tên map), cộng mục cuối "Random map". |
-| FR-MENU-03 | `↑` / `↓` chọn map, `Enter` hoặc nút START vào ván, bấm dòng để chọn, `R` quét lại thư mục, `Esc` thoát game. |
+| FR-MENU-03 | `↑` / `↓` chọn map, `Enter` hoặc nút NEXT sang màn hình chọn quân, bấm dòng để chọn, `R` quét lại thư mục, `Esc` thoát game. |
 | FR-MENU-04 | Nút tuỳ chọn mở hộp thoại chọn **kích thước** (Small 36×54, Medium 48×72, Large 72×108, Huge 96×144, Gigantic 128×192; số mỏ vàng, mỏ đá, cây quả tỉ lệ với diện tích theo mốc 32×48 nên mật độ như nhau ở mọi cỡ) và **kiểu địa hình** (Forest, Desert, Rivers & lakes) cho map ngẫu nhiên. `Esc` hoặc `Enter` đóng hộp thoại. |
 | FR-MENU-05 | Map ngẫu nhiên: seed lấy từ `random_device` XOR thời gian; sinh thất bại thì thử lại tối đa 8 seed. Thông báo trong ván ghi kích thước, kiểu và seed. |
 | FR-MENU-06 | Map file không hợp lệ thì ở lại menu và báo "Map khong hop le". |
 | FR-MENU-07 | Vào ván thì khoá chuột trong cửa sổ. |
+| FR-MENU-08 | **Chọn quân**: sau khi chọn map (nút NEXT hoặc `Enter`) thì hiện màn hình chọn nước: `1`-`8` hoặc bấm nút để chọn 1 trong 8 nước, `Shift` + `1`-`8` hoặc bấm nút để thêm / bớt đồng minh (tối đa 4, không trùng nước của mình), `E` hoặc bấm nút để chọn 1-4 phe địch. `Enter` / START vào ván, `Esc` / BACK về menu map. Nước của các phe địch bốc trong các nước chưa ai dùng (hết thì cho trùng), trừ khi map có `@nation`. Màn hình hiện điểm mạnh của nước đang trỏ chuột hoặc đang chọn. |
+| FR-MENU-09 | **Điểm mạnh của nước**: các khoá `bonus.*` (0-100%) trong `Data/ai/<Nước>.txt` cộng vào chỉ số của phe chọn nước đó, như nhau cho người chơi, đồng minh và địch. Phe địch chỉ đứng gác thì không có. |
 
 ### 4.2 Bản đồ (MAP)
 
@@ -230,11 +236,12 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 
 | Mã | Yêu cầu |
 | --- | --- |
-| FR-WORLD-01 | `InitializeWorld` xoá trạng thái cũ, đặt công trình có sẵn (không cần điều kiện, không tốn tiền), mỏ, cây, unit, thú, tài nguyên ban đầu, rồi dựng lại sương mù. |
+| FR-WORLD-01 | `InitializeWorld` xoá trạng thái cũ, gán điểm mạnh của nước cho từng phe, đặt công trình có sẵn (không cần điều kiện, không tốn tiền), mỏ, cây, unit, thú, tài nguyên ban đầu, rồi dựng lại sương mù. |
 | FR-WORLD-02 | Map không có `@spawn` thì tạo 6 Soldier ở ô (1.5, 1.5). |
 | FR-WORLD-03 | Quân địch và thú (trừ voi) ghi nhớ điểm xuất phát làm "nhà" để quay về sau khi đuổi. |
 | FR-WORLD-04 | `startCount` mỗi phe đếm số unit lúc bắt đầu (hiện ở bảng Stats). |
-| FR-WORLD-05 | Chơi lại (`R`) chỉ được khi trận đã kết thúc; dựng lại đúng map hiện tại (map ngẫu nhiên giữ nguyên bản đã sinh). |
+| FR-WORLD-05 | Chơi lại (`R`) chỉ được khi trận đã kết thúc; dựng lại đúng map hiện tại (map ngẫu nhiên giữ nguyên bản đã sinh), giữ nguyên nước, đồng minh và các phe địch. |
+| FR-WORLD-06 | Mỗi đồng minh và mỗi phe địch thêm có Townhall, 3 thợ, mỏ vàng, cây gỗ, cây quả riêng; đồng minh đặt gần người chơi, phe địch thêm gần căn cứ địch. Khoảng cách giữa các căn cứ được nới lỏng dần nếu map chật; vẫn hết chỗ thì bỏ phe đó và báo. |
 
 ### 4.4 Camera (CAM)
 
@@ -315,11 +322,13 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 | FR-AI-07 | Quân địch / thú hết mục tiêu và đang xa "nhà" quá 40 px thì đi về nhà. Unit người chơi không bao giờ tự về. |
 | FR-AI-08 | Hold: chỉ nhắm kẻ đã trong tầm đánh; mục tiêu ra ngoài tầm (khi không đang ra đòn) thì bỏ. |
 | FR-AI-09 | Lệnh tấn công do người chơi ra (không phải tự chọn) không bị leash cắt. |
-| FR-AI-10 | **Kịch bản nước**: phe địch có Townhall lúc bắt đầu thì chơi theo `Data/ai/<Nước>.txt`, với vốn, giá, slot quân, đời và các loại đơn vị / công trình như người chơi. Nước lấy từ `@nation` trong map, không có thì bốc ngẫu nhiên. |
+| FR-AI-10 | **Kịch bản nước**: phe địch có Townhall lúc bắt đầu và mọi đồng minh thì chơi theo `Data/ai/<Nước>.txt`, với vốn, giá, slot quân, đời và các loại đơn vị / công trình như người chơi. Nước của phe địch thứ nhất lấy từ `@nation` trong map, không có thì bốc ngẫu nhiên; nước đồng minh do người chơi chọn. |
 | FR-AI-11 | Mỗi giây AI xét các nhiệm vụ đã tới giờ, dòng trên ưu tiên trước: `gather` (tỉ lệ chia thợ), `train`, `build` (tổng số cần có), `ageup`, `attack`. Thiếu tiền cho dòng trên thì để dành, dòng dưới chỉ tiêu phần còn dư. |
 | FR-AI-12 | `attack N`: tới giờ và đủ N lính (ngoài `defenders`) thì kéo quân tới unit hoặc công trình gần nhất của đối thủ; chờ quá 2 phút thì một nửa cũng đi. Đợt còn từ 1/4 quân trở xuống thì rút. Hết kịch bản thì đánh lại mỗi `attackrepeat`. |
 | FR-AI-13 | Đối thủ tới gần công trình địch dưới 9 ô thì lính đang ở nhà ra đánh. Móng đứng yên 45 giây thì bị huỷ và không đặt lại chỗ đó. |
 | FR-AI-14 | **Đánh công trình**: chuột phải (hoặc `A` + chuột trái) lên công trình địch đã thấy thì unit đang chọn tới phá. Khi Attack-move, hết lính trong `aggro` thì tự đánh công trình trong `aggro`, thấy lính thì quay sang đánh lính. Đứng yên thì không tự đánh công trình. Tầm đánh đo tới cạnh công trình. Hết máu thì công trình biến mất, hàng đợi được hoàn tiền. |
+| FR-AI-15 | **Hai phía**: người chơi và đồng minh một phía, các phe địch một phía. Cùng phía thì không đánh nhau; tài nguyên, slot quân và đời tính riêng từng phe. |
+| FR-AI-16 | **Cân bằng kịch bản**: 8 kịch bản có sẵn được chỉnh cho tỉ lệ thắng mỗi nước khoảng 45-55% khi AI đấu 1 với 1 (1.120 trận trên map ngẫu nhiên Medium, sai số khoảng 3%). Chưa đo trận nhiều phe, map cỡ khác hoặc có người chơi. |
 
 ### 4.10 Thú hoang (WILD)
 
@@ -377,7 +386,7 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 
 | Mã | Yêu cầu |
 | --- | --- |
-| FR-FOG-01 | Sương mù bật mặc định, chỉ áp dụng cho phe người chơi; AI địch không bị che. Bật / tắt bằng `F` khi đang ở chế độ debug. |
+| FR-FOG-01 | Sương mù bật mặc định, chỉ áp dụng cho phe người chơi (dùng chung tầm nhìn với đồng minh); AI địch không bị che. Bật / tắt bằng `F` khi đang ở chế độ debug. |
 | FR-FOG-02 | Ba trạng thái mỗi ô: chưa khám phá (đen), đã khám phá (mờ, không thấy unit địch, vẫn thấy công trình địch đã từng thấy), đang thấy. |
 | FR-FOG-03 | Mỗi tick: ô đang thấy về "đã khám phá", rồi mỗi unit / công trình phe mình làm lộ các ô trong bán kính `vision` (tối thiểu 1 ô) **có đường nhìn** từ tâm nguồn tới tâm ô. Công trình không tự che chính nó. |
 | FR-FOG-04 | Đường nhìn duyệt ô theo DDA; ô xuất phát và ô đích không bao giờ chặn; đường đi đúng qua góc chung của hai ô chặn đứng chéo nhau thì bị chặn, chỉ một ô chặn thì đường lướt qua góc được. |
@@ -398,8 +407,8 @@ Mỗi yêu cầu có mã `FR-<nhóm>-<số>`.
 
 | Mã | Yêu cầu |
 | --- | --- |
-| FR-END-01 | **Thắng**: phe địch có unit lúc bắt đầu và giờ không còn unit sống nào, cũng không còn công trình đã xây xong huấn luyện được quân. |
-| FR-END-02 | **Thua**: phe mình không còn unit sống và không còn công trình đã xây xong huấn luyện được quân. |
+| FR-END-01 | **Thắng**: phía địch có unit lúc bắt đầu và giờ mọi phe địch đều không còn unit sống nào, cũng không còn công trình đã xây xong huấn luyện được quân. |
+| FR-END-02 | **Thua**: phe mình (không tính đồng minh) không còn unit sống và không còn công trình đã xây xong huấn luyện được quân. |
 | FR-END-03 | **Đầu hàng**: nút "Accept defeat" trong Settings kết thúc trận với kết quả thua ngay, dừng đồng hồ, đóng Settings. Trận đã xong thì nút xám, bấm không có tác dụng. |
 | FR-END-04 | Kết thúc trận: hiện màn kết quả, đồng hồ dừng ở `matchEndTick`, bỏ sương mù, `R` để chơi lại. |
 | FR-END-05 | Thú hoang không tính vào thắng thua. |
@@ -487,7 +496,7 @@ Hàm `IsPrey(hunter, o)`: thú tính "normal" săn được thú tính "flee"; n
 
 1. Rải nước, đá, sa mạc, đất theo tỉ lệ (kiểu Lakes có thêm sông).
 2. Gán nhãn vùng đi được (liên thông 4 hướng); lấp vùng < 10 ô; nối các vùng còn lại vào vùng gần nhất bằng BFS đục lối 1 ô đất.
-3. Chọn góc căn cứ, đặt Townhall 3×3, 4 thợ, 4 Soldier; đặt quân địch ở góc đối diện.
+3. Chọn góc căn cứ, đặt Townhall 3×3 và 3 thợ; đặt căn cứ địch (Townhall, 3 thợ, 2 Soldier) ở góc đối diện.
 4. Đặt mỏ vàng (một mỏ gần căn cứ), mỏ đá (một mỏ cách căn cứ 5–11 ô, ưu tiên cạnh đá), rừng, cây quả, thú (nai 5–12 ô từ căn cứ, sư tử / voi ở xa). Mỗi vật thể chỉ được đặt nếu bản đồ vẫn liên thông.
 5. Ghi tài nguyên ban đầu, trả thống kê (`MapGenStats`).
 
@@ -596,7 +605,7 @@ Thứ tự các loại trong file quyết định phím tắt (`kBuildingHotkeys
 | Lệnh | Ý nghĩa |
 | --- | --- |
 | `@spawn <cột> <hàng> [Loại]` | Unit phe mình (mặc định Soldier) |
-| `@nation <Nước>` | Nước của phe địch (tên file trong `Data/ai/`) |
+| `@nation <Nước>` | Nước của phe địch thứ nhất (tên file trong `Data/ai/`) |
 | `@enemy <cột> <hàng> [Loại]` | Unit địch (mặc định Grunt) |
 | `@animal <cột> <hàng> <Loại>` | Thú hoang (Deer / Lion / Elephant) |
 | `@gold`, `@food`, `@wood`, `@stone <số>` | Tài nguyên ban đầu của phe mình |
@@ -629,7 +638,7 @@ Map có sẵn: `Default` (24×18), `Map01` (24×15), `Map02` (28×18, thử tìm
 ```
 
 - **Thanh trên**: tài nguyên (Supply đỏ khi đầy), đồng hồ trận ở giữa (`mm:ss`, quá 1 giờ thì `h:mm:ss`, dừng khi hết trận), nút Stats và Settings (mở cái này thì đóng cái kia).
-- **Bảng Stats**: Map's size (`cột x hàng`), Your units (còn sống / lúc đầu), Workers, Army, Enemy units, Buildings (đã xong, kèm "(+n building)" nếu có móng), Supply.
+- **Bảng Stats**: Map's size (`cột x hàng`), Your units (còn sống / lúc đầu), Workers, Army, Enemy units, Buildings (đã xong, kèm "(+n building)" nếu có móng), Supply, nước của mình kèm điểm mạnh, số unit của từng đồng minh, số phe địch còn lại.
 - **Bảng Settings**: thanh trượt Scroll speed, nút "Accept defeat". Bấm vào chỗ trống trong bảng không làm gì.
 - **Thông tin**: một unit → chân dung, HP, sát thương, tầm, hồi chiêu, trạng thái ("Chopping", "Delivering wood"...); nhiều unit → lưới biểu tượng; công trình → tiến độ xây và gợi ý huỷ, hoặc vai trò ("Supply +8", "Drop-off: wood, meat"), danh sách huấn luyện, hàng đợi; nguồn tài nguyên → loại và lượng còn; xác thú → tốc độ thối; thú → tốc độ và lượng thức ăn.
 - **Thẻ lệnh**: unit → Attack [A], Stop [S], Hold [D], Build [B] (nếu có thợ); đang đặt nhà → 6 loại nhà + Cancel [Esc]; công trình → các đơn vị huấn luyện được.
@@ -679,7 +688,7 @@ GoogleTest, mỗi file `tests/*.cpp` là một chương trình. Chạy từ thư
 
 | Bộ test | Số test | Phạm vi |
 | --- | --- | --- |
-| `AiPlayerTests` | 14 | Đọc kịch bản nước, phe địch phát triển / lên đời / tấn công, xây lại Townhall, thắng thua |
+| `AiPlayerTests` | 38 | Đọc kịch bản nước, phe địch phát triển / lên đời / tấn công, xây lại Townhall, thắng thua, đồng minh, nhiều phe địch, điểm mạnh từng nước |
 | `AiTests` | 110 | Tự chọn mục tiêu, leash, Hold, Attack-move, gọi trợ giúp, về nhà |
 | `AlertTests` | 41 | Cảnh báo: gộp, hết hạn, mũi tên mép màn hình, `Tab` |
 | `AnimationTests` | 17 | Thời điểm trúng đòn, kết thúc hoạt ảnh |
@@ -687,7 +696,7 @@ GoogleTest, mỗi file `tests/*.cpp` là một chương trình. Chạy từ thư
 | `EconomyTests` | 93 | Dữ liệu, map, thợ, kho theo loại hàng, chi phí gỗ, điều kiện xây, huấn luyện |
 | `FogTests` | 56 | Sương mù, đặt móng dưới sương, so với oracle brute-force |
 | `MapGenTests` | 24 | Liên thông, xác định theo seed, unit đi thật trên map sinh ra |
-| `MenuTests` | 6 | Menu, hộp thoại tuỳ chọn map |
+| `MenuTests` | 11 | Menu, hộp thoại tuỳ chọn map, màn hình chọn quân |
 | `PathingTests` | 24 | A*, FlowField, đi qua khe hẹp, về nhà |
 | `SiegeTests` | 10 | Đánh công trình: chuột phải, Attack-move, sương mù, cảnh báo, thuyền, luật thắng |
 | `SightTests` | 25 | Đường nhìn, khe chéo, đối xứng |
@@ -695,13 +704,14 @@ GoogleTest, mỗi file `tests/*.cpp` là một chương trình. Chạy từ thư
 | `WildlifeTests` | 41 | Nai, sư tử, voi, xác thú, phi lao |
 | `StressTest` | 1 | Mô phỏng nhiều ván ngẫu nhiên (`StressTest [số_ván] [seed]`) |
 
-Tổng: **860 test**; **6 test đang hỏng** từ trước đợt zoom / LOD (hỏng cả ở commit `9844f90`): `PathingTest.FightRegression`, `BuildingData.ShippedDataFilesAreConsistent`, `WorldInit.EveryShippedMapHasTwoEnemyArchersAtTheirOwnSpots`, `WorldInit.Map03IsPlayable`, `MapGen.HasAllTerrainTypesAndTheRequestedObjects`, `WildlifeData.ShippedFileHasTheThreeAnimalsLikeTheBuiltIns`. Đã chạy thật bằng MSVC 2022 + Ninja + `ctest`. Các bộ stress chỉnh số kịch bản bằng biến môi trường: `FOG_STRESS_SCENARIOS`, `COMBAT_STRESS_SCENARIOS`, `UI_STRESS_SCENARIOS`, `ALERT_STRESS_SCENARIOS`, `ECONOMY_STRESS_SCENARIOS`, `MAPGEN_SEEDS`.
+Tổng: **889 test**; **6 test đang hỏng** từ trước đợt zoom / LOD (hỏng cả ở commit `9844f90`): `PathingTest.FightRegression`, `BuildingData.ShippedDataFilesAreConsistent`, `WorldInit.EveryShippedMapHasTwoEnemyArchersAtTheirOwnSpots`, `WorldInit.Map03IsPlayable`, `MapGen.HasAllTerrainTypesAndTheRequestedObjects`, `WildlifeData.ShippedFileHasTheThreeAnimalsLikeTheBuiltIns`. Đã chạy thật bằng MSVC 2022 + Ninja + `ctest`. Các bộ stress chỉnh số kịch bản bằng biến môi trường: `FOG_STRESS_SCENARIOS`, `COMBAT_STRESS_SCENARIOS`, `UI_STRESS_SCENARIOS`, `ALERT_STRESS_SCENARIOS`, `ECONOMY_STRESS_SCENARIOS`, `MAPGEN_SEEDS`.
 
 ---
 
 ## 10. Giới hạn hiện tại
 
-- Phe địch chỉ phát triển trên map có Townhall địch (map ngẫu nhiên, Map04); map khác quân địch chỉ đứng gác, đuổi và về. AI không khai thác đá, không mở căn cứ thứ hai, không săn voi / sư tử.
+- Phe địch thứ nhất chỉ phát triển trên map có Townhall địch (map ngẫu nhiên, Map04); map khác quân của phe này chỉ đứng gác, đuổi và về, còn các phe địch thêm vẫn có căn cứ và phát triển.
+- Đồng minh tự chơi, chưa ra lệnh hay chia tài nguyên được. AI không khai thác đá, không mở căn cứ thứ hai, không săn voi / sư tử.
 - Công trình bị hỏng chưa sửa chữa được. Công trình địch trong sương mù vẽ theo trạng thái hiện tại nên bị phá lúc khuất thì biến mất ngay.
 - Đá khai thác được và hiện trên HUD nhưng chưa dùng để trả giá thứ gì.
 - Sa mạc đi lại và xây như cỏ, chưa làm chậm.
@@ -748,13 +758,13 @@ Thứ tự ưu tiên khi bấm phím: phím chọn nhà (khi đang đặt) → p
 | --- | --- |
 | MENU | `main.cpp`, `ui/Menu.cpp` |
 | MAP | `TileMap.cpp`, `MapGen.cpp` |
-| WORLD, END | `game/World.cpp` |
+| WORLD, END | `game/World.cpp`, `game/TeamBases.cpp` |
 | CAM | `camera/camera.cpp`, `game/Game.cpp` (`HandleZoomWheel`, `HandleZoomKey`), `game/Minimap.cpp`, `main.cpp` |
 | SEL | `game/Selection.cpp` |
 | CMD | `game/Commands.cpp`, `game/Orders.cpp`, `main.cpp` |
 | MOVE | `Pathfinder.cpp`, `FlowField.cpp`, `game/PathService.cpp`, `game/Movement.cpp`, `game/Formation.cpp` |
 | CBT | `entity/Unit.cpp`, `game/Simulation.cpp`, `game/Projectile.cpp`, `entity/Entity.cpp` |
-| AI | `game/Ai.cpp` (từng unit), `game/AiPlayer.cpp` (phe địch), `game/AiScript.cpp` (kịch bản nước) |
+| AI | `game/Ai.cpp` (từng unit), `game/AiPlayer.cpp` (phe địch, đồng minh), `game/AiScript.cpp` (kịch bản nước), `entity/NationBonus.cpp` (điểm mạnh), `entity/Team.h` (quan hệ giữa các phe) |
 | WILD | `game/Wildlife.cpp` |
 | ECO | `game/Economy.cpp`, `game/Work.cpp` |
 | BLD | `game/Construction.cpp`, `entity/BuildingType.cpp` |

@@ -1,0 +1,31 @@
+# Nuoc Hittite: cung thu la chinh, bo binh di kem, danh giua tran.
+# Giai thich cac khoa va nhiem vu: xem dau file Greek.txt.
+title = Hittite
+bonus.rangeddamage = 20
+bonus.rangedrange = 10
+defenders = 3
+maxpop = 42
+attackrepeat = 2:45
+attackgrow = 2
+
+0:00 gather food=65 wood=35
+0:00 train Worker 8
+0:30 build StoragePit 1
+1:00 build House 1
+1:30 build Barracks 1
+2:10 train Soldier 6
+2:45 build Granary 1
+3:15 train Worker 10
+3:30 ageup 2
+3:30 gather food=65 wood=25 gold=10
+4:00 train Soldier 8
+4:45 build Archery 1
+5:00 gather food=45 wood=40 gold=15
+5:15 train Archer 7
+6:00 build Archery 2
+6:30 train Soldier 11
+7:30 attack 8
+8:00 train Worker 12
+8:15 train Archer 14
+9:30 train Soldier 12
+11:30 attack 15

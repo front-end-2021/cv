@@ -22,7 +22,7 @@ void ApplyHit(GameState& g, EntityId attackerId, Team attackerTeam, int damage, 
             const Unit* attacker = g.FindUnit(attackerId);
             target.killedByMilitary = !attacker || (!attacker->IsWorker() && !attacker->IsAnimal());
         }
-        SDL_Log("%s bi ha guc.", target.team == Team::Enemy ? "Linh dich" : (target.team == Team::Neutral ? "Thu hoang" : "Linh phe ta"));
+        SDL_Log("%s bi ha guc.", IsEnemyTeam(target.team) ? "Linh dich" : (target.team == Team::Neutral ? "Thu hoang" : (IsAllyTeam(target.team) ? "Linh dong minh" : "Linh phe ta")));
     }
 }
 void FireProjectile(GameState& g, const Unit& shooter, const Entity& target) {

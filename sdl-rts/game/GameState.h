@@ -72,15 +72,24 @@ struct GameState {
     std::vector<Building> buildings;
     std::vector<ResourceNode> resources;
     std::vector<Projectile> projectiles;
-    int gold[static_cast<int>(Team::Count)] = { 0, 0 };
-    int wood[static_cast<int>(Team::Count)] = { 0, 0 };
-    int food[static_cast<int>(Team::Count)] = { 0, 0 };
-    int stone[static_cast<int>(Team::Count)] = { 0, 0 };
-    int age[static_cast<int>(Team::Count)] = { kFirstAge, kFirstAge, kFirstAge };
+    int gold[kTeamCount] = {};
+    int wood[kTeamCount] = {};
+    int food[kTeamCount] = {};
+    int stone[kTeamCount] = {};
+    int age[kTeamCount] = { kFirstAge, kFirstAge, kFirstAge, kFirstAge, kFirstAge, kFirstAge, kFirstAge, kFirstAge, kFirstAge, kFirstAge };
+    NationBonus bonus[kTeamCount];
+    const NationBonus& Bonus(Team team) const { return bonus[static_cast<int>(team)]; }
     bool economyActive = false;
     std::vector<AiScript> aiScripts;
     std::string aiNation;
     AiPlayer enemyAi;
+    // Lua chon trong menu, giu nguyen khi choi lai. allyNations[i] la nuoc cua AllyTeam(i), toi da kMaxAllies.
+    std::string playerNation;
+    std::vector<std::string> allyNations;
+    std::vector<AiPlayer> allyAis;
+    // Dich ngoai phe dich co san trong map: extraEnemyNations[i] la nuoc cua EnemyTeam(i + 1), toi da kMaxEnemies - 1.
+    std::vector<std::string> extraEnemyNations;
+    std::vector<AiPlayer> extraEnemyAis;
     PlacementMode placement;
     bool attackMoveArmed = false;
     std::string notice;
@@ -99,7 +108,7 @@ struct GameState {
     float RandomFloat(float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(rng); }
     std::deque<PathRequest> pathQueue;
     MatchResult result = MatchResult::Playing;
-    int startCount[static_cast<int>(Team::Count)] = { 0, 0 };
+    int startCount[kTeamCount] = {};
     float tickAccumulator = 0.0f;
     float renderAlpha = 1.0f;
     std::uint64_t tickCount = 0;
@@ -127,6 +136,9 @@ struct GameState {
     bool RemoveBuilding(EntityId id);
     bool RemoveResource(EntityId id);
     int CountUnits(Team team, bool aliveOnly) const;
+    // Gop moi phe dich.
+    int CountEnemyUnits(bool aliveOnly) const;
+    int EnemyStartCount() const;
     int StartCount(Team team) const { return startCount[static_cast<int>(team)]; }
     int& Age(Team team) { return age[static_cast<int>(team)]; }
     int Age(Team team) const { return age[static_cast<int>(team)]; }

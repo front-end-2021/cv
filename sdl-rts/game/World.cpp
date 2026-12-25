@@ -5,6 +5,7 @@
 #include <string>
 #include "game/AiPlayer.h"
 #include "game/Alerts.h"
+#include "game/TeamBases.h"
 #include "game/Construction.h"
 #include "game/Economy.h"
 #include "game/Fog.h"
@@ -70,13 +71,11 @@ void InitializeWorld(GameState& g) {
     g.noticeTimer = 0.0f;
     g.moveMarkerTimer = 0.0f;
     ClearAlerts(g);
-    g.gold[0] = g.gold[1] = 0;
-    g.wood[0] = g.wood[1] = 0;
-    g.food[0] = g.food[1] = 0;
-    g.stone[0] = g.stone[1] = 0;
+    for (int t = 0; t < kTeamCount; ++t) g.gold[t] = g.wood[t] = g.food[t] = g.stone[t] = 0;
     for (int& a : g.age) a = kFirstAge;
     if (g.ages.Empty()) g.ages.LoadBuiltInDefaults();
     if (g.buildingTypes.Empty()) g.buildingTypes.LoadBuiltInDefaults();
+    AssignNationBonuses(g);
     for (const auto& bs : g.map.buildings) {
         const int typeIndex = g.buildingTypes.IndexOf(bs.type);
         if (typeIndex < 0) {
@@ -88,8 +87,10 @@ void InitializeWorld(GameState& g) {
             SDL_Log("@building %s (%d, %d) khong dat duoc (ma loi %d), bo qua.", bs.type.c_str(), bs.col, bs.row, static_cast<int>(result));
         }
     }
+    const std::vector<TeamBase> bases = PlaceTeamHalls(g);
     auto placeResource = [&](ResourceKind kind, int row, int col, int amount, const char* label) {
         const int tiles = ResourceTiles(kind);
+        if (InBaseClearing(bases, row, col, tiles)) return;
         bool ok = row >= 0 && col >= 0 && row + tiles <= g.map.rows && col + tiles <= g.map.cols;
         for (int r = row; ok && r < row + tiles; ++r) {
             for (int c = col; ok && c < col + tiles; ++c) ok = IsTileBuildable(g, r, c);
@@ -102,6 +103,7 @@ void InitializeWorld(GameState& g) {
         };
     for (const auto& m : g.map.mines) placeResource(m.kind, m.row, m.col, m.amount, m.kind == ResourceKind::Stone ? "quarry" : "mine");
     for (const auto& pl : g.map.plants) placeResource(pl.kind, pl.row, pl.col, pl.amount, pl.kind == ResourceKind::Wood ? "tree" : "fruit");
+    AddBaseResources(g, bases);
     g.Gold(Team::Player) = g.map.startGold;
     g.Food(Team::Player) = g.map.startFood;
     g.Wood(Team::Player) = g.map.startWood;
@@ -132,6 +134,7 @@ void InitializeWorld(GameState& g) {
         };
     for (const auto& sp : playerSpawns) spawnUnit(sp, Team::Player);
     for (const auto& sp : g.map.enemySpawns) spawnUnit(sp, Team::Enemy);
+    for (const auto& base : bases) for (const auto& sp : BaseSpawns(g, base)) spawnUnit(sp, base.team);
     for (const auto& sp : g.map.animalSpawns) {
         if (g.unitTypes.IndexOf(sp.unitType) < 0) {
             SDL_Log("@animal: khong co loai '%s' trong Data/units.txt, bo qua.", sp.unitType.c_str());
@@ -140,7 +143,8 @@ void InitializeWorld(GameState& g) {
         spawnUnit(sp, Team::Neutral);
     }
     g.startCount[static_cast<int>(Team::Player)] = g.CountUnits(Team::Player, false);
-    g.startCount[static_cast<int>(Team::Enemy)] = g.CountUnits(Team::Enemy, false);
+    for (int i = 0; i < kMaxEnemies; ++i) g.startCount[static_cast<int>(EnemyTeam(i))] = g.CountUnits(EnemyTeam(i), false);
+    for (int i = 0; i < kMaxAllies; ++i) g.startCount[static_cast<int>(AllyTeam(i))] = g.CountUnits(AllyTeam(i), false);
     ResetAiPlayer(g);
     ResetFog(g);
 }
@@ -152,7 +156,7 @@ void RemoveDestroyedBuildings(GameState& g) {
     for (size_t i = g.buildings.size(); i-- > 0;) {
         const Building& b = g.buildings[i];
         if (b.IsAlive()) continue;
-        SDL_Log("Cong trinh %s cua %s bi pha huy.", b.label.c_str(), b.team == Team::Enemy ? "dich" : "phe ta");
+        SDL_Log("Cong trinh %s cua %s bi pha huy.", b.label.c_str(), IsEnemyTeam(b.team) ? "dich" : (IsAllyTeam(b.team) ? "dong minh" : "phe ta"));
         if (b.team == Team::Player) g.Notify(b.label + " destroyed");
         DestroyBuilding(g, b.id);
     }
@@ -160,6 +164,13 @@ void RemoveDestroyedBuildings(GameState& g) {
 void RemoveDepletedResources(GameState& g) {
     for (size_t i = g.resources.size(); i-- > 0;) {
         if (g.resources[i].Depleted()) g.RemoveResource(g.resources[i].id);
+    }
+}
+bool IsTeamDefeated(const GameState& g, Team team) { return g.CountUnits(team, true) == 0 && !HasProductionBuilding(g, team); }
+namespace {
+    bool AllEnemiesDefeated(const GameState& g) {
+        for (int i = 0; i < kMaxEnemies; ++i) if (!IsTeamDefeated(g, EnemyTeam(i))) return false;
+        return g.EnemyStartCount() > 0;
     }
 }
 bool AcceptDefeat(GameState& g) {
@@ -171,11 +182,11 @@ bool AcceptDefeat(GameState& g) {
 }
 void UpdateMatchResult(GameState& g) {
     if (g.result != MatchResult::Playing) return;
-    if (g.CountUnits(Team::Player, true) == 0 && !HasProductionBuilding(g, Team::Player)) {
+    if (IsTeamDefeated(g, Team::Player)) {
         g.result = MatchResult::Defeat;
         SDL_Log("DEFEATED.");
     }
-    else if (g.StartCount(Team::Enemy) > 0 && g.CountUnits(Team::Enemy, true) == 0 && !HasProductionBuilding(g, Team::Enemy)) {
+    else if (AllEnemiesDefeated(g)) {
         g.result = MatchResult::Victory;
         SDL_Log("VICTORY!");
     }

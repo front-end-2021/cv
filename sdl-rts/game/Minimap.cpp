@@ -1,4 +1,5 @@
 #include "game/Minimap.h"
+#include "entity/TeamColors.h"
 #include <algorithm>
 #include <cmath>
 #include "Color.h"
@@ -52,7 +53,7 @@ namespace {
             if (u.team != team || !u.IsAlive()) continue;
             if (team == Team::Player && u.selected != selectedPass) continue;
             if (!IsUnitVisibleToPlayer(g, u)) continue;
-            Fill(r, DotAt(v, u.x, u.y), team == Team::Enemy ? kEnemyUnit : team == Team::Neutral ? kAnimalUnit : (selectedPass ? kSelectedUnit : kPlayerUnit));
+            Fill(r, DotAt(v, u.x, u.y), IsAllyTeam(team) ? TeamUnitColor(team) : IsEnemyTeam(team) ? kEnemyUnit : team == Team::Neutral ? kAnimalUnit : (selectedPass ? kSelectedUnit : kPlayerUnit));
         }
     }
     template <typename Get, typename Emit>
@@ -208,13 +209,15 @@ void DrawMinimap(SDL_Renderer* r, const GameState& g, const MinimapView& v, int 
     for (const auto& b : g.buildings) {
         if (!IsBuildingVisibleToPlayer(g, b)) continue;
         const SDL_FRect rc = AtLeast(WorldRectToMinimap(v, b.fp.left, b.fp.top, b.fp.right - b.fp.left, b.fp.bottom - b.fp.top), kDotSize, v.rect);
-        if (b.team == Team::Enemy) Fill(r, rc, kEnemyBuilding);
+        if (IsEnemyTeam(b.team)) Fill(r, rc, kEnemyBuilding);
+        else if (IsAllyTeam(b.team)) Fill(r, rc, TeamBuildingColor(b.team));
         else Fill(r, rc, b.complete ? kPlayerBuilding : kPlayerFoundation);
         if (b.selected && b.team == Team::Player) Frame(r, rc, kSelectedUnit);
         else if (rc.w >= 5.0f && rc.h >= 5.0f) Frame(r, rc, kBuildingOutline);
     }
     DrawUnits(r, g, v, Team::Neutral, false);
-    DrawUnits(r, g, v, Team::Enemy, false);
+    for (int i = 0; i < kMaxEnemies; ++i) DrawUnits(r, g, v, EnemyTeam(i), false);
+    for (int i = 0; i < kMaxAllies; ++i) DrawUnits(r, g, v, AllyTeam(i), false);
     DrawUnits(r, g, v, Team::Player, false);
     DrawUnits(r, g, v, Team::Player, true);
     DrawAlertPings(r, g, v);

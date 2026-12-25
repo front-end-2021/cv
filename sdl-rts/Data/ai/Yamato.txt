@@ -1,0 +1,30 @@
+# Nuoc Yamato: len doi nhanh, danh cac dot vua va deu tay.
+# Giai thich cac khoa va nhiem vu: xem dau file Greek.txt.
+title = Yamato
+bonus.agespeed = 50
+bonus.rangedhp = 20
+defenders = 3
+maxpop = 40
+attackrepeat = 2:10
+attackgrow = 2
+
+0:00 gather food=70 wood=30
+0:00 train Worker 8
+0:25 build StoragePit 1
+1:00 build Barracks 1
+1:30 train Soldier 5
+2:00 build Granary 1
+2:20 train Worker 10
+3:15 ageup 2
+3:15 gather food=65 wood=25 gold=10
+4:00 train Soldier 8
+4:30 build Archery 1
+5:00 gather food=45 wood=40 gold=15
+5:30 train Archer 5
+6:30 train Worker 11
+6:45 train Soldier 12
+6:45 attack 8
+8:30 train Archer 10
+8:45 attack 10
+9:30 train Soldier 16
+11:00 attack 14

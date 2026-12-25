@@ -19,7 +19,7 @@ Unit* FindEnemyAt(GameState& g, float wx, float wy) {
     Unit* best = nullptr;
     float bestDist = 1e18f;
     for (auto& u : g.units) {
-        if (u.team == Team::Player || !u.IsAlive() || !PointHitsEntity(u, wx, wy)) continue;
+        if (IsPlayerSide(u.team) || !u.IsAlive() || !PointHitsEntity(u, wx, wy)) continue;
         if (!IsUnitVisibleToPlayer(g, u)) continue;
         const float d = std::hypot(u.x - wx, u.y - wy);
         if (d < bestDist) { bestDist = d; best = &u; }
@@ -27,8 +27,10 @@ Unit* FindEnemyAt(GameState& g, float wx, float wy) {
     return best;
 }
 Building* FindEnemyBuildingAt(GameState& g, float wx, float wy) {
-    Building* b = FindBuildingAt(g, wx, wy, Team::Enemy);
-    return b && b->IsAlive() && IsBuildingVisibleToPlayer(g, *b) ? b : nullptr;
+    for (auto& b : g.buildings) {
+        if (IsEnemyTeam(b.team) && b.fp.ContainsPoint(wx, wy)) return b.IsAlive() && IsBuildingVisibleToPlayer(g, b) ? &b : nullptr;
+    }
+    return nullptr;
 }
 ResourceNode* FindResourceAt(GameState& g, float wx, float wy) {
     for (auto& n : g.resources) {

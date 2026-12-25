@@ -25,7 +25,7 @@ Building* FindNearestFoeBuilding(GameState& g, const Unit& self, float radius, E
     float bestDist = radius;
     if (self.IsAnimal()) return nullptr;
     for (auto& b : g.buildings) {
-        if (b.team == self.team || !b.IsAlive() || b.id == ignore) continue;
+        if (AreAllied(b.team, self.team) || !b.IsAlive() || b.id == ignore) continue;
         if (self.team == Team::Player && !IsBuildingVisibleToPlayer(g, b)) continue;
         const float d = self.GapToStructure(b);
         if (d <= bestDist) { bestDist = d; best = &b; }
@@ -77,7 +77,7 @@ void UpdateKiting(GameState& g, Unit& u, const Unit* target) {
     const Unit* threat = nullptr;
     float bestGap = kKiteTriggerGap;
     for (const auto& o : g.units) {
-        if (o.team == u.team || !o.IsAlive() || o.state == UnitState::Dead) continue;
+        if (AreAllied(o.team, u.team) || !o.IsAlive() || o.state == UnitState::Dead) continue;
         const float gap = u.HitGapTo(o);
         if (gap < bestGap) { bestGap = gap; threat = &o; }
     }
@@ -106,9 +106,9 @@ void UpdateKiting(GameState& g, Unit& u, const Unit* target) {
     }
 }
 int CallForHelp(GameState& g, const Unit& victim, EntityId attackerId) {
-    if (victim.team != Team::Enemy) return 0;
+    if (!IsAiTeam(victim.team)) return 0;
     const Unit* attacker = g.FindUnit(attackerId);
-    if (!attacker || !attacker->IsAlive() || attacker->team == victim.team) return 0;
+    if (!attacker || !attacker->IsAlive() || AreAllied(attacker->team, victim.team)) return 0;
     int answered = 0;
     for (auto& a : g.units) {
         if (a.team != victim.team || a.id == victim.id || !a.IsAlive() || a.state == UnitState::Dead) continue;
@@ -124,7 +124,7 @@ int CallForHelp(GameState& g, const Unit& victim, EntityId attackerId) {
 void AutoAcquireTarget(GameState& g, Unit& u, float dt) {
     if (u.helpCallPending) {
         u.helpCallPending = false;
-        if (u.team == Team::Enemy) CallForHelp(g, u, u.lastAttackerId);
+        if (IsAiTeam(u.team)) CallForHelp(g, u, u.lastAttackerId);
     }
     if (!u.IsAlive() || u.state == UnitState::Dead) return;
     const bool aiControlled = (u.team != Team::Player);

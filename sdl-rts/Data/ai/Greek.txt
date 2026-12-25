@@ -11,6 +11,14 @@
 #   attackrepeat  het cac dot "attack" ben duoi thi bao lau danh lai mot dot; 0 = khong danh lai (mac dinh 3:00)
 #   attackgrow    moi dot danh lai can them bao nhieu linh        (mac dinh 2)
 #
+# Diem manh cua nuoc (ca khi nguoi choi chon nuoc nay): "bonus.<khoa> = <phan tram cong them, 0..100>"
+#   gather.food / gather.wood / gather.gold / gather.stone   toc do khai thac
+#   carry         suc mang cua tho            buildspeed    toc do xay
+#   trainspeed    toc do huan luyen           agespeed      toc do len doi
+#   buildinghp    mau cong trinh              movespeed     toc do di cua linh (khong tinh tho)
+#   meleehp, meleedamage                      mau / sat thuong linh danh gan
+#   rangedhp, rangeddamage, rangedrange       mau / sat thuong / tam ban cua linh danh xa va thuyen
+#
 # Nhiem vu: "<phut:giay> <nhiem vu> ...", xep theo thoi gian tang dan. Toi gio thi bat dau co gang lam:
 #   gather food=60 wood=30 gold=10 stone=0   chia tho theo ti le, co hieu luc toi dong gather tiep theo
 #   train <Loai> <tong so>    giu du tong so don vi loai nay; chet bot thi huan luyen bu
@@ -20,6 +28,8 @@
 # Dong o tren duoc uu tien tien: thieu tien cho dong tren thi dong duoi chi duoc tieu phan con du.
 
 title = Greek
+bonus.meleehp = 20
+bonus.meleedamage = 10
 defenders = 2
 maxpop = 40
 attackrepeat = 2:30

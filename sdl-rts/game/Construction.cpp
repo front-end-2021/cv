@@ -98,7 +98,7 @@ PlaceResult CheckPlacement(const GameState& g, int typeIndex, int row, int col, 
     if (type.shore && !HasWalkableNeighbor(g.map, type, row, col)) return PlaceResult::NoLandAccess;
     const Footprint fp = Footprint::Make(row, col, type.width, type.height, g.map.tileSize);
     for (const auto& u : g.units) {
-        if (!u.IsAlive() || u.team == team || !UnitTouchesFootprint(u, fp)) continue;
+        if (!u.IsAlive() || AreAllied(u.team, team) || !UnitTouchesFootprint(u, fp)) continue;
         if (fogRule && !IsUnitVisibleToPlayer(g, u)) continue;
         return PlaceResult::EnemyInWay;
     }

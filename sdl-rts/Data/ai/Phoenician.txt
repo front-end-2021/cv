@@ -1,0 +1,31 @@
+# Nuoc Phoenician: kinh te go manh, nhieu tho, linh tron deu hai loai.
+# Giai thich cac khoa va nhiem vu: xem dau file Greek.txt.
+title = Phoenician
+bonus.gather.wood = 25
+bonus.carry = 30
+defenders = 2
+maxpop = 48
+attackrepeat = 2:40
+attackgrow = 3
+
+0:00 gather food=55 wood=45
+0:00 train Worker 8
+0:20 build StoragePit 1
+0:50 build House 1
+1:30 train Worker 11
+1:40 build Barracks 1
+2:15 train Soldier 5
+3:00 build Granary 1
+4:00 ageup 2
+4:00 gather food=60 wood=30 gold=10
+4:15 train Soldier 9
+5:45 build Archery 1
+6:00 gather food=45 wood=45 gold=10
+6:15 train Archer 5
+7:00 attack 7
+7:30 train Worker 15
+7:45 train Soldier 14
+8:00 build Barracks 2
+9:00 train Archer 12
+10:30 attack 14
+11:00 build GovernmentCenter 1

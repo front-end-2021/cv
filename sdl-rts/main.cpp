@@ -23,7 +23,7 @@
 #include "game/Selection.h"
 #include "game/World.h"
 #include "ui/Menu.h"
-enum class AppScreen { MapMenu, Game };
+enum class AppScreen { MapMenu, NationMenu, Game };
 struct App {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
@@ -32,6 +32,32 @@ struct App {
     AppScreen screen = AppScreen::MapMenu;
     MenuState menu;
 };
+// Nuoc cua cac phe dich: uu tien nuoc chua ai dung (ke ca @nation cua map); het thi cho trung.
+static std::vector<std::string> PickEnemyNations(const GameState& g, int count) {
+    std::vector<std::string> unused, all;
+    for (const auto& s : g.aiScripts) {
+        all.push_back(s.name);
+        const bool used = s.name == g.playerNation || s.name == g.map.enemyNation || std::find(g.allyNations.begin(), g.allyNations.end(), s.name) != g.allyNations.end();
+        if (!used) unused.push_back(s.name);
+    }
+    std::mt19937 rng{ std::random_device{}() };
+    std::shuffle(unused.begin(), unused.end(), rng);
+    std::shuffle(all.begin(), all.end(), rng);
+    unused.insert(unused.end(), all.begin(), all.end());
+    if (static_cast<int>(unused.size()) > count) unused.resize(static_cast<size_t>(count));
+    return unused;
+}
+static void ApplyNationChoice(App& app) {
+    const MenuState& menu = app.menu;
+    GameState& g = app.game;
+    g.playerNation.clear();
+    g.allyNations.clear();
+    if (menu.playerNation >= 0 && menu.playerNation < static_cast<int>(menu.nations.size())) g.playerNation = menu.nations[static_cast<size_t>(menu.playerNation)].name;
+    for (int i : menu.allies) g.allyNations.push_back(menu.nations[static_cast<size_t>(i)].name);
+    const std::vector<std::string> enemies = PickEnemyNations(g, menu.enemyCount);
+    g.aiNation = enemies.empty() ? std::string() : enemies.front();
+    g.extraEnemyNations.assign(enemies.empty() ? enemies.end() : enemies.begin() + 1, enemies.end());
+}
 static bool StartSelectedMap(App& app) {
     MenuState& menu = app.menu;
     if (menu.selectedMap < 0 || menu.selectedMap >= static_cast<int>(menu.maps.size())) return false;
@@ -56,10 +82,17 @@ static bool StartSelectedMap(App& app) {
         menu.message = "Map khong hop le: " + selected.name;
         return false;
     }
-    if (!app.game.aiScripts.empty()) app.game.aiNation = app.game.aiScripts[std::random_device{}() % app.game.aiScripts.size()].name;
+    ApplyNationChoice(app);
     InitializeWorld(app.game);
-    const std::string nation = EnemyNationTitle(app.game);
+    std::string nation = EnemyNationTitle(app.game);
+    for (const auto& ai : app.game.extraEnemyAis) {
+        nation += (nation.empty() ? "" : ", ") + NationTitle(app.game, app.game.extraEnemyNations[static_cast<size_t>(EnemyIndex(ai.team) - 1)]);
+    }
     if (!nation.empty()) randomNotice += (randomNotice.empty() ? "Enemy: " : " - Enemy: ") + nation;
+    const size_t missing = app.game.allyNations.size() - app.game.allyAis.size();
+    const size_t missingFoes = app.game.extraEnemyNations.size() - app.game.extraEnemyAis.size();
+    if (missingFoes > 0) randomNotice += (randomNotice.empty() ? "" : " - ") + std::string("No room on this map for ") + std::to_string(missingFoes) + (missingFoes == 1 ? " enemy" : " enemies");
+    if (missing > 0) randomNotice += (randomNotice.empty() ? "" : " - ") + std::string("No room on this map for ") + std::to_string(missing) + (missing == 1 ? " ally" : " allies");
     if (!randomNotice.empty()) app.game.Notify(randomNotice);
     app.lastTicks = SDL_GetTicks();
     app.screen = AppScreen::Game;
@@ -92,7 +125,7 @@ static void LoadAgeTable(App& app) {
     app.game.ages.LoadBuiltInDefaults();
     if (app.menu.message.empty()) app.menu.message = "Data/ages.txt loi: " + error + " (dung chi so mac dinh)";
 }
-static void LoadNations(App& app) {
+static void LoadAiNations(App& app) {
     const std::filesystem::path dir = std::filesystem::path(Utils::AssetPath("Data")) / "ai";
     std::vector<std::string> errors;
     app.game.aiScripts = LoadAiScripts(dir.string(), app.game.unitTypes, app.game.buildingTypes, &errors);
@@ -103,6 +136,21 @@ static void LoadNations(App& app) {
     if (!app.game.aiScripts.empty()) return;
     SDL_Log("Khong co kich ban nao trong %s -> dung kich ban mac dinh.", dir.string().c_str());
     app.game.aiScripts.push_back(BuiltInAiScript());
+}
+static void LoadNations(App& app) {
+    LoadAiNations(app);
+    std::vector<NationEntry> nations;
+    for (const auto& s : app.game.aiScripts) nations.push_back({ s.name, s.DisplayName(), DescribeBonus(s.bonus) });
+    SetMenuNations(app.menu, std::move(nations));
+}
+// Loi khi nap map hien o menu map, nen quay ve do.
+static void StartFromNationMenu(App& app) {
+    if (!StartSelectedMap(app)) app.screen = AppScreen::MapMenu;
+}
+static void OpenNationMenu(App& app) {
+    if (app.menu.selectedMap < 0 || app.menu.selectedMap >= static_cast<int>(app.menu.maps.size())) return;
+    app.menu.nationNotice.clear();
+    app.screen = AppScreen::NationMenu;
 }
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
     (void)argc;
@@ -140,6 +188,10 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
     if (event->type == SDL_EVENT_KEY_DOWN && event->key.key == SDLK_ESCAPE) {
         if (app->screen == AppScreen::MapMenu && app->menu.settingsOpen) {
             app->menu.settingsOpen = false;
+            return SDL_APP_CONTINUE;
+        }
+        if (app->screen == AppScreen::NationMenu) {
+            app->screen = AppScreen::MapMenu;
             return SDL_APP_CONTINUE;
         }
         if (app->screen == AppScreen::Game) {
@@ -187,7 +239,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             } else if (event->key.key == SDLK_UP) {
                 MenuSelectPrev(app->menu);
             } else if (event->key.key == SDLK_RETURN || event->key.key == SDLK_KP_ENTER) {
-                StartSelectedMap(*app);
+                if (!event->key.repeat) OpenNationMenu(*app);
             } else if (event->key.key == SDLK_R) {
                 RefreshMapList(app->menu);
             }
@@ -196,8 +248,30 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
             SDL_GetWindowSize(app->window, &ww, &wh);
             const int hit = MenuHitMapRow(app->menu, event->button.x, event->button.y, ww, wh);
             if (hit >= 0) app->menu.selectedMap = hit;
-            if (MenuHitStartButton(event->button.x, event->button.y, ww, wh)) StartSelectedMap(*app);
+            if (MenuHitStartButton(event->button.x, event->button.y, ww, wh)) OpenNationMenu(*app);
             else if (MenuHitSettingsButton(event->button.x, event->button.y, ww, wh)) app->menu.settingsOpen = true;
+        }
+        return SDL_APP_CONTINUE;
+    }
+    if (app->screen == AppScreen::NationMenu) {
+        if (event->type == SDL_EVENT_KEY_DOWN && !event->key.repeat) {
+            const SDL_Keycode key = event->key.key;
+            const SDL_Scancode code = event->key.scancode;
+            if (key == SDLK_RETURN || key == SDLK_KP_ENTER) StartFromNationMenu(*app);
+            else if (key == SDLK_E) MenuSetEnemyCount(app->menu, app->menu.enemyCount % kMaxEnemies + 1);
+            else if (code >= SDL_SCANCODE_1 && code <= SDL_SCANCODE_8) {
+                const int index = static_cast<int>(code) - static_cast<int>(SDL_SCANCODE_1);
+                if (event->key.mod & SDL_KMOD_SHIFT) MenuToggleAlly(app->menu, index);
+                else MenuSelectNation(app->menu, index);
+            }
+        }
+        else if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && event->button.button == SDL_BUTTON_LEFT) {
+            int ww = 0, wh = 0;
+            SDL_GetWindowSize(app->window, &ww, &wh);
+            const NationClick hit = MenuHandleNationClick(app->menu, event->button.x, event->button.y, ww, wh);
+            // Nut START nam dung cho nut NEXT cua menu truoc: bam dup o do khong duoc vao thang van.
+            if (hit == NationClick::Start && event->button.clicks < 2) StartFromNationMenu(*app);
+            else if (hit == NationClick::Back) app->screen = AppScreen::MapMenu;
         }
         return SDL_APP_CONTINUE;
     }
@@ -323,6 +397,10 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
     SDL_GetWindowSize(app->window, &windowW, &windowH);
     if (app->screen == AppScreen::MapMenu) {
         DrawMenu(app->renderer, app->menu, windowW, windowH);
+        return SDL_APP_CONTINUE;
+    }
+    if (app->screen == AppScreen::NationMenu) {
+        DrawNationMenu(app->renderer, app->menu, windowW, windowH);
         return SDL_APP_CONTINUE;
     }
     const Uint64 now = SDL_GetTicks();

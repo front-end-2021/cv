@@ -26,6 +26,7 @@ Building& GameState::AddBuilding(int typeIndex, int row, int col, Team team, boo
     buildings.emplace_back(buildingTypes.Get(typeIndex), typeIndex, row, col, map.tileSize, team, complete);
     Building& b = buildings.back();
     b.id = nextEntityId++;
+    ApplyBonus(b, Bonus(team));
     map.SetFootprintOccupied(b.fp.row, b.fp.col, b.fp.w, b.fp.h, true);
     map.SetFootprintBlocksSight(b.fp.row, b.fp.col, b.fp.w, b.fp.h, true);
     return b;
@@ -74,6 +75,7 @@ Unit& GameState::AddUnit(float x, float y, Team team, int typeIndex) {
     u.id = nextEntityId++;
     u.team = team;
     u.ApplyType(unitTypes.Get(typeIndex), typeIndex);
+    ApplyBonus(u, Bonus(team));
     return u;
 }
 int GameState::CountUnits(Team team, bool aliveOnly) const {
@@ -81,5 +83,15 @@ int GameState::CountUnits(Team team, bool aliveOnly) const {
     for (const auto& u : units) {
         if (u.team == team && (!aliveOnly || u.IsAlive())) ++n;
     }
+    return n;
+}
+int GameState::CountEnemyUnits(bool aliveOnly) const {
+    int n = 0;
+    for (int i = 0; i < kMaxEnemies; ++i) n += CountUnits(EnemyTeam(i), aliveOnly);
+    return n;
+}
+int GameState::EnemyStartCount() const {
+    int n = 0;
+    for (int i = 0; i < kMaxEnemies; ++i) n += StartCount(EnemyTeam(i));
     return n;
 }

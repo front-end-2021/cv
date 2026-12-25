@@ -43,7 +43,7 @@ struct UnitType {
     ClipSet clips;
 };
 inline const char* DefaultTypeName(Team t) {
-    return t == Team::Enemy ? "Grunt" : "Soldier";
+    return IsEnemyTeam(t) ? "Grunt" : "Soldier";
 }
 class UnitTypeTable {
 public:

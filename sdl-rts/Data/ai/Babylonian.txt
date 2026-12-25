@@ -1,0 +1,32 @@
+# Nuoc Babylonian: thu chac, giu nhieu linh o nha, kinh te on dinh roi moi phan cong.
+# Giai thich cac khoa va nhiem vu: xem dau file Greek.txt.
+title = Babylonian
+bonus.buildspeed = 30
+bonus.buildinghp = 30
+defenders = 3
+maxpop = 46
+builders = 3
+attackrepeat = 2:55
+attackgrow = 3
+
+0:00 gather food=65 wood=35
+0:00 train Worker 8
+0:30 build House 1
+0:55 build StoragePit 1
+1:30 build Barracks 1
+2:10 train Soldier 6
+2:45 build Granary 1
+3:00 train Worker 11
+3:45 ageup 2
+3:45 gather food=65 wood=25 gold=10
+4:30 train Soldier 8
+5:15 build Archery 1
+5:30 gather food=45 wood=40 gold=15
+5:45 train Archer 6
+6:15 train Soldier 10
+7:00 train Worker 13
+8:30 attack 8
+9:00 train Archer 12
+9:30 build GovernmentCenter 1
+10:00 train Soldier 14
+13:00 attack 16

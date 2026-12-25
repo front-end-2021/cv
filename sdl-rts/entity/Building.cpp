@@ -1,4 +1,5 @@
 #include "Building.h"
+#include "entity/TeamColors.h"
 #include "../Color.h"
 #include <algorithm>
 #include <cmath>
@@ -44,8 +45,7 @@ bool Building::AdvanceConstruction(float fraction) {
 void Building::Render(SDL_Renderer* r, float camX, float camY, bool debug, RenderLod lod) const {
     const SDL_FRect box = { fp.left - camX, fp.top - camY, fp.right - fp.left, fp.bottom - fp.top };
     const SDL_FRect bodyRect = { box.x + 3.0f, box.y + 3.0f, box.w - 6.0f, box.h - 6.0f };
-    const bool isEnemy = (team == Team::Enemy);
-    const Color body = isEnemy ? colors::building::kEnemyBody : colors::building::kPlayerBody;
+    const Color body = TeamBuildingColor(team);
     if (lod == RenderLod::Minimal) {
         SetDrawColor(r, complete ? body : body.WithAlpha(colors::building::kMinimalFoundationAlpha));
         SDL_RenderFillRect(r, &bodyRect);

@@ -5,6 +5,7 @@
 #include <filesystem>
 #include "Color.h"
 #include "Utils.h"
+#include "entity/TeamColors.h"
 namespace {
     SDL_FRect GetMapRowRect(int index, int windowW) {
         const float width = std::min(620.0f, static_cast<float>(windowW) - 60.0f);
@@ -205,7 +206,7 @@ void DrawMenu(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) 
     SetDrawColor(r, colors::menu::kStartFrame);
     SDL_RenderRect(r, &start);
     SetDrawColor(r, colors::menu::kButtonText);
-    SDL_RenderDebugText(r, start.x + 78.0f, start.y + 22.0f, "START GAME");
+    SDL_RenderDebugText(r, start.x + (start.w - 12.0f * 8.0f) * 0.5f, start.y + 22.0f, "NEXT: ARMY >");
     const SDL_FRect settings = GetSettingsButtonRect(windowW, windowH);
     SetDrawColor(r, colors::menu::kSettings);
     SDL_RenderFillRect(r, &settings);
@@ -214,7 +215,162 @@ void DrawMenu(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) 
     SetDrawColor(r, colors::menu::kButtonText);
     SDL_RenderDebugText(r, settings.x + (settings.w - 8.0f * 8.0f) * 0.5f, settings.y + 22.0f, "SETTINGS");
     SetDrawColor(r, colors::menu::kSubtitle);
-    SDL_RenderDebugText(r, panel.x + 28.0f, static_cast<float>(windowH) - 48.0f, "Click a map, then START. SETTINGS = random map size/type. Add .txt maps to Maps.");
+    SDL_RenderDebugText(r, panel.x + 28.0f, static_cast<float>(windowH) - 48.0f, "Click a map, then NEXT. SETTINGS = random map size/type. Add .txt maps to Maps.");
     if (menu.settingsOpen) DrawSettingsPanel(r, menu, windowW, windowH);
+    SDL_RenderPresent(r);
+}
+namespace {
+    constexpr int kNationCols = 4;
+    constexpr float kNationTop = 125.0f;
+    constexpr float kSectionHeader = 28.0f;
+    SDL_FRect GetMenuPanelRect(int windowW, int windowH) {
+        const float w = std::min(760.0f, static_cast<float>(windowW) - 20.0f);
+        return { std::max(10.0f, (windowW - w) * 0.5f), 35.0f, w, static_cast<float>(windowH) - 70.0f };
+    }
+    // Ba phan xep doc: nuoc cua minh, dong minh, so phe dich.
+    struct NationLayout { float pitch; float sectionTop[3]; };
+    NationLayout GetNationLayout(int count, int windowW, int windowH) {
+        const int rows = std::max(1, (count + kNationCols - 1) / kNationCols);
+        const float avail = GetStartButtonRect(windowW, windowH).y - 32.0f - kNationTop;
+        NationLayout l{};
+        l.pitch = std::clamp((avail - 3.0f * kSectionHeader) / static_cast<float>(rows * 2 + 1), 14.0f, 56.0f);
+        const float section = kSectionHeader + static_cast<float>(rows) * l.pitch;
+        const float spare = std::clamp((avail - 2.0f * section - kSectionHeader - l.pitch) * 0.5f, 0.0f, 24.0f);
+        for (int i = 0; i < 3; ++i) l.sectionTop[i] = kNationTop + static_cast<float>(i) * (section + spare);
+        return l;
+    }
+    SDL_FRect GetNationCell(int section, int index, int count, int windowW, int windowH) {
+        const SDL_FRect panel = GetMenuPanelRect(windowW, windowH);
+        const NationLayout l = GetNationLayout(count, windowW, windowH);
+        const float w = (panel.w - 56.0f - kOptGap * (kNationCols - 1)) / kNationCols;
+        return { panel.x + 28.0f + static_cast<float>(index % kNationCols) * (w + kOptGap),
+            l.sectionTop[section] + kSectionHeader + static_cast<float>(index / kNationCols) * l.pitch, w, l.pitch - std::min(kOptGap, l.pitch * 0.2f) };
+    }
+    int AllySlot(const MenuState& menu, int nation) {
+        const auto it = std::find(menu.allies.begin(), menu.allies.end(), nation);
+        return it == menu.allies.end() ? -1 : static_cast<int>(it - menu.allies.begin());
+    }
+    void DrawSwatch(SDL_Renderer* r, const SDL_FRect& cell, Color color) {
+        const SDL_FRect swatch{ cell.x + 4.0f, cell.y + 4.0f, 8.0f, std::max(2.0f, cell.h - 8.0f) };
+        SetDrawColor(r, color);
+        SDL_RenderFillRect(r, &swatch);
+    }
+}
+void SetMenuNations(MenuState& menu, std::vector<NationEntry> nations) {
+    menu.nations = std::move(nations);
+    menu.playerNation = 0;
+    menu.allies.clear();
+    menu.nationNotice.clear();
+}
+bool MenuSelectNation(MenuState& menu, int index) {
+    if (index < 0 || index >= static_cast<int>(menu.nations.size())) return false;
+    menu.playerNation = index;
+    menu.allies.erase(std::remove(menu.allies.begin(), menu.allies.end(), index), menu.allies.end());
+    menu.nationNotice.clear();
+    return true;
+}
+bool MenuToggleAlly(MenuState& menu, int index) {
+    if (index < 0 || index >= static_cast<int>(menu.nations.size())) return false;
+    menu.nationNotice.clear();
+    const int slot = AllySlot(menu, index);
+    if (slot >= 0) { menu.allies.erase(menu.allies.begin() + slot); return true; }
+    if (index == menu.playerNation) { menu.nationNotice = "That is your own nation."; return false; }
+    if (static_cast<int>(menu.allies.size()) >= kMaxAllies) {
+        menu.nationNotice = "You can have at most " + std::to_string(kMaxAllies) + " allies.";
+        return false;
+    }
+    menu.allies.push_back(index);
+    return true;
+}
+bool MenuSetEnemyCount(MenuState& menu, int count) {
+    if (count < 1 || count > kMaxEnemies) return false;
+    menu.enemyCount = count;
+    menu.nationNotice.clear();
+    return true;
+}
+SDL_FRect MenuEnemyCountRect(const MenuState& menu, int count, int windowW, int windowH) {
+    return GetNationCell(2, count - 1, static_cast<int>(menu.nations.size()), windowW, windowH);
+}
+SDL_FRect MenuNationRect(const MenuState& menu, int index, int windowW, int windowH) {
+    return GetNationCell(0, index, static_cast<int>(menu.nations.size()), windowW, windowH);
+}
+SDL_FRect MenuAllyRect(const MenuState& menu, int index, int windowW, int windowH) {
+    return GetNationCell(1, index, static_cast<int>(menu.nations.size()), windowW, windowH);
+}
+SDL_FRect MenuNationStartRect(int windowW, int windowH) { return GetStartButtonRect(windowW, windowH); }
+SDL_FRect MenuNationBackRect(int windowW, int windowH) { return GetSettingsButtonRect(windowW, windowH); }
+NationClick MenuHandleNationClick(MenuState& menu, float mx, float my, int windowW, int windowH) {
+    if (Hit(MenuNationStartRect(windowW, windowH), mx, my)) return NationClick::Start;
+    if (Hit(MenuNationBackRect(windowW, windowH), mx, my)) return NationClick::Back;
+    for (int i = 0; i < static_cast<int>(menu.nations.size()); ++i) {
+        if (Hit(MenuNationRect(menu, i, windowW, windowH), mx, my)) { MenuSelectNation(menu, i); break; }
+        if (Hit(MenuAllyRect(menu, i, windowW, windowH), mx, my)) { MenuToggleAlly(menu, i); break; }
+    }
+    for (int n = 1; n <= kMaxEnemies; ++n) if (Hit(MenuEnemyCountRect(menu, n, windowW, windowH), mx, my)) MenuSetEnemyCount(menu, n);
+    return NationClick::None;
+}
+void DrawNationMenu(SDL_Renderer* r, const MenuState& menu, int windowW, int windowH) {
+    SetDrawColor(r, colors::menu::kBackground);
+    SDL_RenderClear(r);
+    const SDL_FRect panel = GetMenuPanelRect(windowW, windowH);
+    SetDrawColor(r, colors::menu::kTitleBar);
+    SDL_RenderFillRect(r, &panel);
+    const float left = panel.x + 28.0f;
+    SetDrawColor(r, colors::menu::kTitle);
+    SDL_RenderDebugText(r, left, 60.0f, "MINI RTS - CHOOSE YOUR ARMY");
+    if (menu.selectedMap >= 0 && menu.selectedMap < static_cast<int>(menu.maps.size())) {
+        const MapEntry& entry = menu.maps[static_cast<size_t>(menu.selectedMap)];
+        SetDrawColor(r, colors::menu::kSubtitle);
+        SDL_RenderDebugText(r, left, 85.0f, (entry.path == kRandomMapPath ? RandomMapLabel(menu) : "Map: " + entry.name).c_str());
+    }
+    // Diem manh cua nuoc dang tro chuot, khong tro vao nuoc nao thi cua nuoc dang chon.
+    float mx = 0.0f, my = 0.0f;
+    SDL_GetMouseState(&mx, &my);
+    int shown = menu.playerNation;
+    for (int i = 0; i < static_cast<int>(menu.nations.size()); ++i) {
+        if (Hit(MenuNationRect(menu, i, windowW, windowH), mx, my) || Hit(MenuAllyRect(menu, i, windowW, windowH), mx, my)) shown = i;
+    }
+    if (shown >= 0 && shown < static_cast<int>(menu.nations.size())) {
+        const NationEntry& nation = menu.nations[static_cast<size_t>(shown)];
+        SetDrawColor(r, colors::menu::kWarning);
+        SDL_RenderDebugText(r, left, 108.0f, (nation.title + ": " + (nation.bonus.empty() ? "no bonus" : nation.bonus)).c_str());
+    }
+    const NationLayout layout = GetNationLayout(static_cast<int>(menu.nations.size()), windowW, windowH);
+    SetDrawColor(r, colors::menu::kTitle);
+    SDL_RenderDebugText(r, left, layout.sectionTop[0] + 8.0f, "YOUR NATION (keys 1-8)");
+    const std::string header = "ALLIES " + std::to_string(menu.allies.size()) + "/" + std::to_string(kMaxAllies) + " (Shift + 1-8, click again to remove)";
+    SDL_RenderDebugText(r, left, layout.sectionTop[1] + 8.0f, header.c_str());
+    const std::string versus = "ENEMIES (key E) - your side " + std::to_string(menu.allies.size() + 1) + " vs " + std::to_string(menu.enemyCount);
+    SDL_RenderDebugText(r, left, layout.sectionTop[2] + 8.0f, versus.c_str());
+    for (int n = 1; n <= kMaxEnemies; ++n) {
+        DrawOption(r, MenuEnemyCountRect(menu, n, windowW, windowH), (std::to_string(n) + (n == 1 ? " enemy" : " enemies")).c_str(), n == menu.enemyCount);
+    }
+    for (int i = 0; i < static_cast<int>(menu.nations.size()); ++i) {
+        const std::string& title = menu.nations[static_cast<size_t>(i)].title;
+        const bool mine = i == menu.playerNation;
+        const SDL_FRect nation = MenuNationRect(menu, i, windowW, windowH);
+        DrawOption(r, nation, title.c_str(), mine);
+        if (mine) DrawSwatch(r, nation, colors::unit::kPlayerBody);
+        const SDL_FRect ally = MenuAllyRect(menu, i, windowW, windowH);
+        const int slot = AllySlot(menu, i);
+        if (mine) {
+            SetDrawColor(r, colors::menu::kStartDisabled);
+            SDL_RenderFillRect(r, &ally);
+            SetDrawColor(r, colors::menu::kRowFrame);
+            SDL_RenderDebugText(r, ally.x + std::max(4.0f, (ally.w - 24.0f) * 0.5f), ally.y + (ally.h - 8.0f) * 0.5f, "You");
+            continue;
+        }
+        DrawOption(r, ally, title.c_str(), slot >= 0);
+        if (slot >= 0) DrawSwatch(r, ally, AllyColor(slot));
+    }
+    const SDL_FRect start = MenuNationStartRect(windowW, windowH);
+    if (!menu.nationNotice.empty()) {
+        SetDrawColor(r, colors::menu::kWarning);
+        SDL_RenderDebugText(r, left, start.y - 24.0f, menu.nationNotice.c_str());
+    }
+    DrawOption(r, start, "START GAME", true);
+    DrawOption(r, MenuNationBackRect(windowW, windowH), "< BACK", false);
+    SetDrawColor(r, colors::menu::kSubtitle);
+    SDL_RenderDebugText(r, left, static_cast<float>(windowH) - 48.0f, "Enter: start    Esc: back to maps    Allies build and fight on their own.");
     SDL_RenderPresent(r);
 }

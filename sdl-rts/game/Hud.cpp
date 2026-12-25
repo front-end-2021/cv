@@ -1,4 +1,5 @@
 #include "game/Hud.h"
+#include "entity/TeamColors.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -413,15 +414,37 @@ std::vector<std::pair<std::string, std::string>> HudStatsRows(const GameState& g
     }
     std::string buildings = Num(built);
     if (building > 0) buildings += " (+" + Num(building) + " building)";
-    return {
+    std::vector<std::pair<std::string, std::string>> rows = {
         { "Map's size", Num(g.map.cols) + " x " + Num(g.map.rows) },
         { "Your units", Num(g.CountUnits(Team::Player, true)) + "/" + Num(g.StartCount(Team::Player)) },
         { "  Workers", Num(workers) },
         { "  Army", Num(army) },
-        { "Enemy units", Num(g.CountUnits(Team::Enemy, true)) + "/" + Num(g.StartCount(Team::Enemy)) },
+        { "Enemy units", Num(g.CountEnemyUnits(true)) + "/" + Num(g.EnemyStartCount()) },
         { "Buildings", buildings },
         { "Supply", Num(SupplyUsed(g, Team::Player)) + "/" + Num(SupplyCap(g, Team::Player)) },
     };
+    if (!g.playerNation.empty()) {
+        rows.push_back({ "Your nation", NationTitle(g, g.playerNation) });
+        const std::string bonus = DescribeBonus(g.Bonus(Team::Player));
+        for (size_t at = 0; at < bonus.size();) {
+            const size_t end = std::min(bonus.find(", ", at), bonus.size());
+            rows.push_back({ "  " + bonus.substr(at, end - at), "" });
+            at = end + 2;
+        }
+    }
+    for (const auto& ai : g.allyAis) {
+        rows.push_back({ "Ally " + NationTitle(g, g.allyNations[static_cast<size_t>(AllyIndex(ai.team))]), Num(g.CountUnits(ai.team, true)) + " units" });
+    }
+    if (!g.extraEnemyAis.empty()) {
+        int alive = 0, total = 0;
+        for (int i = 0; i < kMaxEnemies; ++i) {
+            if (g.StartCount(EnemyTeam(i)) == 0) continue;
+            ++total;
+            alive += !IsTeamDefeated(g, EnemyTeam(i));
+        }
+        rows.push_back({ "Enemy sides left", Num(alive) + "/" + Num(total) });
+    }
+    return rows;
 }
 SDL_FRect HudSliderTrack(const HudButton& slider) {
     const SDL_FRect& r = slider.rect;
@@ -969,7 +992,7 @@ void DrawHud(SDL_Renderer* r, const GameState& g, int windowW, int windowH) {
     else if (!p.buildings.empty()) DrawBuildingInfo(r, g, p, L, mx, my);
     else if (const Unit* seen = InspectedUnit(g)) {
         if (seen->IsAnimal()) DrawAnimalInfo(r, g, *seen, L);
-        else DrawSingleUnitInfo(r, g, *seen, L, colors::unit::kEnemyBody);
+        else DrawSingleUnitInfo(r, g, *seen, L, TeamUnitColor(seen->team));
     }
     else if (const ResourceNode* node = InspectedResource(g)) DrawResourceInfo(r, g, *node, L);
     else DrawHints(r, L);

@@ -55,8 +55,7 @@ AgeUpResult StartAgeUp(GameState& g, EntityId buildingId) {
     Spend(g, b.team, AgeCost(a));
     b.agingUp = true;
     b.ageTarget = next;
-    b.ageTimeLeft = a.time;
-    b.ageTotalTime = a.time;
+    b.ageTimeLeft = b.ageTotalTime = a.time / BonusFactor(g.Bonus(b.team).ageSpeed);
     b.agePaidFood = a.food;
     b.agePaidGold = a.gold;
     b.agePaidWood = a.wood;

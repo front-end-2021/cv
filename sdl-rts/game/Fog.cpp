@@ -73,10 +73,10 @@ void UpdateFog(GameState& g) {
     }
     const float minRadius = g.map.tileSize;
     for (const auto& u : g.units) {
-        if (u.team == Team::Player && u.IsAlive()) Reveal(g, u.x, u.y, std::max(u.Vision, minRadius));
+        if (IsPlayerSide(u.team) && u.IsAlive()) Reveal(g, u.x, u.y, std::max(u.Vision, minRadius));
     }
     for (const auto& b : g.buildings) {
-        if (b.team == Team::Player && b.complete) Reveal(g, b.x, b.y, std::max(b.Vision, minRadius), sight::IgnoreRect{ b.fp.row, b.fp.col, b.fp.w, b.fp.h });
+        if (IsPlayerSide(b.team) && b.complete) Reveal(g, b.x, b.y, std::max(b.Vision, minRadius), sight::IgnoreRect{ b.fp.row, b.fp.col, b.fp.w, b.fp.h });
     }
     for (auto& b : g.buildings) {
         if (b.team != Team::Player && !b.seenByPlayer && IsFootprintVisible(g, b.fp)) b.seenByPlayer = true;
@@ -100,11 +100,11 @@ bool IsPointVisible(const GameState& g, float wx, float wy) {
     return IsTileVisible(g, static_cast<int>(std::floor(wy / g.map.tileSize)), static_cast<int>(std::floor(wx / g.map.tileSize)));
 }
 bool IsUnitVisibleToPlayer(const GameState& g, const Unit& u) {
-    if (u.team == Team::Player || !FogActive(g)) return true;
+    if (IsPlayerSide(u.team) || !FogActive(g)) return true;
     return IsPointVisible(g, u.x, u.y);
 }
 bool IsBuildingVisibleToPlayer(const GameState& g, const Building& b) {
-    if (b.team == Team::Player || !FogActive(g)) return true;
+    if (IsPlayerSide(b.team) || !FogActive(g)) return true;
     return b.seenByPlayer;
 }
 bool IsFootprintExplored(const GameState& g, const Footprint& fp) {

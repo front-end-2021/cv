@@ -9,7 +9,7 @@
 bool IsPrey(const Unit& hunter, const Unit& o) {
     if (hunter.id == o.id) return false;
     if (hunter.IsAnimal() && hunter.temper == Temper::Normal && o.IsAnimal() && o.temper == Temper::Flee) return true;
-    if (o.team == hunter.team) return false;
+    if (AreAllied(o.team, hunter.team)) return false;
     return !o.IsPassiveAnimal();
 }
 bool FleeFrom(GameState& g, Unit& u, const Unit& threat) {

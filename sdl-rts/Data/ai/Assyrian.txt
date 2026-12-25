@@ -1,0 +1,29 @@
+# Nuoc Assyrian: ep som bang bo binh, danh lien tuc, them Barracks thu hai khi da len doi.
+# Giai thich cac khoa va nhiem vu: xem dau file Greek.txt.
+title = Assyrian
+bonus.trainspeed = 25
+bonus.meleedamage = 10
+defenders = 1
+maxpop = 38
+attackrepeat = 2:50
+attackgrow = 2
+
+0:00 gather food=60 wood=40
+0:00 train Worker 7
+0:25 build StoragePit 1
+0:55 build Barracks 1
+1:20 gather food=55 wood=35 gold=10
+1:40 train Soldier 4
+4:00 train Worker 8
+4:50 train Soldier 7
+5:15 attack 5
+6:30 build Granary 1
+7:30 attack 7
+7:30 ageup 2
+7:30 gather food=60 wood=30 gold=10
+8:30 build Barracks 2
+9:15 train Soldier 12
+9:15 train Worker 10
+9:30 build Archery 1
+10:00 train Archer 6
+11:30 attack 12
